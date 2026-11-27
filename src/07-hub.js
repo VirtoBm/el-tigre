@@ -520,7 +520,9 @@ function updateHubHud(dt) {
   $('hubInfo').innerHTML = `<div class="hub-chip">🔮 <b>${meta.canicas}</b> bolinhas de gude</div>
     <div class="hub-loadout"><div>${HERO_POWER_ICON[meta.hero]} <b>${heroName}</b>${skinOn ? ` · ${skin.icon} ${skin.name}` : ''}</div><div>${w.icon} ${w.name}</div>${combo}<div class="hub-special">${special}</div></div>`;
   $('hubStats').innerHTML = `<span id="controller-status">${controllerStatus}</span><br>Partidas: <b>${meta.runs}</b> · Vitórias: <b>${meta.wins}</b> · Melhor trecho: <b>${meta.best}</b>`;
-  $('hubHint').innerHTML = inputDevice === 'pad'
+  $('hubHint').innerHTML = inputDevice === 'touch'
+    ? 'Stick esquerdo ou toque no chão para andar · toque numa estação para usá-la · stick direito ataca o boneco<br>Siga o <b>tapete vermelho</b> até o portão ao norte para começar'
+    : inputDevice === 'pad'
     ? `${glyph('move')} andar · ${glyph('use')} usar estação · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · <span class="kb pad">Select</span> menu · <span class="kb pad">Start</span> jogar`
     : `${glyph('move')} andar · ${glyph('use')} usar estação · clique numa estação para ir até ela · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · ${glyph('pause')} menu<br>Siga o <b>tapete vermelho</b> até o portão ao norte para começar`;
 }

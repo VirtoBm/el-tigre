@@ -10,16 +10,17 @@ window.addEventListener('gamepadstatus', (event) => {
   toast(event.detail.connected ? '🎮 Controle conectado' : '🎮 Controle desconectado', 1.5);
 });
 addEventListener('keydown', () => { inputDevice = 'kb'; });
-addEventListener('mousedown', () => { inputDevice = 'kb'; });
+addEventListener('mousedown', (e) => { if (!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) inputDevice = 'kb'; });
 function later(t, fn) { game.timers.push({ t, fn }); }
 
 // Button glyphs follow the last device used.
 const GLYPHS = {
   kb: { attack: 'Clique', special: 'Btn. dir.', dash: 'Espaço', cast: 'Q', use: 'E', pause: 'Esc', move: 'WASD', aim: 'Mouse' },
   pad: { attack: 'X', special: 'B', dash: 'LB', cast: 'Y', use: 'A', pause: 'Start', move: 'L', aim: 'R' },
+  touch: { attack: 'Stick dir.', special: '⭐', dash: '💨', cast: '🌀', use: '✋', pause: '⏸', move: 'Stick esq.', aim: 'Stick dir.' },
 };
 function glyph(action) { const g = GLYPHS[inputDevice][action]; return `<span class="kb${inputDevice === 'pad' ? ' pad' : ''}">${g}</span>`; }
-function shortGlyph(action) { return inputDevice === 'pad' ? GLYPHS.pad[action] : { attack: 'J', special: 'K', dash: '␣', cast: 'Q', use: 'E' }[action]; }
+function shortGlyph(action) { return inputDevice === 'pad' ? GLYPHS.pad[action] : inputDevice === 'touch' ? '' : { attack: 'J', special: 'K', dash: '␣', cast: 'Q', use: 'E' }[action]; }
 
 const REWARD_INFO = {
   boon: (r) => ({ icon: PATRONS[r.patron].icon, name: PATRONS[r.patron].name, color: PATRONS[r.patron].color }),
@@ -201,7 +202,8 @@ function startRun() {
   lastBoonCount = 0; hpChipK = 1; refreshBoonList(); buildRunTrack();
   enterRoom({ type: 'combat', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
   const characterHint = player.weapon === 'raquete' ? `<br><b>Raquete:</b> ${glyph('attack')} perto de uma bola lançada rebate em chamas` : player.weapon === 'frango' ? '<br><b>Coxa:</b> o impacto envenena e o inimigo para para comer' : player.weapon === 'bola' ? `<br><b>Bola:</b> ${glyph('attack')} de novo chama a bola de volta` : '';
-  showHint(`${glyph('move')} mover · ${glyph('aim')} mirar · ${glyph('attack')} atacar · ${glyph('special')} especial · ${glyph('dash')} esquiva · ${glyph('cast')} trompo · ${glyph('pause')} pausa${characterHint}`, 9);
+  if (inputDevice === 'touch') showHint('<b>Stick esquerdo</b> move · <b>stick direito</b> mira e ataca (segure) · ⭐ especial · 💨 esquiva · 🌀 trompo', 9);
+  else showHint(`${glyph('move')} mover · ${glyph('aim')} mirar · ${glyph('attack')} atacar · ${glyph('special')} especial · ${glyph('dash')} esquiva · ${glyph('cast')} trompo · ${glyph('pause')} pausa${characterHint}`, 9);
 }
 function makeExits() {
   const next = RUN_PLAN[game.room + 1]; if (!next) return [];
@@ -389,7 +391,7 @@ const Menu = {
     if (consumed) { clearPressed(); gamepad.pressed = []; }
   },
 };
-const navHelp = (h = false, back = true) => `<div class="navhelp">${inputDevice === 'pad' ? `<span class="kb pad">L</span>/<span class="kb pad">✚</span> navegar · <span class="kb pad">A</span> confirmar${back ? ' · <span class="kb pad">B</span> voltar' : ''}` : `${h ? '<kbd>←</kbd><kbd>→</kbd>' : '<kbd>↑</kbd><kbd>↓</kbd>'} navegar · <kbd>Enter</kbd> confirmar${back ? ' · <kbd>Esc</kbd> voltar' : ''}`}</div>`;
+const navHelp = (h = false, back = true) => inputDevice === 'touch' ? '' : `<div class="navhelp">${inputDevice === 'pad' ? `<span class="kb pad">L</span>/<span class="kb pad">✚</span> navegar · <span class="kb pad">A</span> confirmar${back ? ' · <span class="kb pad">B</span> voltar' : ''}` : `${h ? '<kbd>←</kbd><kbd>→</kbd>' : '<kbd>↑</kbd><kbd>↓</kbd>'} navegar · <kbd>Enter</kbd> confirmar${back ? ' · <kbd>Esc</kbd> voltar' : ''}`}</div>`;
 
 // ---------- settings & controls screens ----------
 const OPTION_LABELS = { master: '🔊 Volume geral', music: '🎵 Música', sfx: '💥 Efeitos', shake: '📳 Tremor de tela', damageNumbers: '🔢 Números de dano', aimAssist: '🎯 Mira assistida (controle)' };
@@ -464,7 +466,7 @@ function openBoonModal(patron, onDone) {
         <div><span class="tag" style="background:${c.rar.color};color:#1b1b1b">${c.rar.name}</span> <span class="tag">${c.b.slot}</span>${lv ? ' <span class="tag" style="background:#ffd166;color:#3b2a1a">MELHORIA</span>' : ''}</div>
         <div class="big">${pt.icon}</div><div class="t">${c.b.name}${lv ? ` <small>(Nv ${lv + 1})</small>` : ''}</div><div class="d">${c.b.desc(shown)}</div></div>`;
     }).join('')}</div>
-    <div class="ctrl">Escolha uma bênção · <kbd>1</kbd>–<kbd>${ch.length}</kbd> ou ${inputDevice === 'pad' ? '<span class="kb pad">L</span> + <span class="kb pad">A</span>' : '<kbd>←</kbd><kbd>→</kbd> + <kbd>Enter</kbd>'}</div>`;
+    <div class="ctrl">${inputDevice === 'touch' ? 'Toque numa carta para escolher a bênção' : `Escolha uma bênção · <kbd>1</kbd>–<kbd>${ch.length}</kbd> ou ${inputDevice === 'pad' ? '<span class="kb pad">L</span> + <span class="kb pad">A</span>' : '<kbd>←</kbd><kbd>→</kbd> + <kbd>Enter</kbd>'}`}</div>`;
   Menu.open(html, { actions: { pick: (el) => chooseBoon(+el.dataset.i) }, horizontal: true, lock: 0.35, focus: 0 });
   AudioSys.sfx('pickup');
 }
@@ -732,6 +734,7 @@ function frame(now) {
   updateFadeables(dt, player.pos.x, player.pos.z);
   updateExits(dt, game.time, game.cleared);
   if (game.state !== 'pause' && game.state !== 'modal') { updateParticles(gdt); updateFx(gdt); }
+  updateTouchUI();
   updateCamera(dt); updateFloaters(dt); updateLabels(); updateHUD(dt); updateHubHud(dt);
   renderer.render(scene, camera);
   clearPressed();

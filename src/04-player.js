@@ -245,15 +245,16 @@ function assistAim(a) {
 let lastAimSource = 'mouse';
 addEventListener('mousemove', () => { lastAimSource = 'mouse'; });
 function aimAngle() {
+  if (touch.aim.active) { lastAimSource = 'touch'; return assistAim(Math.atan2(touch.aim.x, touch.aim.y)); }
   if (Math.hypot(gamepad.aimX, gamepad.aimY) > 0.2) { lastAimSource = 'pad'; return assistAim(Math.atan2(gamepad.aimX, gamepad.aimY)); }
   if (gamepad.connected && Math.hypot(gamepad.moveX, gamepad.moveY) > 0.2) { lastAimSource = 'pad'; return assistAim(Math.atan2(gamepad.moveX, gamepad.moveY)); }
-  if (lastAimSource === 'pad' && gamepad.connected) return assistAim(player.face);
+  if ((lastAimSource === 'pad' && gamepad.connected) || (lastAimSource === 'touch' && touch.on)) return assistAim(player.face);
   return Math.atan2(mouse.world.x - player.pos.x, mouse.world.z - player.pos.z);
 }
 // Short input buffer: a dash or trompo pressed a hair too early still comes out.
 const inputBuffer = { dash: 0, cast: 0 };
 function moveInput() {
-  let x = gamepad.moveX, z = gamepad.moveY;
+  let x = gamepad.moveX + touch.moveX, z = gamepad.moveY + touch.moveY;
   if (keys.KeyW || keys.ArrowUp) z -= 1; if (keys.KeyS || keys.ArrowDown) z += 1;
   if (keys.KeyA || keys.ArrowLeft) x -= 1; if (keys.KeyD || keys.ArrowRight) x += 1;
   const l = Math.hypot(x, z);
@@ -318,10 +319,10 @@ function updatePlayer(dt) {
     p.vel.x = damp(p.vel.x, inp.x * sp, 16, dt); p.vel.z = damp(p.vel.z, inp.z * sp, 16, dt);
   }
   const Wp = WEAPONS[p.weapon];
-  if ((mouse.left || keys.KeyJ || gamepad.buttons[2]) && p.atkCd <= 0 && p.dashT <= 0) {
+  if ((mouse.left || keys.KeyJ || gamepad.buttons[2] || touch.aim.active) && p.atkCd <= 0 && p.dashT <= 0) {
     p.face = aimAngle(); p.aimLock = 0.3; p.atkCd = Wp.attack() / stat.atkRate();
   }
-  if ((mouse.right || keys.KeyK || gamepad.buttons[1]) && p.dashT <= 0) {
+  if ((mouse.right || keys.KeyK || gamepad.buttons[1] || touch.special) && p.dashT <= 0) {
     p.face = aimAngle(); p.aimLock = 0.4;
     if (p.safeT >= 15) activateHeroPower();
     else if (p.spCd <= 0) p.spCd = p.spMax = Wp.special();
@@ -813,6 +814,7 @@ function hurtPlayer(dmg, sx, sz) {
   p.hp -= dmg; p.safeT = 0; p.invuln = 0.85; p.hurtBlink = 0.85; addShake(0.55); hitstop = 0.08;
   if (sx !== undefined) { const dx = p.pos.x - sx, dz = p.pos.z - sz, l = Math.hypot(dx, dz) || 1; p.vel.x += dx / l * 9; p.vel.z += dz / l * 9; camKick(dx, dz, 0.35); }
   $('hurtFlash').style.opacity = 1; setTimeout(() => ($('hurtFlash').style.opacity = 0), 140);
+  if (touch.on && navigator.vibrate) navigator.vibrate(40);
   AudioSys.sfx('hurt', p.pos.x); AudioSys.duck(0.5, 0.25); floatText(p.pos.x, 2.2, p.pos.z, '-' + dmg, 'hurt');
   if (lostPower) floatText(p.pos.x, 3, p.pos.z, 'poder perdido…', 'burn');
   hudPulse('hp');
@@ -941,6 +943,18 @@ function updateLobs(dt) {
 }
 function aimTarget(maxD) {
   const p = player; let tx = mouse.world.x, tz = mouse.world.z;
+  // Stick aiming has no cursor: lob towards the enemy inside the aim cone, or a fixed distance ahead.
+  if (lastAimSource !== 'mouse' && (touch.on || gamepad.connected)) {
+    const a = aimAngle(); let best = null, bd = Infinity;
+    for (const e of enemies) {
+      if (e.dead || e.spawning || e.def.dummy && game.state !== 'hub') continue;
+      const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d > maxD || Math.abs(angDiff(a, Math.atan2(dx, dz))) > 0.5) continue;
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (best) { tx = best.pos.x; tz = best.pos.z; }
+    else { tx = p.pos.x + Math.sin(a) * maxD * 0.7; tz = p.pos.z + Math.cos(a) * maxD * 0.7; }
+  }
   const dx = tx - p.pos.x, dz = tz - p.pos.z, d = Math.hypot(dx, dz);
   if (d > maxD) { tx = p.pos.x + dx / d * maxD; tz = p.pos.z + dz / d * maxD; }
   return { x: clamp(tx, -W + 0.5, W - 0.5), z: clamp(tz, -D + 0.5, D - 0.5) };

@@ -90,6 +90,7 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 renderer.domElement.addEventListener('mousedown', (e) => {
   AudioSys.init();
+  if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return; // synthetic mouse event from a tap
   if (e.button === 0) { mouse.left = true; pressed.M0 = true; }
   if (e.button === 2) { mouse.right = true; pressed.M2 = true; }
 });
