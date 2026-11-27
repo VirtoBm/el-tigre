@@ -94,3 +94,11 @@ test('radio loudness falls off with distance but never fully vanishes', () => {
   assert.equal(music.radioProximity(40), 0.12);
   assert.ok(music.radioProximity(5) > music.radioProximity(10));
 });
+
+test('graphics quality is a rounded preset index', () => {
+  const s = load('00-settings.js', 'sanitizeSettings, QUALITY_PRESETS, SETTINGS_CHOICES');
+  assert.equal(s.sanitizeSettings({ quality: 1.4 }).quality, 1);
+  assert.equal(s.sanitizeSettings({ quality: 9 }).quality, 2);
+  assert.equal(s.sanitizeSettings({ quality: -3 }).quality, 0);
+  assert.equal(s.QUALITY_PRESETS.length, s.SETTINGS_CHOICES.quality.length);
+});

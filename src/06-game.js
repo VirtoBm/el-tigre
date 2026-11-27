@@ -394,15 +394,17 @@ const Menu = {
 const navHelp = (h = false, back = true) => inputDevice === 'touch' ? '' : `<div class="navhelp">${inputDevice === 'pad' ? `<span class="kb pad">L</span>/<span class="kb pad">✚</span> navegar · <span class="kb pad">A</span> confirmar${back ? ' · <span class="kb pad">B</span> voltar' : ''}` : `${h ? '<kbd>←</kbd><kbd>→</kbd>' : '<kbd>↑</kbd><kbd>↓</kbd>'} navegar · <kbd>Enter</kbd> confirmar${back ? ' · <kbd>Esc</kbd> voltar' : ''}`}</div>`;
 
 // ---------- settings & controls screens ----------
-const OPTION_LABELS = { master: '🔊 Volume geral', music: '🎵 Música', sfx: '💥 Efeitos', shake: '📳 Tremor de tela', damageNumbers: '🔢 Números de dano', aimAssist: '🎯 Mira assistida (controle)' };
+const OPTION_LABELS = { master: '🔊 Volume geral', music: '🎵 Música', sfx: '💥 Efeitos', shake: '📳 Tremor de tela', damageNumbers: '🔢 Números de dano', aimAssist: '🎯 Mira assistida (controle)', quality: '🖥️ Qualidade gráfica' };
 function setOption(key, value) {
-  if (typeof SETTINGS_DEFAULTS[key] === 'boolean') settings[key] = !settings[key];
+  if (SETTINGS_CHOICES[key]) settings[key] = (settings[key] + 1) % SETTINGS_CHOICES[key].length;
+  else if (typeof SETTINGS_DEFAULTS[key] === 'boolean') settings[key] = !settings[key];
   else settings[key] = clamp(value, 0, 1) * SETTINGS_RANGES[key][1];
   Object.assign(settings, sanitizeSettings(settings)); saveSettings();
   AudioSys.sfx(key === 'music' ? 'ui' : 'hit', null, { pitch: 1, gap: 0.06 });
   refreshOptionRows();
 }
 function optionRow(key) {
+  if (SETTINGS_CHOICES[key]) return `<div class="opt" data-nav="opt" data-toggle="${key}"><span>${OPTION_LABELS[key]}</span><b class="choice">${SETTINGS_CHOICES[key][settings[key]]}</b></div>`;
   if (typeof SETTINGS_DEFAULTS[key] === 'boolean') return `<div class="opt" data-nav="opt" data-toggle="${key}"><span>${OPTION_LABELS[key]}</span><div class="tg${settings[key] ? ' on' : ''}"></div></div>`;
   const k = settings[key] / SETTINGS_RANGES[key][1];
   return `<div class="opt" data-nav="opt" data-range="${key}"><span>${OPTION_LABELS[key]}</span><div class="bar"><i style="width:${Math.round(k * 100)}%"></i></div><b>${Math.round(k * 100)}%</b></div>`;
@@ -410,13 +412,14 @@ function optionRow(key) {
 function refreshOptionRows() {
   for (const el of $('modal').querySelectorAll('.opt')) {
     const key = el.dataset.range || el.dataset.toggle;
-    if (el.dataset.toggle) el.querySelector('.tg').classList.toggle('on', settings[key]);
+    if (SETTINGS_CHOICES[key]) el.querySelector('b').textContent = SETTINGS_CHOICES[key][settings[key]];
+    else if (el.dataset.toggle) el.querySelector('.tg').classList.toggle('on', settings[key]);
     else { const k = settings[key] / SETTINGS_RANGES[key][1]; el.querySelector('i').style.width = Math.round(k * 100) + '%'; el.querySelector('b').textContent = Math.round(k * 100) + '%'; }
   }
 }
 function openSettings(back) {
   Menu.open(`<h1>⚙️ Configurações</h1><h3>Ajustes ficam salvos neste navegador</h3>
-    <div class="opts">${['master', 'music', 'sfx', 'shake', 'damageNumbers', 'aimAssist'].map(optionRow).join('')}</div>
+    <div class="opts">${['master', 'music', 'sfx', 'quality', 'shake', 'damageNumbers', 'aimAssist'].map(optionRow).join('')}</div>
     <div class="btns"><button class="btn alt" data-nav="back">Voltar</button></div>${navHelp()}`,
   { actions: { back }, onBack: back });
 }
@@ -649,6 +652,26 @@ function openPause() {
   openPause2();
 }
 function closePause() { Menu.close(); game.state = game.pausedFrom || 'play'; game.pausedFrom = null; }
+
+// Android app back button (called by the WebView wrapper): returns true when the game handled it.
+window.elTigreBack = () => {
+  if (Menu.active) {
+    if (Menu.onBack) { Menu.back(); return true; }
+    if (game.state === 'win' || game.state === 'dead') { openHub(true); return true; }
+    return true;
+  }
+  if (game.state === 'play' || game.state === 'hub') { openPause(); return true; }
+  return game.state !== 'title';
+};
+
+// App goes to the background (Android wrapper or a hidden browser tab): pause the run and silence audio.
+window.elTigreSuspend = () => {
+  if (game.state === 'play') openPause();
+  if (AudioSys.ctx && AudioSys.ctx.state === 'running') AudioSys.ctx.suspend();
+  touchResetAll(); for (const k in keys) keys[k] = false; mouse.left = mouse.right = false;
+};
+window.elTigreResume = () => { if (AudioSys.ctx && AudioSys.ctx.state === 'suspended') AudioSys.ctx.resume(); lastT = performance.now(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) window.elTigreSuspend(); else window.elTigreResume(); });
 
 // ---------- main loop ----------
 function updateCamera(dt) {

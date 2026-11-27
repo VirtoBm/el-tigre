@@ -5,6 +5,14 @@ Roguelike de ação 3D visto de cima (estilo Hades, visual low-poly inspirado em
 ## Jogar
 Abra `el-tigre-adventures.html` em qualquer navegador moderno (Chrome, Edge, Firefox). Arquivo único, funciona offline.
 
+## Android (APK)
+A cada push, o GitHub Actions (`.github/workflows/android.yml`) gera o jogo, empacota num app Android nativo (WebView em tela cheia, sem internet, na horizontal) e publica o APK em **Releases** (`android-1.0.N`). Para instalar: abra a Release mais recente no celular, baixe o `.apk` em *Assets*, permita "instalar apps desconhecidos" quando o Android pedir e toque em Instalar. Versões novas instalam por cima e mantêm o progresso.
+
+- No app, o botão **voltar** do Android pausa a partida ou fecha o menu aberto; na tela inicial ele fecha o app. Ao sair do app, o jogo pausa e o som para.
+- Em **Configurações → Qualidade gráfica** dá para escolher Leve/Média/Alta (no celular o jogo começa em Média).
+- O projeto fica em `android/`. Para compilar localmente: `npm run build` na raiz e depois `cd android && ./gradlew assembleRelease` (precisa do Android SDK). O APK sai em `android/app/build/outputs/apk/release/`.
+- A assinatura usa a chave `android/keystore/eltigre.jks` (senha padrão no `app/build.gradle`, ou pelas variáveis `KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`). É uma chave para distribuição pessoal; para publicar na Play Store, gere uma chave privada e não a deixe no repositório.
+
 ## Controles
 | Ação | Tecla |
 |---|---|

@@ -1,6 +1,18 @@
 // ================= settings =================
-const settings = (() => { try { return sanitizeSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY))); } catch (e) { return sanitizeSettings(null); } })();
-function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } AudioSys.applyVolumes(); }
+const settings = (() => {
+  let raw = null; try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY)); } catch (e) { /* ignore */ }
+  const s = sanitizeSettings(raw);
+  // First launch on a phone/tablet: start on the medium preset to keep the frame rate smooth.
+  if (!raw && window.matchMedia && matchMedia('(pointer: coarse)').matches) s.quality = 1;
+  return s;
+})();
+function applyQuality() {
+  const q = QUALITY_PRESETS[settings.quality] || QUALITY_PRESETS[2];
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio)); renderer.setSize(innerWidth, innerHeight);
+  if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+}
+applyQuality();
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } AudioSys.applyVolumes(); applyQuality(); }
 
 // ================= audio (all synthesized) =================
 // Bus layout: sfx (panned, pitch-varied) + reverb send, music (duck + low-pass for menus), all into a compressor.

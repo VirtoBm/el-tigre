@@ -1,7 +1,11 @@
 // Player settings (volumes, feedback toggles). Pure helpers so they can be unit tested.
 const SETTINGS_KEY = 'eltigre_settings_v1';
-const SETTINGS_DEFAULTS = Object.freeze({ master: 0.8, music: 0.55, sfx: 0.9, shake: 1, damageNumbers: true, aimAssist: true, muted: false });
-const SETTINGS_RANGES = { master: [0, 1], music: [0, 1], sfx: [0, 1], shake: [0, 1.5] };
+const SETTINGS_DEFAULTS = Object.freeze({ master: 0.8, music: 0.55, sfx: 0.9, shake: 1, damageNumbers: true, aimAssist: true, muted: false, quality: 2 });
+const SETTINGS_RANGES = { master: [0, 1], music: [0, 1], sfx: [0, 1], shake: [0, 1.5], quality: [0, 2] };
+// Settings picked from a short list of named values (stored as an index).
+const SETTINGS_CHOICES = { quality: ['Leve', 'Média', 'Alta'] };
+// Graphics presets: render resolution cap and shadow map size.
+const QUALITY_PRESETS = [{ pixelRatio: 1, shadow: 1024 }, { pixelRatio: 1.5, shadow: 1536 }, { pixelRatio: 2, shadow: 2048 }];
 function sanitizeSettings(raw) {
   const out = { ...SETTINGS_DEFAULTS };
   if (!raw || typeof raw !== 'object') return out;
@@ -11,6 +15,7 @@ function sanitizeSettings(raw) {
     if (typeof value !== 'number' || !Number.isFinite(value)) continue;
     const [lo, hi] = SETTINGS_RANGES[key];
     out[key] = Math.min(hi, Math.max(lo, value));
+    if (SETTINGS_CHOICES[key]) out[key] = Math.round(out[key]);
   }
   return out;
 }
