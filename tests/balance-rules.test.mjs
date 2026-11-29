@@ -102,3 +102,25 @@ test('graphics quality is a rounded preset index', () => {
   assert.equal(s.sanitizeSettings({ quality: -3 }).quality, 0);
   assert.equal(s.QUALITY_PRESETS.length, s.SETTINGS_CHOICES.quality.length);
 });
+
+const layouts = load('00-balance.js', 'ROOM_LAYOUTS, COMBAT_LAYOUTS, pickLayout, exitXs, layoutReachable, breakableDrop, BREAKABLES');
+test('every room layout lets the hero walk from the entrance to every exit', () => {
+  for (const id of Object.keys(layouts.ROOM_LAYOUTS)) assert.ok(layouts.layoutReachable(id), `layout ${id} is fully reachable`);
+});
+test('layouts vary in size and avoid repeating recent ones', () => {
+  const sizes = new Set(layouts.COMBAT_LAYOUTS.map((id) => `${layouts.ROOM_LAYOUTS[id].W}x${layouts.ROOM_LAYOUTS[id].D}`));
+  assert.ok(sizes.size >= 4);
+  for (const id of layouts.COMBAT_LAYOUTS) assert.ok(layouts.ROOM_LAYOUTS[id].W >= 16, 'combat rooms are at least as big as before');
+  assert.equal(layouts.pickLayout('combat', 0), 'praca');
+  assert.equal(layouts.pickLayout('boss', 8), 'boss');
+  const recent = ['canal', 'lago', 'jardim'];
+  for (let i = 0; i < 50; i++) assert.ok(!recent.includes(layouts.pickLayout('combat', 3, recent)));
+  for (const n of [1, 2, 3]) for (const x of layouts.exitXs(n, 21)) assert.ok(Math.abs(x) < 21 - 2);
+});
+test('breakables drop pesos and only sometimes food', () => {
+  for (const k of Object.keys(layouts.BREAKABLES)) {
+    const lo = layouts.breakableDrop(k, () => 0), hi = layouts.breakableDrop(k, () => 0.999);
+    assert.ok(lo.coins >= 1 && hi.coins >= lo.coins);
+    assert.equal(lo.heal, 8); assert.equal(hi.heal, 0);
+  }
+});

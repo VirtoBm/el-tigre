@@ -725,16 +725,26 @@ function updateFloaters(dt) {
     if (f.t > 0.9) { f.el.remove(); floaters.splice(i, 1); }
   }
 }
-function makeLabel(html, x, y, z) {
-  const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = html; labelsEl.appendChild(el);
-  const l = { el, x, y, z, visible: true }; worldLabels.push(l); return l;
+// lod (optional): { compact: html shown from afar, near: distance for the full text, hide: distance to hide it }.
+function makeLabel(html, x, y, z, lod = null) {
+  const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = lod ? lod.compact : html; labelsEl.appendChild(el);
+  const l = { el, x, y, z, visible: true, lod, full: html, mode: lod ? 'compact' : 'full' }; worldLabels.push(l); return l;
+}
+// Picks the label detail level from the hero's distance so far-away signs stay out of the way.
+function labelMode(l) {
+  if (!l.lod) return 'full';
+  const d = Math.hypot(player.pos.x - l.x, player.pos.z - (l.lod.z ?? l.z));
+  if (d < l.lod.near) return 'full';
+  return l.lod.hide && d > l.lod.hide ? 'hidden' : 'compact';
 }
 function removeLabel(l) { if (!l) return; l.el.remove(); const i = worldLabels.indexOf(l); if (i >= 0) worldLabels.splice(i, 1); }
 const LABEL_ANCHORS = { top: 'translate(-50%,-100%)', left: 'translate(calc(-100% - 46px),-50%)', right: 'translate(46px,-50%)' };
 function updateLabels() {
   for (const l of worldLabels) {
-    if (!l.visible) { l.el.style.display = 'none'; continue; }
-    l.el.style.display = '';
+    const mode = l.visible ? labelMode(l) : 'hidden';
+    if (mode !== l.mode) { l.mode = mode; if (l.lod && mode !== 'hidden') l.el.innerHTML = mode === 'full' ? l.full : l.lod.compact; }
+    if (mode === 'hidden') { if (l.el.style.display !== 'none') l.el.style.display = 'none'; continue; }
+    if (l.el.style.display) l.el.style.display = '';
     const s = toScreen(l.x, l.y, l.z);
     const transform = `translate(${Math.round(s.x)}px,${Math.round(s.y)}px) ${LABEL_ANCHORS[l.anchor] || LABEL_ANCHORS.top}`;
     if (l.transform !== transform) { l.el.style.transform = transform; l.transform = transform; }

@@ -401,6 +401,7 @@ function hubWalls() {
 
 // ---------- assembly ----------
 function buildHub() {
+  setRoomSize(16, 12);
   clearWorld();
   Object.assign(hub, { stations: [], pickables: [], heroStatues: {}, weaponStands: {}, upgradeItems: {}, wardrobe: null, nearest: null, pendingStation: null, dummyRespawn: 1.4, hudKey: '' });
   buildGround(HUB_THEME);
@@ -487,6 +488,8 @@ function updateHub(dt) {
     const d = Math.hypot(player.pos.x - st.x, player.pos.z - st.z);
     if (d < st.r && d < bestD) { best = st; bestD = d; }
   }
+  // Only stations around the hero keep their label: the yard stays readable (the gate is always marked).
+  for (const st of hub.stations) st.label.visible = st.kind === 'gate' || st === best || Math.hypot(player.pos.x - st.x, player.pos.z - st.z) < 6.5;
   if (best !== hub.nearest) {
     const prev = hub.nearest; hub.nearest = best;
     if (prev) { prev.near = false; prev.render(); }
@@ -539,4 +542,4 @@ $('logo-template').remove();
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 requestAnimationFrame(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle };

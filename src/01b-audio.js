@@ -246,6 +246,8 @@ const AudioSys = {
       case 'punch': this.tone(115, 0.11, 'sine', 0.32, 0.42); this.noise(0.055, 0.15, 1100, 'bandpass', 1.6); break;
       case 'can': this.tone(520, 0.26, 'triangle', 0.11, 0.32); this.noise(0.16, 0.1, 2600, 'bandpass', 1.2, 0, null, 0.5); break;
       case 'skate': this.noise(0.16, 0.16, 2100, 'bandpass', 0.7, 0, null, 0.42); this.tone(310, 0.09, 'triangle', 0.09, 1.7); break;
+      case 'crash': this.noise(0.22, 0.32, 2600, 'highpass', 0.8, 0, null, 0.5); this.tone(180, 0.08, 'sine', 0.25, 0.5); for (let i = 0; i < 4; i++) this.tone(rand(1800, 3400), 0.07, 'triangle', 0.05, 0.9, now + 0.03 + i * rand(0.02, 0.05)); break;
+      case 'wood': this.tone(140, 0.1, 'triangle', 0.3, 0.6); this.noise(0.16, 0.28, 700, 'bandpass', 1.4, 0, null, 0.5); this.noise(0.05, 0.15, 3000, 'highpass'); break;
       case 'heal': [523, 784, 1046].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.13, 1, now + i * 0.08)); break;
       case 'spawn': this.noise(0.22, 0.09, 600, 'bandpass', 1.2, 0, null, 3); this.tone(220, 0.16, 'sine', 0.05, 1.8); break;
       case 'wave': this.tone(90, 0.3, 'sine', 0.4, 0.5); this.noise(0.18, 0.18, 1400, 'bandpass', 1.2); [392, 523].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.08, 1, now + 0.08 + i * 0.09)); break;

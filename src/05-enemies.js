@@ -17,8 +17,8 @@ function buildRat() {
   return rat;
 }
 const ENEMY_DEFS = {
-  pombo: { name: 'Pombo', hp: 16, r: 0.45, speed: 4.3, cost: 1, build: () => buildPigeon(1, pick(['#9aa5b1', '#adb5bd', '#8d99ae', '#ced4da'])), ai: aiPigeon, anim: animPigeon },
-  passarinho: { name: 'Passarinho', hp: 11, r: 0.32, speed: 5.2, cost: 1, build: () => buildPigeon(0.65, pick(['#e9c46a', '#90be6d', '#4cc9f0'])), ai: aiPigeon, anim: animPigeon },
+  pombo: { name: 'Pombo', hp: 16, r: 0.45, speed: 4.3, cost: 1, flying: true, build: () => buildPigeon(1, pick(['#9aa5b1', '#adb5bd', '#8d99ae', '#ced4da'])), ai: aiPigeon, anim: animPigeon },
+  passarinho: { name: 'Passarinho', hp: 11, r: 0.32, speed: 5.2, cost: 1, flying: true, build: () => buildPigeon(0.65, pick(['#e9c46a', '#90be6d', '#4cc9f0'])), ai: aiPigeon, anim: animPigeon },
   gato: { name: 'Gato da Praça', hp: 26, r: 0.48, speed: 5.2, cost: 2, build: buildCat, ai: aiCat, anim: animDog },
   cachorro: { name: 'Cachorro', hp: 38, r: 0.7, speed: 3.6, cost: 2, build: () => buildDog(...pick(DOG_COLORS)), ai: aiDog, anim: animDog },
   moleque: { name: 'Moleque Rival', hp: 28, r: 0.55, speed: 3.3, cost: 2, build: () => buildKid({ shirt: '#d62828', shorts: '#f8f9fa', socks: '#f8f9fa', stripe: '#f8f9fa', cap: pick(['#222', '#3a86ff', '#ffbe0b']), capBack: true, skin: pick(['#8d5524', '#c68642', '#e0ac69']) }), ai: aiKid, anim: animKidEnemy },
@@ -300,7 +300,7 @@ function updateEnemy(e, dt) {
     const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz), min = e.r + player.r * 0.8;
     if (d < min && d > 0.001) { const push = (min - d) * (e.def.heavy ? 0.25 : 0.8); e.pos.x += dx / d * push; e.pos.z += dz / d * push; }
   }
-  e.hitWall = resolveCollision(e.pos, e.r);
+  e.hitWall = resolveCollision(e.pos, e.r, false, !!e.def.flying);
   const cur = e.root.rotation.y; e.root.rotation.y = cur + angDiff(cur, e.face) * Math.min(1, dt * 12);
   e.root.position.set(e.pos.x, e.yOff, e.pos.z);
   // Squash & stretch on hit.

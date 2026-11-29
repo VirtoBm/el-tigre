@@ -1,7 +1,7 @@
 // ================= game flow =================
-const game = { state: 'title', room: 0, type: 'combat', exits: [], cleared: false, begun: false, startT: 0, waves: [], wave: 0, breather: 0, reward: null, theme: THEMES[THEMES.length - 1], bossE: null, time: 0, runTime: 0, pickups: [], coins: [], interact: [], timers: [], elitesDone: 0, canicasRun: 0, pesosRun: 0, endingT: 0, slowmo: 0, heartT: 0, pausedFrom: null };
+const game = { state: 'title', room: 0, recentLayouts: [], layout: 'praca', type: 'combat', exits: [], cleared: false, begun: false, startT: 0, waves: [], wave: 0, breather: 0, reward: null, theme: THEMES[THEMES.length - 1], bossE: null, time: 0, runTime: 0, pickups: [], coins: [], interact: [], timers: [], elitesDone: 0, canicasRun: 0, pesosRun: 0, endingT: 0, slowmo: 0, heartT: 0, pausedFrom: null };
 let controllerStatus = 'Nenhum controle conectado.';
-let inputDevice = 'kb';
+let inputDevice = touch.on ? 'touch' : 'kb';
 window.addEventListener('gamepadstatus', (event) => {
   controllerStatus = event.detail.connected ? `🎮 Controle conectado` : 'Nenhum controle conectado.';
   const status = $('controller-status');
@@ -40,8 +40,9 @@ function heroDisplayName(hero) { return HEROES[hero]?.name || 'Jorgito'; }
 
 // ---------- UI helpers ----------
 let toastTimer = 0, bannerTimer = 0, hintTimer = 0;
-function toast(msg, dur = 2.6) { const el = $('toast'); el.innerHTML = msg; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), dur * 1000); }
+function toast(msg, dur = 2.6) { if (touch.on) dur *= 0.75; const el = $('toast'); el.innerHTML = msg; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), dur * 1000); }
 function showBanner(title, sub = '', dur = 2.4) {
+  if (touch.on) dur *= 0.75;
   const el = $('banner'); el.querySelector('h2').textContent = title; el.querySelector('p').textContent = sub;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); el.style.opacity = 1;
   clearTimeout(bannerTimer); bannerTimer = setTimeout(() => (el.style.opacity = 0), dur * 1000);
@@ -146,6 +147,14 @@ function updateHUD(dt) {
 // ---------- coins ----------
 const coinGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.05, 12).rotateX(Math.PI / 2); coinGeo.userData.shared = true;
 const coinMat = new THREE.MeshStandardMaterial({ color: '#ffd166', emissive: '#b8860b', emissiveIntensity: 0.45, metalness: 0.6, roughness: 0.3 });
+const foodGeo = new THREE.SphereGeometry(0.22, 10, 6, 0, TAU, 0, Math.PI / 2); foodGeo.userData.shared = true;
+const foodMat = new THREE.MeshStandardMaterial({ color: '#e9c46a', emissive: '#a86b1d', emissiveIntensity: 0.35, roughness: 0.6 });
+// A small empanada that heals when picked up (dropped by pots now and then).
+function spawnFood(x, z, heal) {
+  const mesh = new THREE.Mesh(foodGeo, foodMat); mesh.scale.set(1.3, 0.9, 0.8); mesh.castShadow = true; scene.add(mesh);
+  const a = Math.random() * TAU;
+  game.coins.push({ mesh, x, z, y: 0.6, vx: Math.sin(a) * 2, vz: Math.cos(a) * 2, vy: 6, t: 0, value: 0, heal });
+}
 function spawnCoins(x, z, value) {
   const n = Math.min(8, value), per = Math.floor(value / n), extra = value - per * n;
   for (let i = 0; i < n; i++) {
@@ -168,9 +177,10 @@ function updateCoins(dt) {
       c.vx *= Math.exp(-dt * 2); c.vz *= Math.exp(-dt * 2);
     }
     c.x += c.vx * dt; c.z += c.vz * dt;
-    c.mesh.position.set(c.x, c.y, c.z); c.mesh.rotation.y += dt * 9;
+    c.mesh.position.set(c.x, c.y, c.z); c.mesh.rotation.y += dt * (c.heal ? 2 : 9);
     if (c.t > 0.3 && d < 0.7) {
-      p.pesos += c.value; game.pesosRun += c.value; AudioSys.sfx('coinPick', c.x, { gap: 0.02 }); hudPulse('pesos');
+      if (c.heal) { healPlayer(c.heal); AudioSys.sfx('heal', c.x); }
+      else { p.pesos += c.value; game.pesosRun += c.value; AudioSys.sfx('coinPick', c.x, { gap: 0.02 }); hudPulse('pesos'); }
       scene.remove(c.mesh); game.coins.splice(i, 1);
     }
   }
@@ -198,6 +208,7 @@ function startRun() {
   $('hubHud').classList.add('hidden'); $('hud').classList.remove('hidden');
   clearRoomObjects();
   setupPlayer(meta.weapon);
+  game.recentLayouts = []; player.broken = 0;
   game.room = 0; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.pesosRun = 0; game.state = 'play'; game.slowmo = 0;
   lastBoonCount = 0; hpChipK = 1; refreshBoonList(); buildRunTrack();
   enterRoom({ type: 'combat', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
@@ -228,7 +239,7 @@ function makeExits() {
       rewards.push(rw || { kind: 'pesos' });
     }
   }
-  const xs = rewards.length === 1 ? [0] : rewards.length === 2 ? [-7, 7] : [-10, 0, 10];
+  const xs = exitXs(rewards.length, W);
   return rewards.map((rw, i) => ({ x: xs[i], next, reward: rw, color: rewardInfo(rw).color }));
 }
 const ROOM_TITLES = { combat: 'Praça arborizada', elite: 'Bosque de Montería', shop: 'Tienda de Doña Rosa', rest: 'Fonte dos Desejos', boss: 'Portão da escola', army: 'A escola está logo ali!' };
@@ -237,17 +248,21 @@ function enterRoom(def) {
   clearRoomObjects();
   game.type = def.type; game.reward = def.reward || null; game.cleared = false; game.begun = false; game.startT = 1.1; game.wave = 0; game.waves = []; game.breather = 0;
   game.theme = THEMES[THEMES.length - 1];
+  // Pick the arena shape first: its size decides where the exits and spawns go.
+  const layoutId = pickLayout(def.type, game.room, game.recentLayouts);
+  if (def.type === 'combat') { game.recentLayouts.push(layoutId); if (game.recentLayouts.length > 3) game.recentLayouts.shift(); }
+  game.layout = layoutId; setRoomSize(ROOM_LAYOUTS[layoutId].W, ROOM_LAYOUTS[layoutId].D);
   game.exits = def.type === 'army' ? [{ x: 0, next: null, reward: { kind: 'school' }, color: '#4cc9f0' }] : makeExits();
-  buildRoom(def.type, game.theme, game.exits);
+  buildRoom(def.type, game.theme, game.exits, layoutId);
   for (const ex of game.exits) {
     const info = rewardInfo(ex.reward); const elite = ex.next === 'elite' ? '<div style="color:#ff6b6b">💀 Desafio de Elite</div>' : '';
-    ex.label = makeLabel(`<span class="ic">${info.icon}</span>${info.name}${elite}`, ex.x, 5.6, -D - 1.1);
+    ex.label = makeLabel(`<span class="ic">${info.icon}</span>${info.name}${elite}`, ex.x, 5.6, -D - 1.1, { compact: `<span class="ic">${info.icon}${ex.next === 'elite' ? '💀' : ''}</span>`, near: 7, z: -D + 1 });
   }
   const p = player;
   p.pos.set(0, 0, D - 1.5); p.vel.set(0, 0, 0); p.face = Math.PI; p.root.rotation.y = Math.PI; p.dashCharges = stat.dashMax();
   if (p.ball) p.ball.state = 'held';
   camTarget.set(0, 0, 8);
-  const title = def.type === 'combat' && game.room === 0 ? 'Entrada da praça' : ROOM_TITLES[def.type];
+  const title = def.type === 'combat' ? (game.room === 0 ? 'Entrada da praça' : ROOM_LAYOUTS[layoutId].name) : ROOM_TITLES[def.type];
   const sub = def.type === 'combat' && game.room === 0 ? 'Montería, Colômbia — avance ao norte' : ROOM_SUBS[def.type];
   showBanner(title, `Trecho ${game.room + 1}/${RUN_PLAN.length} — ${sub}`);
   refreshRunTrack();
@@ -255,7 +270,7 @@ function enterRoom(def) {
   AudioSys.setMood('calm');
   if (def.type === 'shop') { setupShop(); game.cleared = true; game.begun = true; }
   if (def.type === 'rest') { setupRest(); game.cleared = true; game.begun = true; }
-  if (def.type === 'combat' || def.type === 'army') game.waves = buildWaves(game.room);
+  if (def.type === 'combat' || def.type === 'army') game.waves = buildWaves(game.room, Math.random, (W * D) / (16 * 12));
 }
 function beginRoom() {
   game.begun = true;
@@ -297,7 +312,7 @@ function spawnReward(rw, x, z) {
   const orb = new THREE.Mesh(SG.ico, orbMat); orb.scale.setScalar(0.45); orb.position.y = 1; orb.castShadow = true; g.add(orb);
   const ring = new THREE.Mesh(circGeo, basicMat(info.color, 0.3)); ring.scale.setScalar(1.1); ring.position.y = 0.05; g.add(ring);
   const beam = new THREE.Mesh(SG.cyl, basicMat(info.color, 0.18)); beam.scale.set(0.5, 6, 0.5); beam.position.y = 3; g.add(beam);
-  const label = makeLabel(`<span class="ic">${info.icon}</span>${info.name}`, x, 2.4, z);
+  const label = makeLabel(`<span class="ic">${info.icon}</span>${info.name}`, x, 2.4, z, { compact: `<span class="ic">${info.icon}</span>`, near: 4.5 });
   game.pickups.push({ rw, g, orb, ring, beam, label, x, z, t: 0 });
   burst(x, 1, z, [info.color, '#ffffff'], 20, 4, 0.2, 0.6); shockRing(x, z, 2.5, 0.4, info.color); AudioSys.sfx('pickup', x);
 }
@@ -503,7 +518,7 @@ function shopStall() {
   rosa.root.position.set(0.5, 0, -9.1); rosa.root.scale.setScalar(1.25); world.group.add(rosa.root);
   world.animated.push((t) => { rosa.arms[0].rotation.x = -1.2 + Math.sin(t * 4) * 0.5; rosa.head.rotation.z = Math.sin(t * 1.5) * 0.1; });
   addBox(0, -7.5, 4.6, 0.8); addCircle(0.5, -9.1, 0.7);
-  makeLabel('<span class="ic">🏪</span>Tienda de Doña Rosa', 0, 4.8, -7.5);
+  makeLabel('<span class="ic">🏪</span>Tienda de Doña Rosa', 0, 4.8, -7.5, { compact: '<span class="ic">🏪</span>', near: 6 });
 }
 function setupShop() {
   const items = shuffle(SHOP_ITEMS.filter((it) => it.id !== 'fita' || player.weaponLvl < 4)).slice(0, 3);
@@ -519,7 +534,10 @@ function setupShop() {
     addCircle(x, z, 0.8);
     const label = makeLabel('', x, 2.3, z);
     const it2 = { x, z, r: 2, label, item: it, done: false, g };
-    it2.render = (near) => { const poor = player.pesos < it.price; label.el.innerHTML = `<span class="ic">${it.icon}</span>${it.name}<br><small>${it.desc}</small><br><span class="price" style="${poor ? 'color:#ff8b8b' : ''}">$ ${it.price}</span>${near ? `<br>${glyph('use')} comprar` : ''}`; };
+    it2.render = (near) => {
+      const poor = player.pesos < it.price, price = `<span class="price" style="${poor ? 'color:#ff8b8b' : ''}">$ ${it.price}</span>`;
+      label.el.innerHTML = near ? `<span class="ic">${it.icon}</span>${it.name}<br><small>${it.desc}</small><br>${price}<br>${glyph('use')} comprar` : `<span class="ic">${it.icon}</span>${price}`;
+    };
     it2.render(false);
     it2.action = () => {
       if (player.pesos < it.price) { AudioSys.sfx('deny'); toast(`😅 Faltam $ ${it.price - player.pesos}, mijo!`); return; }
@@ -534,7 +552,7 @@ function setupShop() {
 function setupRest() {
   const label = makeLabel('', 0, 5, -1);
   const it = { x: 0, z: -1, r: 4.6, label, done: false };
-  it.render = (near) => { label.el.innerHTML = `<span class="ic">⛲</span>Fonte dos Desejos<br><small>Cura 50% da vida</small>${near ? `<br>${glyph('use')} beber` : ''}`; };
+  it.render = (near) => { label.el.innerHTML = near ? `<span class="ic">⛲</span>Fonte dos Desejos<br><small>Cura 50% da vida</small><br>${glyph('use')} beber` : '<span class="ic">⛲</span>'; };
   it.render(false);
   it.action = () => { it.done = true; removeLabel(label); healPlayer(player.maxHp * 0.5); AudioSys.sfx('heal'); burst(player.pos.x, 1, player.pos.z, ['#4cc9f0', '#ffffff'], 24, 4, 0.2, 0.8); toast('⛲ Água fresquinha! A Vó diria pra não beber da fonte...'); };
   game.interact.push(it);
@@ -619,7 +637,7 @@ function endRun(won) {
   const stats = [
     ['Trecho alcançado', `${game.room + 1}/${RUN_PLAN.length}${newBest ? ' ⭐' : ''}`],
     ['Inimigos derrotados', player.kills], ['Tempo', `${mins}:${secs}`],
-    ['Bênçãos', Object.keys(player.boons).length], ['Pesos juntados', `$ ${game.pesosRun}`], ['Bolinhas de gude', `🔮 +${game.canicasRun}`],
+    ['Bênçãos', Object.keys(player.boons).length], ['Vasos e caixotes quebrados', player.broken || 0], ['Pesos juntados', `$ ${game.pesosRun}`], ['Bolinhas de gude', `🔮 +${game.canicasRun}`],
   ];
   Menu.open(`<h1>${won ? '🏆 Rei da Praça!' : '🍽️ A mãe chamou pra jantar!'}</h1>
     <h3>${won ? `El Reyna ficou para trás, a Tia deu um beijo e ${heroName} entrou na escola de Montería!` : `${heroName} voltou pra casa... mas amanhã tem mais recreio. As bolinhas de gude ficam guardadas no cofrinho.`}</h3>
@@ -689,7 +707,9 @@ function updateCamera(dt) {
     // Look a little ahead towards where the hero is aiming / moving.
     const live = game.state === 'play';
     const ax = live ? Math.sin(player.face) * 1.6 + player.vel.x * 0.12 : 0, az = live ? Math.cos(player.face) * 1.2 + player.vel.z * 0.1 : 0;
-    const tx = clamp(player.pos.x * 0.85 + ax, -5.5, 5.5), tz = game.state === 'ending' ? player.pos.z * 0.9 - 1.2 : clamp(player.pos.z * 0.9 - 1.2 + az, -8.5, 6.5);
+    // Camera travel grows with the arena so bigger rooms can be explored edge to edge.
+    const cx = Math.max(0, W - 10.5), czMin = -D + 3.5, czMax = Math.max(czMin, D - 5.5);
+    const tx = clamp(player.pos.x * 0.85 + ax, -cx, cx), tz = game.state === 'ending' ? player.pos.z * 0.9 - 1.2 : clamp(player.pos.z * 0.9 - 1.2 + az, czMin, czMax);
     camTarget.x = damp(camTarget.x, tx, 4.5, dt); camTarget.z = damp(camTarget.z, tz, 4.5, dt);
     camera.position.copy(camTarget).add(CAM_OFF);
   }
@@ -703,7 +723,7 @@ function runTimers(dt) {
 function updateGame(dt) {
   game.runTime += dt;
   runTimers(dt);
-  updatePlayer(dt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); updateCoins(dt);
+  updatePlayer(dt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); updateCoins(dt); updateBreakables(dt);
   if (game.state !== 'play') return;
   updatePickups(dt); updateInteract();
   if (!game.begun) { game.startT -= dt; if (game.startT <= 0) beginRoom(); }

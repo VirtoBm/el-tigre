@@ -795,6 +795,7 @@ function meleeArc(range, arc, dmg, source, knock, anglePadding = 0.2) {
     const dx = pr.x - p.pos.x, dz = pr.z - p.pos.z, d = Math.hypot(dx, dz);
     if (d < range && (arc >= TAU - 0.01 || Math.abs(angDiff(p.face, Math.atan2(dx, dz))) < arc / 2)) { pr.dead = true; burst(pr.x, pr.y, pr.z, '#ffffff', 5, 3, 0.12, 0.3); }
   }
+  hitBreakablesArc(p.pos.x, p.pos.z, p.face, range, arc);
   if (hits) { hitstop = Math.max(hitstop, 0.045); addShake(0.14); camKick(Math.sin(p.face), Math.cos(p.face), 0.18); }
   return hits;
 }
@@ -802,7 +803,7 @@ function meleeArc(range, arc, dmg, source, knock, anglePadding = 0.2) {
 function explode(x, z, r, dmg, source, color = '#ff9f1c', owner = 'p') {
   burst(x, 0.4, z, [color, '#ffd166', '#ffffff', '#6c757d'], 16 + r * 4, r * 3, 0.3, 0.55, -10, 5);
   shockRing(x, z, r, 0.25, color); addShake(0.2 + r * 0.05); AudioSys.sfx('boom');
-  if (owner === 'p') { for (const e of enemies) if (!e.dead && !e.spawning && Math.hypot(e.pos.x - x, e.pos.z - z) < r + e.r) playerHit(e, dmg, source, { knock: 5, kx: e.pos.x - x, kz: e.pos.z - z }); }
+  if (owner === 'p') { hitBreakablesCircle(x, z, r); for (const e of enemies) if (!e.dead && !e.spawning && Math.hypot(e.pos.x - x, e.pos.z - z) < r + e.r) playerHit(e, dmg, source, { knock: 5, kx: e.pos.x - x, kz: e.pos.z - z }); }
   else if (Math.hypot(player.pos.x - x, player.pos.z - z) < r + player.r) hurtPlayer(dmg, x, z);
 }
 
@@ -878,6 +879,8 @@ function updateProjs(dt) {
       pr.t += dt; pr.life -= dt; pr.x += pr.vx * dt; pr.z += pr.vz * dt;
       if (pr.life <= 0) pr.dead = true;
       if (pr.kind === 'cigarette' && Math.random() < 0.75) particle(pr.x, pr.y + 0.08, pr.z, rand(-0.3, 0.3), 0.6, rand(-0.3, 0.3), '#b9b4ac', 0.07, 0.3, -0.5);
+      // Player shots smash pots and crates on the way.
+      if (pr.owner === 'p' && !pr.dead && hitBreakablesCircle(pr.x, pr.z, pr.r + 0.1) && pr.kind !== 'tennisball' && pr.pierce-- <= 0) pr.dead = true;
       const pp = { x: pr.x, z: pr.z }; const n = projectileCollide(pp, Math.min(pr.r, 0.4));
       if (n) {
         const ricochet = ricochetVelocity(pr.vx, pr.vz, n.x, n.z, pr.bounce);
@@ -980,7 +983,7 @@ function updateTrompos(dt) {
       if (pull && d < 5 && d > 0.6 && !e.def.heavy) { e.kb.x += dx / d * dt * 22; e.kb.z += dz / d * dt * 22; }
       if (tr.tick <= 0 && d < tr.r + e.r) playerHit(e, 6, 'cast', { knock: 0.4 });
     }
-    if (tr.tick <= 0) tr.tick = 0.25;
+    if (tr.tick <= 0) { tr.tick = 0.25; hitBreakablesCircle(tr.x, tr.z, tr.r); }
     if (tr.t >= tr.dur) {
       if (P('totes_trompo')) explode(tr.x, tr.z, 3, P('totes_trompo'), 'totes', '#ffb703');
       burst(tr.x, 0.4, tr.z, ['#e9c46a', '#d62828'], 8, 3, 0.2, 0.5);
@@ -1050,6 +1053,7 @@ const WEAPONS = {
         b.t += dt;
         if (b.state === 'fly') {
           b.x += b.vx * dt; b.z += b.vz * dt;
+          if (hitBreakablesCircle(b.x, b.z, 0.4)) { b.state = 'ret'; b.hit.clear(); }
           const pp = { x: b.x, z: b.z }; const n = projectileCollide(pp, 0.3);
           if (n) {
             b.x = pp.x; b.z = pp.z; const dot = b.vx * n.x + b.vz * n.z; if (dot < 0) { b.vx -= 2 * dot * n.x; b.vz -= 2 * dot * n.z; }
@@ -1134,6 +1138,7 @@ const WEAPONS = {
         pad.x += dx / distance * step; pad.z += dz / distance * step;
         pad.vx = dx / distance * 29; pad.vz = dz / distance * 29;
       }
+      if (hitBreakablesCircle(pad.x, pad.z, 0.45) && outbound) { pad.state = 'return'; pad.hit.clear(); }
       pad.mesh.position.set(pad.x, pad.y + Math.sin(pad.elapsed * 16) * 0.12, pad.z);
       pad.mesh.rotation.y = Math.atan2(pad.vx, pad.vz);
       pad.mesh.rotation.z += dt * (outbound ? 15 : -18);
