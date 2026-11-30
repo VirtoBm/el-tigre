@@ -50,9 +50,11 @@ function updateHUD() {
   [...pips.children].forEach((c, i) => c.classList.toggle('off', i >= p.dashCharges));
   $('slotSp').querySelector('.cd').style.height = (Math.max(0, 15 - p.safeT) / 15 * 100) + '%';
   $('slotSp').firstChild.textContent = p.skin === 'idol' ? '🎤' : p.skin === 'abelha' ? '🍯' : p.skin === 'skatista' ? '🛹' : p.skin === 'piscina' ? '🛟' : HERO_POWER_ICON[p.hero] || '🐯';
-  $('slotSp').querySelector('small').textContent = p.safeT >= 15 ? 'PRONTO' : `${Math.ceil(15 - p.safeT)}s`;
+  // Outside a fight the charge is paused (⏸): it only fills while enemies are on the field.
+  $('slotSp').querySelector('small').textContent = p.safeT >= 15 ? 'PRONTO' : `${p.charging ? '' : '⏸'}${Math.ceil(15 - p.safeT)}s`;
+  $('slotSp').style.opacity = p.safeT >= 15 || p.charging || p.heroT > 0 ? '' : '0.6';
   const powerHelp = p.hero === 'bruno' ? 'O juiz rubro-negro revisa o VAR e expulsa todos os inimigos da tela, inclusive chefes; Bruno fica parado enquanto isso.' : p.hero === 'thiagao' ? 'Um "$&#*" congela todos os inimigos, inclusive chefes, por 5s; Thiagão fica parado enquanto isso.' : '';
-  $('slotSp').title = `Fique 15s sem sofrer dano e aperte o botão direito ou B para ativar o especial de ${HEROES[p.hero].name}. ${powerHelp}`;
+  $('slotSp').title = `Fique 15s em combate sem sofrer dano e aperte o botão direito ou B para ativar o especial de ${HEROES[p.hero].name}. A carga só avança enquanto há inimigos em campo. ${powerHelp}`;
   $('slotSp').style.borderColor = p.safeT >= 15 ? '#ffd166' : '';
   $('slotCast').querySelector('.cd').style.height = (Math.max(0, p.castCd) / p.castMax * 100) + '%';
   $('revives').textContent = '📿'.repeat(p.revives);
@@ -78,7 +80,7 @@ function clearRoomObjects() {
   clearFx(); clearLabels();
 }
 function startRun() {
-  AudioSys.init();
+  AudioSys.init(); Music.play('run');
   meta.runs++; saveMeta();
   clearTia();
   $('hubHud').classList.add('hidden'); $('modal').classList.add('hidden'); $('hud').classList.remove('hidden');
@@ -87,8 +89,8 @@ function startRun() {
   game.room = 0; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.state = 'play';
   refreshBoonList();
   enterRoom({ type: 'combat', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
-  const characterHint = player.weapon === 'raquete' ? ' · <b>Raquete:</b> clique/J ou X perto de uma bola lançada para rebater em chamas' : player.weapon === 'frango' ? ' · <b>Coxa:</b> impacto causa veneno e breve pausa para comer' : '';
-  showHint(`<b>WASD</b> mover · <b>Mouse</b> mirar · <b>Clique</b> ataque · <b>Botão direito/K</b> especial (15s sem dano) · <b>Espaço</b> esquiva · <b>Q</b> trompo · <b>E</b> interagir · <b>Esc</b> pausa · <b>M</b> som${characterHint}`, 11);
+  const characterHint = player.weapon === 'raquete' ? ' · <b>Raquete:</b> clique/J ou X perto de uma bola lançada para rebater em chamas' : player.weapon === 'frango' ? ' · <b>Coxa:</b> impacto causa veneno e breve pausa para comer' : player.weapon === 'vara' ? ' · <b>Vara:</b> a linha estala em linha reta e acerta todos no caminho' : '';
+  showHint(`<b>WASD</b> mover · <b>Mouse</b> mirar · <b>Clique</b> ataque · <b>Botão direito/K</b> especial (15s sem dano em combate) · <b>Espaço</b> esquiva · <b>Q</b> trompo · <b>E</b> interagir · <b>Esc</b> pausa · <b>M</b> som${characterHint}`, 11);
 }
 function makeExits() {
   const next = RUN_PLAN[game.room + 1]; if (!next) return [];

@@ -104,23 +104,21 @@ function updateMouseWorld() {
   _ray.ray.intersectPlane(_aimPlane, mouse.world);
 }
 
-// ================= audio (all synthesized) =================
+// ================= audio (sound effects are synthesized; music comes from the embedded MP3s) =================
 const AudioSys = {
   ctx: null, muted: false, last: {},
   init() {
+    Music.unlock();
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     const ctx = this.ctx = new C();
     this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.55; this.master.connect(ctx.destination);
     this.sfxG = ctx.createGain(); this.sfxG.gain.value = 0.9; this.sfxG.connect(this.master);
-    this.musG = ctx.createGain(); this.musG.gain.value = 0.3; this.musG.connect(this.master);
     const len = ctx.sampleRate; const buf = ctx.createBuffer(1, len, ctx.sampleRate); const d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;
-    this.buildSong(); this.step = 0; this.next = ctx.currentTime + 0.15;
-    setInterval(() => this.schedule(), 30);
   },
-  toggleMute() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.55; return this.muted; },
+  toggleMute() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.55; Music.setMuted(this.muted); return this.muted; },
   tone(f, dur, type = 'square', vol = 0.15, slide = 1, t0 = 0, dest = null) {
     const c = this.ctx; const t = t0 || c.currentTime;
     const o = c.createOscillator(), g = c.createGain(); o.type = type;
@@ -178,43 +176,42 @@ const AudioSys = {
       case 'skate': this.noise(0.16, 0.17, 2100, 'bandpass', 0.7, 0, null, 0.42); this.tone(310, 0.09, 'triangle', 0.1, 1.7); break;
       case 'heal': [523, 784, 1046].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.14, 1, now + i * 0.08)); break;
       case 'win': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.16, 1, now + i * 0.13)); break;
+      case 'whip': this.noise(0.07, 0.32, 3400, 'highpass', 1.4); this.tone(1900, 0.05, 'square', 0.06, 0.45); break;
+      case 'reel': for (let i = 0; i < 6; i++) this.tone(2300 + i * 40, 0.022, 'square', 0.045, 1, now + i * 0.045); break;
+      case 'pizza': this.noise(0.5, 0.16, 600, 'bandpass', 1.6, 0, null, 3.2); [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.09, 1, now + 0.05 + i * 0.06)); break;
       case 'lose': [440, 392, 330, 262].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.16, 1, now + i * 0.2)); break;
     }
   },
-  // Cumbia-flavoured loop: guacharaca, tambora, llamador, bass and a gaita-ish melody.
-  buildSong() {
-    let seed = 7; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const chords = ['Am', 'Am', 'E', 'E', 'Am', 'Am', 'Dm', 'E'];
-    const tones = { Am: [440, 523.3, 659.3, 880, 587.3], E: [493.9, 659.3, 415.3, 587.3, 830.6], Dm: [587.3, 440, 698.5, 523.3, 880] };
-    const roots = { Am: 110, E: 82.4, Dm: 73.4 };
-    const mel = [];
-    for (let bar = 0; bar < 8; bar++) {
-      for (let i = 0; i < 8; i++) {
-        const src = bar >= 4 && bar !== 6 && bar !== 7 ? mel[(bar - 4) * 8 + i] : null;
-        if (src !== null && src !== undefined && rng() < 0.8) { mel.push(src); continue; }
-        const play = i === 0 || rng() < (i % 2 ? 0.35 : 0.6);
-        mel.push(play ? pick.call(null, tones[chords[bar]].slice(0, rng() < 0.7 ? 3 : 5)) : 0);
-      }
+};
+
+// Background music: the two embedded MP3s (decoded from base64 on first use). Browsers only allow
+// playback after a user gesture, so `play` records the wanted track and `unlock` starts it.
+const Music = {
+  tracks: {}, wanted: null, current: null, unlocked: false, volume: 0.42,
+  track(name) {
+    if (name in this.tracks) return this.tracks[name];
+    let audio = null;
+    const holder = document.getElementById('music-' + name), data = holder?.textContent.trim();
+    if (data && !data.startsWith('__')) {
+      try {
+        const bin = atob(data), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        audio = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' })));
+        audio.loop = true; audio.volume = this.volume; audio.muted = AudioSys.muted;
+        holder.textContent = '';
+      } catch (e) { audio = null; }
     }
-    this.song = { chords, roots, mel };
+    return (this.tracks[name] = audio);
   },
-  schedule() {
-    if (!this.ctx || this.ctx.state !== 'running') return;
-    const spb = 60 / 98 / 2;
-    while (this.next < this.ctx.currentTime + 0.15) { this.playStep(this.step, this.next); this.next += spb; this.step = (this.step + 1) % 64; }
+  play(name) { this.wanted = name; this.sync(); },
+  sync() {
+    if (!this.unlocked) return;
+    const next = this.wanted ? this.track(this.wanted) : null;
+    if (this.current && this.current !== next) this.current.pause();
+    if (next && this.current !== next) next.currentTime = 0;
+    this.current = next;
+    if (next && next.paused) next.play().catch(() => { this.unlocked = false; });
   },
-  playStep(s, t) {
-    const bar = Math.floor(s / 8), i = s % 8, d = this.musG, sg = this.song;
-    const root = sg.roots[sg.chords[bar]];
-    this.noise(i % 2 ? 0.09 : 0.05, i % 2 ? 0.07 : 0.035, 6000, 'highpass', 1, t, d);
-    if (i === 0 || i === 4) this.tone(72, 0.22, 'sine', 0.42, 0.5, t, d);
-    if (i === 2 || i === 6) { this.tone(210, 0.07, 'triangle', 0.12, 0.7, t, d); this.noise(0.05, 0.08, 1800, 'bandpass', 2, t, d); }
-    if (i === 7 && bar % 2) this.tone(180, 0.06, 'triangle', 0.08, 0.7, t, d);
-    if (i === 0) this.tone(root, 0.3, 'triangle', 0.26, 1, t, d);
-    if (i === 3) this.tone(root * 1.5, 0.2, 'triangle', 0.2, 1, t, d);
-    if (i === 4) this.tone(root * 2, 0.2, 'triangle', 0.2, 1, t, d);
-    if (i === 6) this.tone(root * 1.5, 0.15, 'triangle', 0.16, 1, t, d);
-    const n = sg.mel[s];
-    if (n) { this.tone(n, 0.26, 'triangle', 0.075, 1, t, d); this.tone(n * 2, 0.18, 'sine', 0.025, 1, t, d); }
-  },
+  unlock() { if (this.unlocked) return; this.unlocked = true; this.sync(); },
+  setMuted(muted) { for (const k in this.tracks) if (this.tracks[k]) this.tracks[k].muted = muted; },
 };

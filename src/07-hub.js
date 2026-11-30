@@ -5,8 +5,8 @@
 const HUB_CAM_OFF = new THREE.Vector3(0, 35, 24.5);
 const HUB_THEME = { name: 'Pátio de Treino', tiles: ['#d9ab7b', '#c69466'], accent: '#a8473a', walls: ['#f6e7c8', '#f2c14e', '#e9a07a', '#fff1d0', '#a7c957', '#f4978e'] };
 const HUB_SPAWN = { x: 0, z: 2.4 };
-const HUB_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao'];
-const HUB_UPGRADE_X = [-9.6, -6.4, -3.2, 3.2, 6.4, 9.6];
+const HUB_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber'];
+const HUB_UPGRADE_X = [-8.6, -5.8, -3.0, 3.0, 5.8, 8.6];
 const HUB_DUMMY = { x: 7.6, z: -7.2 };
 const hub = { stations: [], pickables: [], heroStatues: {}, weaponStands: {}, upgradeItems: {}, wardrobe: null, nearest: null, pendingStation: null, pendingT: 0, dummyRespawn: 1.4, hudKey: '', hudT: 0, touchId: null };
 const _hubRay = new THREE.Raycaster(), _hubNdc = new THREE.Vector2(), _hubGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hubPoint = new THREE.Vector3();
@@ -123,6 +123,7 @@ function weaponDisplay(id) {
   if (id === 'bola') { const ball = new THREE.Mesh(ballGeo, ballMat); ball.scale.setScalar(0.34); ball.castShadow = true; g.add(ball); return g; }
   const weapon = weaponMesh(id);
   if (id === 'lata') { weapon.scale.setScalar(0.95); weapon.position.set(0, -0.33, -0.33); }
+  else if (id === 'vara') { weapon.rotation.set(-1.15, 0, 0); weapon.scale.setScalar(0.85); weapon.position.set(0, -0.55, -0.45); }
   else { weapon.rotation.x = -Math.PI / 2; weapon.scale.multiplyScalar(1.1); weapon.position.y = -0.42; }
   g.add(weapon);
   return g;
@@ -153,13 +154,14 @@ function heroStationHtml(id, near) {
 }
 function buildHeroGallery() {
   HUB_HERO_ORDER.forEach((id, i) => {
-    const x = -12.7, z = -6.3 + i * 2.2;
+    // Eight pedestals end just north-west of the first Cofrinho table, so no hero station is shadowed by it.
+    const x = -12.7, z = -6.6 + i * 2.0;
     const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);
-    mk(CYL(0.9, 1.0, 0.45, 18), '#e9dcc3', 0, 0.225, 0, g);
-    mk(CYL(0.92, 0.92, 0.06, 18), '#d4a017', 0, 0.47, 0, g);
-    const glow = new THREE.Mesh(ringGeo, basicMat('#ffd166', 0.3)); glow.userData.ownMat = true; glow.scale.setScalar(0.82); glow.position.y = 0.52; g.add(glow);
+    mk(CYL(0.84, 0.92, 0.45, 18), '#e9dcc3', 0, 0.225, 0, g);
+    mk(CYL(0.86, 0.86, 0.06, 18), '#d4a017', 0, 0.47, 0, g);
+    const glow = new THREE.Mesh(ringGeo, basicMat('#ffd166', 0.3)); glow.userData.ownMat = true; glow.scale.setScalar(0.78); glow.position.y = 0.52; g.add(glow);
     const holder = new THREE.Group(); holder.position.y = 0.5; holder.rotation.y = 1.05; g.add(holder);
-    addCircle(x, z, 0.95);
+    addCircle(x, z, 0.9);
     hub.heroStatues[id] = { id, group: g, holder, glow, rig: null, phase: i * 0.9 };
     buildHeroStatue(id);
     addStation({ kind: 'hero', id, x, z, ax: x + 1.75, az: z, r: 2.05, labelY: 3.3, pick: g, html: (near) => heroStationHtml(id, near), action: () => chooseHubHero(id) });
@@ -322,7 +324,7 @@ function buildTrainingCorner() {
   spawnEnemy('boneco', HUB_DUMMY.x, HUB_DUMMY.z);
   addStation({
     kind: 'dummy', id: 'boneco', x: HUB_DUMMY.x, z: HUB_DUMMY.z, ax: HUB_DUMMY.x - 0.2, az: HUB_DUMMY.z + 2.6, r: 2.9, labelY: 3.1,
-    html: (near) => (near ? `<span class="ic">🎯</span><b>Boneco de treino</b><div class="st-desc">Ataque para testar arma e especial da arma. O poder do personagem carrega após 15s sem dano.</div>` : '🎯 Boneco de treino'),
+    html: (near) => (near ? `<span class="ic">🎯</span><b>Boneco de treino</b><div class="st-desc">Ataque para testar a arma e o especial da arma. O poder do personagem só carrega em combate (15s sem sofrer dano).</div>` : '🎯 Boneco de treino'),
     action: () => toast('🎯 Clique/J ou X ataca · botão direito/K ou B usa o especial.', 2.4),
   });
 }
@@ -392,7 +394,7 @@ function swapHubLoadout(message, sfx = 'pickup') {
   toast(message, 2);
 }
 function openHub() {
-  game.state = 'hub';
+  game.state = 'hub'; Music.play('hub');
   if (!HEROES[meta.hero]) meta.hero = 'jorgito';
   if (!WEAPONS[meta.weapon]) meta.weapon = 'luvas';
   clearTia();
@@ -473,7 +475,7 @@ function updateHubHud(dt) {
   hub.hudT = 0.2;
   const p = player, w = WEAPONS[meta.weapon], affinity = weaponAffinity(meta.hero, meta.weapon), heroName = heroDisplayName(meta.hero);
   const skin = currentSkin(), skinOn = skin && meta.equippedSkins[meta.hero] === skin.id;
-  const special = p.heroT > 0 ? 'Especial em ação!' : p.safeT >= 15 ? '⭐ Especial PRONTO — botão direito / K / B' : `Especial em ${Math.ceil(15 - p.safeT)}s (15s sem dano)`;
+  const special = p.heroT > 0 ? 'Especial em ação!' : p.safeT >= 15 ? '⭐ Especial PRONTO — botão direito / K / B' : '⭐ Especial carrega só em combate (15s sem sofrer dano)';
   const key = [meta.canicas, meta.hero, meta.weapon, skinOn, special, meta.runs, meta.wins, meta.best, controllerStatus].join('|');
   if (key === hub.hudKey) return;
   hub.hudKey = key;
@@ -489,4 +491,4 @@ function updateHubHud(dt) {
 $('hubBrand').querySelector('.hub-logo').innerHTML = $('logo-template').innerHTML;
 openHub();
 requestAnimationFrame(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, Music };

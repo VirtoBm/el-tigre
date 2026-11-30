@@ -9,7 +9,7 @@ const META_UPS = [
   { id: 'trompo', icon: '🌀', name: 'Trompo Afinado', desc: '+25% de dano do trompo', max: 3, cost: (l) => 12 + l * 10 },
 ];
 function loadMeta() {
-  try { const m = JSON.parse(localStorage.getItem(META_KEY)); if (m && m.up) { for (const u of META_UPS) m.up[u.id] ??= 0; m.hero ??= 'jorgito'; if (m.weapon === 'galho') m.weapon = 'luvas'; m.unlockedSkins ??= {}; m.equippedSkins ??= {}; return m; } } catch (e) { /* ignore */ }
+  try { const m = JSON.parse(localStorage.getItem(META_KEY)); if (m && m.up) { for (const u of META_UPS) m.up[u.id] ??= 0; m.hero ??= 'jorgito'; if (m.weapon === 'galho' || m.weapon === 'cauchera') m.weapon = 'luvas'; m.unlockedSkins ??= {}; m.equippedSkins ??= {}; return m; } } catch (e) { /* ignore */ }
   const up = {}; for (const u of META_UPS) up[u.id] = 0;
   return { canicas: 0, up, runs: 0, wins: 0, best: 0, weapon: 'luvas', hero: 'jorgito', unlockedSkins: {}, equippedSkins: {} };
 }
@@ -80,16 +80,17 @@ function takeBoon(ch) {
 }
 
 // ================= player =================
-const HERO_WEAPON_AFFINITY = { jorgito: 'bola', crazyleleo: 'pet', japa: 'controle', matheusinho: 'luvas', vitao: 'lata', bruno: 'raquete', thiagao: 'frango' };
+const HERO_WEAPON_AFFINITY = { jorgito: 'bola', crazyleleo: 'pet', japa: 'controle', matheusinho: 'luvas', vitao: 'lata', bruno: 'raquete', thiagao: 'frango', ber: 'vara' };
 const WEAPON_AFFINITY_BONUS = 0.25;
 const HEROES = {
-  jorgito: { name: 'Jorgito', weapon: 'bola', desc: 'Sem sofrer dano por 15s: transforma-se em El Tigre e ganha força e velocidade por 5s.' },
-  crazyleleo: { name: 'CrazyLeleo', weapon: 'pet', desc: 'Sem sofrer dano por 15s: invoca cinco abelhas que atacam por 5s.' },
-  japa: { name: 'Japa', weapon: 'controle', desc: 'Sem sofrer dano por 15s: cria uma piscina, vira tubarão e devora inimigos por 5s.' },
-  matheusinho: { name: 'Matheusinho do Jetta', weapon: 'luvas', desc: 'Sem sofrer dano por 15s: entra no sedã, atrai os inimigos com ondas sonoras e os faz dançar.' },
-  vitao: { name: 'Vitão', weapon: 'lata', desc: 'Sem sofrer dano por 15s: toca violão, afasta e atordoa os inimigos.' },
-  bruno: { name: 'Bruno Marvelous Stone', weapon: 'raquete', desc: 'Sem sofrer dano por 15s: para o jogo, o juiz rubro-negro revisa o VAR e expulsa todos os inimigos da tela, inclusive chefes.' },
-  thiagao: { name: 'Thiagão da massa', weapon: 'frango', desc: 'Sem sofrer dano por 15s: para e solta um "$&#*"; todos os inimigos, inclusive chefes, congelam de constrangimento com a mão na boca por 5s.' },
+  jorgito: { name: 'Jorgito', weapon: 'bola', desc: 'Em combate, 15s sem sofrer dano: transforma-se em El Tigre e ganha força e velocidade por 5s.' },
+  crazyleleo: { name: 'CrazyLeleo', weapon: 'pet', desc: 'Em combate, 15s sem sofrer dano: invoca cinco abelhas que atacam por 5s.' },
+  japa: { name: 'Japa', weapon: 'controle', desc: 'Em combate, 15s sem sofrer dano: cria uma piscina, vira tubarão e devora inimigos por 5s.' },
+  matheusinho: { name: 'Matheusinho do Jetta', weapon: 'luvas', desc: 'Em combate, 15s sem sofrer dano: entra no sedã, atrai os inimigos com ondas sonoras e os faz dançar.' },
+  vitao: { name: 'Vitão', weapon: 'lata', desc: 'Em combate, 15s sem sofrer dano: toca violão, afasta e atordoa os inimigos.' },
+  bruno: { name: 'Bruno Marvelous Stone', weapon: 'raquete', desc: 'Em combate, 15s sem sofrer dano: para o jogo, o juiz rubro-negro revisa o VAR e expulsa todos os inimigos da tela, inclusive chefes.' },
+  thiagao: { name: 'Thiagão da massa', weapon: 'frango', desc: 'Em combate, 15s sem sofrer dano: para e solta um "$&#*"; todos os inimigos, inclusive chefes, congelam de constrangimento com a mão na boca por 5s.' },
+  ber: { name: 'Ber', weapon: 'vara', desc: 'Em combate, 15s sem sofrer dano: gira uma massa de pizza que sai em espiral ao seu redor até deixar a tela, causando 50 de dano em cada inimigo que acertar.' },
 };
 const HERO_SKINS = {
   jorgito: [{ id: 'idol', name: 'Idol K-pop', icon: '🎤', cost: 120, power: 'dança e elimina inimigos comuns após a música; chefes não são eliminados instantaneamente' }],
@@ -99,9 +100,10 @@ const HERO_SKINS = {
   vitao: [],
   bruno: [],
   thiagao: [],
+  ber: [],
 };
 const HERO_SKIN_BY_ID = Object.fromEntries(Object.entries(HERO_SKINS).flatMap(([hero, skins]) => skins.map((skin) => [skin.id, { ...skin, hero }])));
-const HERO_POWER_ICON = { jorgito: '🐯', crazyleleo: '🐝', japa: '🦈', matheusinho: '🚘', vitao: '🎸', bruno: '📺', thiagao: '🤬' };
+const HERO_POWER_ICON = { jorgito: '🐯', crazyleleo: '🐝', japa: '🦈', matheusinho: '🚘', vitao: '🎸', bruno: '📺', thiagao: '🤬', ber: '🍕' };
 function weaponAffinity(hero, weapon) {
   const affinityWeapon = HERO_WEAPON_AFFINITY[hero];
   return affinityWeapon ? { weapon: affinityWeapon, active: affinityWeapon === weapon, bonus: WEAPON_AFFINITY_BONUS } : null;
@@ -111,7 +113,7 @@ const player = {
   hp: 100, maxHp: 100, alive: true, invuln: 0, hurtBlink: 0, dashT: 0, dashDir: new THREE.Vector3(), dashCharges: 1, dashRegen: 0, dashHit: null,
   atkCd: 0, spCd: 0, spMax: 1, castCd: 0, castMax: 4.5, combo: 0, comboT: 0, aimLock: 0, swingT: 0, swingSide: 1, spinT: 0, jumpT: 0, jumpDur: 0.4, atkSlow: 0,
   walkPhase: 0, weapon: 'luvas', weaponLvl: 0, boons: {}, pesos: 0, revives: 0, kills: 0, ball: null, pad: null, wMesh: null,
-  hero: 'jorgito', safeT: 0, heroT: 0, bees: [], japaPool: null, sharkRig: null, poolVictims: [], jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null,
+  hero: 'jorgito', safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, whipDur: 0.3, whipWindup: 0.25, bees: [], japaPool: null, sharkRig: null, poolVictims: [], jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null,
 };
 const stat = {
   speed: () => (player.hero === 'vitao' ? 5.2 : 7.2) * (1 + P('pique')) * (player.hero === 'jorgito' && player.heroT > 0 ? 1.35 : 1),
@@ -133,6 +135,7 @@ function heroLook(hero, skin = 'base') {
   if (hero === 'vitao') return { skin: '#f2d5bf', shirt: '#17191d', shorts: '#3155a4', pants: '#3155a4', socks: '#282828', shoes: '#332b26', hair: '#211c1a', beard: '#33261f', mustache: '#33261f', smallGoatee: true, longMessyHair: true, verticalStripes: '#fff8e7', narrowEyes: true, scar: true };
   if (hero === 'bruno') return { skin: '#f2d5bf', shirt: '#d7efff', shorts: '#27507a', pants: '#315f91', socks: '#292b30', shoes: '#f8f9fa', hair: '#161719', beard: '#51443c', sparseChinBeard: true, checkeredShirt: true, longFace: true, roundEyes: true, shortHair: true, backpackIronBars: true, wide: 0.96 };
   if (hero === 'thiagao') return { skin: '#c68642', shirt: '#d9c39a', shorts: '#315f91', pants: '#315f91', socks: '#56483c', shoes: '#593e2c', hair: '#211c1a', beard: '#46352d', sparseChinBeard: true, roundEyes: true, sidePart: true, glasses: true, strawHat: true, country: true, wide: 1.05 };
+  if (hero === 'ber') return { skin: '#efc6a0', shirt: '#2f8f5b', tee: '#f8f9fa', shorts: '#1c1c1f', pants: '#1c1c1f', socks: '#1c1c1f', shoes: '#f8f9fa', sole: '#cfd4da', hair: '#c6a167', beard: '#ad8752', mustache: '#ad8752', slickBack: true, fullBeard: true, rolledSleeves: true };
   if (hero === 'crazyleleo') return { skin: '#d9a06f', shirt: '#b77945', shorts: '#3155a4', pants: '#3155a4', socks: '#202020', shoes: '#111111', sole: '#bd3341', hair: '#e6bf58', beard: '#e6bf58', polo: true };
   if (hero === 'japa') return { skin: '#f2d5bf', shirt: '#712f45', shorts: '#3155a4', pants: '#3155a4', socks: '#f8f9fa', shoes: '#ffffff', hair: '#242126', polo: true, glasses: true, sidePart: true, wide: 0.92 };
   return { shirt: '#fff8e7', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', hair: '#2b1b10', stripe: '#d62828', jersey: true, number10: true };
@@ -201,7 +204,8 @@ function cleanupHeroPower() {
     current.dispose();
     p.originalTorsoMaterial = null;
   }
-  p.specialVictims = []; p.specialKind = ''; p.specialTick = 0;
+  p.specialVictims = []; p.specialKind = ''; p.specialTick = 0; p.pizza = null;
+  if (p.wMesh) p.wMesh.visible = true;
   if (p.rig) { p.rig.root.visible = true; p.rig.arms[1].rotation.set(0, 0, 0); p.rig.head.rotation.x = 0; }
 }
 
@@ -218,7 +222,7 @@ function setupPlayer(weapon) {
   player.root = player.rig.root; player.root.scale.setScalar(heroScale(player.hero)); scene.add(player.root);
   Object.assign(player, {
     alive: true, invuln: 0, hurtBlink: 0, dashT: 0, dashRegen: 0, atkCd: 0, spCd: 0, castCd: 0, combo: 0, comboT: 0, aimLock: 0, swingT: 0, spinT: 0, jumpT: 0, atkSlow: 0,
-    safeT: 0, heroT: 0, bees: [], japaPool: null, sharkRig: null, poolVictims: [], specialRig: null, specialRing: null, specialVictims: [], specialKind: '', specialTick: 0, jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null,
+    safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, bees: [], japaPool: null, sharkRig: null, poolVictims: [], specialRig: null, specialRing: null, specialVictims: [], specialKind: '', specialTick: 0, jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null,
     weapon, weaponLvl: 0, boons: {}, pesos: 0, kills: 0, yOff: 0,
   });
   player.maxHp = 100 + meta.up.vida * 10; player.hp = player.maxHp;
@@ -251,8 +255,10 @@ function lunge(v) { player.vel.x += Math.sin(player.face) * v; player.vel.z += M
 
 function updatePlayer(dt) {
   const p = player; if (!p.alive) return;
-  p.invuln -= dt; p.hurtBlink -= dt; p.atkCd -= dt; p.spCd -= dt; p.castCd -= dt; p.aimLock -= dt; p.comboT -= dt; p.swingT -= dt; p.spinT -= dt; p.atkSlow -= dt;
-  p.safeT += dt;
+  p.invuln -= dt; p.hurtBlink -= dt; p.atkCd -= dt; p.spCd -= dt; p.castCd -= dt; p.aimLock -= dt; p.comboT -= dt; p.swingT -= dt; p.spinT -= dt; p.atkSlow -= dt; p.whipT -= dt;
+  // The hero power only charges while fighting (not in the yard, shops, fountains or cleared rooms).
+  p.charging = heroPowerCharges({ state: game.state, begun: game.begun, cleared: game.cleared, hostiles: enemies.some((e) => !e.dead && !e.def.dummy) ? 1 : 0, pending: pendingSpawns.length });
+  if (p.charging) p.safeT = Math.min(15, p.safeT + dt);
   if (p.heroT > 0) { p.heroT = Math.max(0, p.heroT - dt); updateHeroPower(dt); }
   if (p.hero === 'jorgito') { p.root.scale.setScalar(p.heroT > 0 ? 1.16 : 1); p.rig.tigerMask.visible = p.heroT > 0; }
   if (p.comboT <= 0) p.combo = 0;
@@ -301,10 +307,17 @@ function updatePlayer(dt) {
   else if (p.hero === 'thiagao') animThiagao(p.rig, Math.min(1, spd / 6), p.walkPhase);
   else animKid(p.rig, Math.min(1, spd / 6), p.walkPhase);
   const arm = p.rig.arms[0];
-  if (p.swingT > 0) { const k = 1 - p.swingT / 0.16; arm.rotation.set(-1.4, p.swingSide * (1 - 2 * k) * 1.3, 0); p.rig.body.rotation.y = p.swingSide * (1 - 2 * k) * 0.5; }
+  if (p.whipT > 0) {
+    // Castlevania-style crack: rod pulled up behind the head, then snapped forward and held level.
+    const k = 1 - p.whipT / p.whipDur, w = p.whipWindup;
+    const lift = k < w ? k / w : 0, snap = k < w ? 0 : Math.min(1, (k - w) / 0.18);
+    arm.rotation.set(k < w ? lerp(-1.2, -2.95, lift) : lerp(-2.95, -1.3, snap * snap * (3 - 2 * snap)), 0, 0);
+    p.rig.body.rotation.y = k < w ? -0.25 * lift : damp(p.rig.body.rotation.y, 0, 20, dt);
+  } else if (p.swingT > 0) { const k = 1 - p.swingT / 0.16; arm.rotation.set(-1.4, p.swingSide * (1 - 2 * k) * 1.3, 0); p.rig.body.rotation.y = p.swingSide * (1 - 2 * k) * 0.5; }
   else if (p.spinT > 0) { p.rig.body.rotation.y = (1 - p.spinT / 0.3) * TAU; arm.rotation.set(-1.5, 0, 0); }
   else { p.rig.body.rotation.y = damp(p.rig.body.rotation.y, 0, 20, dt); arm.rotation.set(p.aimLock > 0 ? -1.3 : -Math.sin(p.walkPhase) * 0.7 * Math.min(1, spd / 6) - 0.2, 0, 0); }
   if (p.specialKind === 'embarrass' && p.heroT > 0) poseCurse(p, 5 - p.heroT);
+  if (p.specialKind === 'pizza' && p.pizza) posePizza(p);
   const guitarSeated = p.specialKind === 'guitar' && p.heroT > 0 && Math.hypot(p.vel.x, p.vel.z) < 0.4;
   p.root.visible = !(p.heroT > 0 && ['sedan', 'japa-base'].includes(p.specialKind)) && !(p.hero === 'japa' && p.heroT > 0 && !p.skin.startsWith('piscina')) && !guitarSeated && !(p.hurtBlink > 0 && Math.floor(p.hurtBlink * 18) % 2 === 0);
   if (Wp.update) Wp.update(dt);
@@ -377,6 +390,13 @@ function activateHeroPower() {
     for (const y of [0.72, 0.84, 0.96]) part('cyl', '#151719', 0.308, 0.045, 0.26, 0, y, 0, overlay);
     ownMaterials(overlay); p.rig.body.add(overlay); p.jerseyOverlay = overlay;
     startVarReview();
+  } else if (p.hero === 'ber') {
+    p.specialKind = 'pizza';
+    p.specialRig = buildPizzaDough(); scene.add(p.specialRig);
+    p.pizza = { t: 0, u: 0, x: p.pos.x, z: p.pos.z, angle: p.face, hit: new Set(), whoosh: 0 };
+    p.heroT = 7; // safety cap: the power ends as soon as the dough has spiralled off the screen
+    showBanner('PIZZA GIRATÓRIA!', 'Ber gira a massa em espiral até sair da tela: 50 de dano em cada inimigo atingido.', 2.4);
+    AudioSys.sfx('pizza');
   } else if (p.hero === 'thiagao') {
     p.specialKind = 'embarrass';
     const balloon = new THREE.Sprite(new THREE.SpriteMaterial({ map: curseBalloonTexture, transparent: true, depthTest: false }));
@@ -406,6 +426,7 @@ function updateHeroPower(dt) {
   if (p.specialKind === 'japa-base') { updateJapaPower(dt); return; }
   if (p.specialKind === 'var') { updateVarPower(dt); return; }
   if (p.specialKind === 'embarrass') { updateEmbarrassPower(dt); return; }
+  if (p.specialKind === 'pizza') { updatePizzaPower(dt); return; }
   if (p.skin !== 'base') { updateSkinPower(dt); return; }
   if (p.specialKind === 'sedan') { updateSedanPower(dt); return; }
   if (p.specialKind === 'guitar') { updateGuitarPower(dt); return; }
@@ -511,6 +532,69 @@ function updateEmbarrassPower(dt) {
   // Everyone in the room, including late arrivals and bosses, stays frozen until the 5s end.
   for (const e of enemies) if (!e.dead && !e.spawning) e.st.embarrass = Math.max(e.st.embarrass, p.heroT);
   if (p.heroT <= dt) cleanupHeroPower();
+}
+// ---- Ber: pizza dough spun around him, flying out in a spiral until it leaves the screen ----
+const PIZZA_WINDUP = 0.55;
+const _pizzaRay = new THREE.Raycaster(), _pizzaNdc = new THREE.Vector2(), _pizzaGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1), _pizzaHit = new THREE.Vector3();
+// Farthest visible ground point from (x, z): once the spiral is wider than this, it can never come back on screen.
+function screenReach(x, z) {
+  let reach = 0;
+  for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    _pizzaNdc.set(nx, ny); _pizzaRay.setFromCamera(_pizzaNdc, camera);
+    if (_pizzaRay.ray.intersectPlane(_pizzaGround, _pizzaHit)) reach = Math.max(reach, Math.hypot(_pizzaHit.x - x, _pizzaHit.z - z));
+  }
+  return reach || 40;
+}
+function pizzaHits(s, x, z, size) {
+  for (const e of enemies) {
+    if (e.dead || e.spawning || s.hit.has(e) || Math.hypot(e.pos.x - x, e.pos.z - z) > size + e.r) continue;
+    s.hit.add(e);
+    damageEnemy(e, PIZZA_SPIRAL.damage, 'pizza');
+    burst(e.pos.x, 1, e.pos.z, ['#f4e2bd', '#fffaf0', '#e8c88e'], 10, 4, 0.16, 0.45);
+    if (!e.dead && !e.def.heavy) { const l = Math.hypot(e.pos.x - s.x, e.pos.z - s.z) || 1; e.kb.x += (e.pos.x - s.x) / l * 8; e.kb.z += (e.pos.z - s.z) / l * 8; }
+  }
+}
+function updatePizzaPower(dt) {
+  const p = player, s = p.pizza, dough = p.specialRig;
+  if (!s || !dough) return;
+  s.t += dt;
+  dough.rotation.y += dt * 19; dough.rotation.z = Math.sin(s.t * 9) * 0.12;
+  if (s.t < PIZZA_WINDUP) {
+    // Pizzaiolo toss: Ber spins with the dough over his head while it stretches.
+    const k = s.t / PIZZA_WINDUP, a = s.angle + PIZZA_SPIRAL.omega * (s.t - PIZZA_WINDUP), r = 0.12 + (PIZZA_SPIRAL.r0 - 0.12) * k * k * k;
+    s.x = p.pos.x; s.z = p.pos.z;
+    dough.position.set(s.x + Math.sin(a) * r, 2.45 + Math.sin(k * Math.PI) * 0.2, s.z + Math.cos(a) * r);
+    dough.scale.setScalar(lerp(0.32, PIZZA_SPIRAL.size0, k));
+    if (Math.random() < 0.5) particle(dough.position.x, dough.position.y, dough.position.z, rand(-1, 1), rand(0, 1), rand(-1, 1), '#fffaf0', 0.1, 0.4, -3);
+  } else {
+    const from = s.u, to = s.t - PIZZA_WINDUP; s.u = to;
+    const a = pizzaSpiralPoint(from, s.angle), b = pizzaSpiralPoint(to, s.angle);
+    // Sub-steps keep the hit test and the flour trail continuous even when the dough is flying fast.
+    const steps = Math.min(48, Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.35)));
+    for (let i = 1; i <= steps; i++) {
+      const pt = pizzaSpiralPoint(lerp(from, to, i / steps), s.angle), x = s.x + pt.x, z = s.z + pt.z;
+      pizzaHits(s, x, z, pt.size);
+      particle(x + rand(-0.25, 0.25), 1 + rand(-0.1, 0.1), z + rand(-0.25, 0.25), 0, 0.2, 0, pick(['#fffaf0', '#f4e2bd', '#ffffff', '#e0b36e']), 0.16 + pt.size * 0.07, 0.85, 0, 0);
+    }
+    dough.position.set(s.x + b.x, 1 + Math.max(0, 1 - to / 0.3) * 1.45, s.z + b.z);
+    dough.scale.setScalar(b.size);
+    s.whoosh -= dt; if (s.whoosh <= 0) { s.whoosh = 0.26; AudioSys.sfx('spin'); }
+    if (b.r - b.size > screenReach(s.x, s.z)) { cleanupHeroPower(); p.heroT = 0; return; }
+  }
+  if (p.heroT <= dt) cleanupHeroPower();
+}
+function posePizza(p) {
+  const s = p.pizza, [rodArm, freeArm] = p.rig.arms;
+  if (s.t < PIZZA_WINDUP) {
+    const k = s.t / PIZZA_WINDUP;
+    rodArm.rotation.set(-2.95, 0, -0.25); freeArm.rotation.set(-2.95, 0, 0.25);
+    p.rig.body.rotation.y = (k * 2 * TAU) % TAU;
+  } else if (s.t < PIZZA_WINDUP + 0.35) {
+    // Release: arms open wide after sending the dough off.
+    const k = (s.t - PIZZA_WINDUP) / 0.35;
+    rodArm.rotation.set(lerp(-1.7, -0.3, k), 0, lerp(-1.1, 0, k)); freeArm.rotation.set(lerp(-1.7, -0.3, k), 0, lerp(1.1, 0, k));
+  }
+  if (p.wMesh) p.wMesh.visible = s.t >= PIZZA_WINDUP + 0.2;
 }
 function poseCurse(p, t) {
   const shouting = t < 1.8, shake = shouting ? Math.sin(t * 34) * 0.16 : 0;
@@ -784,14 +868,12 @@ function healPlayer(v) {
 
 // ================= projectiles / lobs / trompos =================
 const projs = [], lobs = [], trompos = [];
-const projGeo = { fizz: SPH(1, 6, 5), pebble: ICO(1, 0), cap: CYL(1, 1, 0.4, 10), balloon: SPH(1, 10, 8), spit: ICO(1, 0), tennisball: tennisBallGeometry };
+const projGeo = { fizz: SPH(1, 6, 5), pebble: ICO(1, 0), balloon: SPH(1, 10, 8), spit: ICO(1, 0), tennisball: tennisBallGeometry };
 for (const k in projGeo) projGeo[k].userData.shared = true;
 function projMesh(kind, r) {
   let m;
   switch (kind) {
     case 'fizz': m = new THREE.Mesh(projGeo.fizz, M(Math.random() < 0.55 ? '#7a4419' : '#f6ead2')); break;
-    case 'pebble': m = new THREE.Mesh(projGeo.pebble, M('#9a8f84')); break;
-    case 'cap': m = new THREE.Mesh(projGeo.cap, M(pick(['#d62828', '#f2c14e', '#1d3fbb', '#2a9d8f']), { metalness: 0.4, roughness: 0.4 })); break;
     case 'ecap': m = new THREE.Mesh(projGeo.cap, M('#ff3b30', { emissive: '#ff3b30', emissiveIntensity: 0.5 })); break;
     case 'spit': m = new THREE.Mesh(projGeo.spit, M('#9ef01a', { emissive: '#70e000', emissiveIntensity: 0.6 })); break;
     case 'cigarette': {
@@ -949,6 +1031,68 @@ function tennisRacketAttack(special = false) {
   AudioSys.sfx('shoot');
   p.swingT = 0.14; p.swingSide = 1;
   return special ? 1.0 : 0.24;
+}
+// Fishing rod: Castlevania-style whip. The line shoots straight out from the rod tip, hits everything
+// along it once and is pulled back. The special casts farther and reels the first light enemy in.
+const WHIP = {
+  attack: { len: 5.6, dmg: 20, width: 0.42, knock: 2.6, windup: 0.08, extend: 0.07, hold: 0.07, retract: 0.1, cd: 0.42 },
+  special: { len: 8.6, dmg: 28, width: 0.5, knock: 0, windup: 0.13, extend: 0.1, hold: 0.09, retract: 0.18, cd: 1.3 },
+};
+function fishingWhip(special) {
+  const p = player, o = special ? WHIP.special : WHIP.attack, angle = p.face, dx = Math.sin(angle), dz = Math.cos(angle);
+  const dur = o.windup + o.extend + o.hold + o.retract, activeEnd = o.windup + o.extend + o.hold;
+  p.whipT = p.whipDur = dur; p.whipWindup = o.windup / dur;
+  p.aimLock = Math.max(p.aimLock, activeEnd); p.atkSlow = Math.max(p.atkSlow, activeEnd);
+  const tip = p.wMesh?.userData.tip, bobber = p.wMesh?.userData.bobber;
+  const g = new THREE.Group();
+  const line = new THREE.Mesh(SG.box, basicMat('#f4f7fb', 0.95));
+  const hook = new THREE.Mesh(SG.sph, basicMat(special ? '#ffd166' : '#e63946', 1)); hook.scale.setScalar(special ? 0.2 : 0.16);
+  // Flat streak on the ground showing the reach and width of the crack (like the gloves' arc indicator).
+  const streakMat = basicMat(special ? '#ffd166' : '#ffffff', 0.32), streak = new THREE.Mesh(SG.box, streakMat);
+  g.add(line, hook, streak); g.visible = false;
+  const hit = new Set(), start = new THREE.Vector3(), end = new THREE.Vector3();
+  let hooked = null, cracked = false;
+  AudioSys.sfx('swing');
+  addFx(g, dur, (fx) => {
+    const t = fx.t - o.windup;
+    const len = t <= 0 ? 0 : t < o.extend ? o.len * t / o.extend : t < o.extend + o.hold ? o.len : o.len * Math.max(0, 1 - (t - o.extend - o.hold) / o.retract);
+    if (tip) tip.getWorldPosition(start); else start.set(p.pos.x + dx * 0.9, 1.2, p.pos.z + dz * 0.9);
+    end.set(p.pos.x + dx * (0.9 + len), 0.85, p.pos.z + dz * (0.9 + len));
+    if (hooked && !hooked.dead) end.set(hooked.pos.x, 0.9, hooked.pos.z);
+    const out = len > 0.05;
+    g.visible = out; if (bobber) bobber.visible = !out;
+    if (!out) return;
+    line.position.copy(start).add(end).multiplyScalar(0.5); line.lookAt(end);
+    line.scale.set(0.065, 0.065, Math.max(0.05, start.distanceTo(end))); hook.position.copy(end);
+    streak.position.set(p.pos.x + dx * (0.9 + len) / 2, 0.07, p.pos.z + dz * (0.9 + len) / 2); streak.rotation.set(0, angle, 0);
+    streak.scale.set(o.width * 2, 0.02, 0.9 + len); streakMat.opacity = fx.t > activeEnd ? 0.32 * Math.max(0, 1 - (fx.t - activeEnd) / o.retract) : 0.32;
+    if (fx.t > activeEnd) return;
+    if (!cracked && t >= o.extend) { cracked = true; AudioSys.sfx('whip'); burst(end.x, end.y, end.z, ['#ffffff', '#90e0ef'], 6, 3, 0.1, 0.25); }
+    const ex = p.pos.x + dx * (0.9 + len), ez = p.pos.z + dz * (0.9 + len);
+    const fresh = [];
+    for (const e of enemies) {
+      if (e.dead || e.spawning || hit.has(e) || segmentDistance(e.pos.x, e.pos.z, p.pos.x, p.pos.z, ex, ez) > o.width + e.r) continue;
+      hit.add(e); fresh.push(e);
+    }
+    fresh.sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z));
+    for (const e of fresh) {
+      playerHit(e, o.dmg, special ? 'special' : 'attack', { knock: o.knock, kx: dx, kz: dz });
+      burst(e.pos.x, 0.9, e.pos.z, ['#ffffff', '#90e0ef'], 4, 2.5, 0.1, 0.25);
+      if (special && !hooked && !e.dead && !e.def.heavy) {
+        // Fisgada: reel the fish in, stopping just in front of Ber.
+        hooked = e; stunEnemy(e, 0.8); AudioSys.sfx('reel');
+        const ddx = p.pos.x - e.pos.x, ddz = p.pos.z - e.pos.z, d = Math.hypot(ddx, ddz) || 1, pull = Math.max(0, d - 1.4) * 7;
+        e.kb.x = ddx / d * pull; e.kb.z = ddz / d * pull;
+        floatText(e.pos.x, 2 + e.r, e.pos.z, 'FISGADO!', 'info');
+      }
+    }
+    for (const pr of projs) {
+      if (pr.owner !== 'e' || pr.dead || pr.kind === 'bigball') continue;
+      if (segmentDistance(pr.x, pr.z, p.pos.x, p.pos.z, ex, ez) < o.width + pr.r) { pr.dead = true; burst(pr.x, pr.y, pr.z, '#ffffff', 5, 3, 0.12, 0.3); }
+    }
+    if (fresh.length) { hitstop = Math.max(hitstop, 0.03); addShake(0.1); }
+  }, () => { if (bobber) bobber.visible = true; });
+  return o.cd;
 }
 const WEAPONS = {
   bola: {
@@ -1132,22 +1276,11 @@ const WEAPONS = {
       teleCircle(target.x, target.z, 3.8, 0.62, '#ffd166'); AudioSys.sfx('can'); return 1.35;
     },
   },
-  cauchera: {
-    name: 'Cauchera (Estilingue)', icon: '🎯',
-    desc: 'Segure para disparar pedrinhas rápidas e certeiras. <b>Especial:</b> leque com 7 tampinhas de garrafa.',
-    attack() {
-      const p = player, a = p.face;
-      spawnProj({ owner: 'p', x: p.pos.x + Math.sin(a) * 0.6, z: p.pos.z + Math.cos(a) * 0.6, y: 0.9, vx: Math.sin(a) * 32, vz: Math.cos(a) * 32, r: 0.16, dmg: 9, source: 'attack', life: 0.7, kind: 'pebble', knock: 1.5 });
-      AudioSys.sfx('shoot'); p.atkSlow = 0.15; return 0.17;
-    },
-    special() {
-      const p = player;
-      for (let i = -3; i <= 3; i++) {
-        const a = p.face + i * 0.14;
-        spawnProj({ owner: 'p', x: p.pos.x + Math.sin(a) * 0.6, z: p.pos.z + Math.cos(a) * 0.6, y: 0.9, vx: Math.sin(a) * 24, vz: Math.cos(a) * 24, r: 0.22, dmg: 11, source: 'special', life: 0.55, pierce: 1, kind: 'cap', knock: 3 });
-      }
-      AudioSys.sfx('kick'); return 1.1;
-    },
+  vara: {
+    name: 'Vara de Pesca', icon: '🎣',
+    desc: 'Chicote em linha reta: a linha estala à frente e acerta todos os inimigos no caminho, além de cortar projéteis. <b>Especial:</b> Fisgada — arremesso longo que fisga o primeiro inimigo e o puxa até você.',
+    attack() { return fishingWhip(false); },
+    special() { return fishingWhip(true); },
   },
   raquete: {
     name: 'Raquete de Tênis', icon: '🎾',

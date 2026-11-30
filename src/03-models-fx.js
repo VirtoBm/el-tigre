@@ -102,6 +102,8 @@ function ownMaterials(root) {
   return mats;
 }
 function disposeOwn(root) { root.traverse((o) => { if (o.userData.ownMat && o.material) for (const material of Array.isArray(o.material) ? o.material : [o.material]) material.dispose(); }); }
+const fishingRodGeometry = new THREE.CylinderGeometry(0.011, 0.03, 1, 6);
+fishingRodGeometry.userData.shared = true;
 const kaiserCanGeometry = new THREE.CylinderGeometry(1, 1, 1, 32, 1);
 kaiserCanGeometry.userData.shared = true;
 const kaiserShoulderGeometry = new THREE.CylinderGeometry(0.14, 0.19, 0.05, 24, 1);
@@ -148,7 +150,7 @@ const kaiserCanEndMaterial = new THREE.MeshStandardMaterial({ color: '#b5bcc1', 
 kaiserCanEndMaterial.userData.shared = true;
 
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false }, o);
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const legs = [];
   for (const s of [-1, 1]) {
@@ -174,6 +176,16 @@ function buildKid(o = {}) {
       const number = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.15), new THREE.MeshBasicMaterial({ map: jerseyNumberMap, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
       number.position.set(0, 0.86, -0.268); number.rotation.y = Math.PI; body.add(number);
     }
+  } else if (c.tee) {
+    // Open overshirt (torso colour) over a t-shirt: the tee shows between the front flaps.
+    part('box', c.tee, 0.19, 0.41, 0.03, 0, 0.845, 0.243, body);
+    part('cyl', c.tee, 0.14, 0.035, 0.12, 0, 1.045, 0.08, body);
+    const placket = shade(c.shirt, 0.72);
+    for (const s of [-1, 1]) {
+      part('box', placket, 0.024, 0.41, 0.036, s * 0.106, 0.845, 0.247, body);
+      const lapel = part('box', c.shirt, 0.1, 0.16, 0.04, s * 0.115, 1.0, 0.235, body);
+      lapel.rotation.z = s * 0.5;
+    }
   } else if (!c.checkeredShirt) {
     part('cyl', c.stripe, 0.305 * c.wide, 0.07, 0.255 * c.wide, 0, 0.9, 0, body);
     if (c.verticalStripes) for (const z of [-0.258, 0.258]) for (const s of [-1, 0, 1]) {
@@ -186,6 +198,11 @@ function buildKid(o = {}) {
     part('sph', c.shirt, 0.13, 0.13, 0.13, 0, 0, 0, piv);
     part('cyl', c.skin, 0.065, 0.32, 0.065, 0, -0.2, 0, piv);
     part('sph', c.skin, 0.085, 0.085, 0.085, 0, -0.38, 0, piv);
+    if (c.rolledSleeves) {
+      // Sleeve rolled up to the elbow, with a lighter folded cuff.
+      part('cyl', c.shirt, 0.088, 0.16, 0.088, 0, -0.09, 0, piv);
+      part('cyl', shade(c.shirt, 1.18), 0.1, 0.06, 0.1, 0, -0.18, 0, piv);
+    }
     arms.push(piv);
   }
   if (c.polo) {
@@ -196,8 +213,14 @@ function buildKid(o = {}) {
   const head = new THREE.Group(); head.position.set(0, 1.42, 0); body.add(head);
   part('sph', c.skin, c.longFace ? 0.36 : 0.42, c.longFace ? 0.47 : 0.4, c.longFace ? 0.38 : 0.4, 0, 0, 0, head);
   part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12, -0.04, head);
-  part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
-  if (c.shortHair) {
+  if (!c.slickBack) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
+  if (c.slickBack) {
+    // Medium-length straight hair combed back: volume on top, length down to the nape.
+    const top = part('sph', c.hair, 0.36, 0.14, 0.39, 0, 0.29, -0.02, head); top.rotation.x = -0.18;
+    part('sph', c.hair, 0.41, 0.31, 0.24, 0, -0.06, -0.25, head);
+    for (const s of [-1, 1]) part('sph', c.hair, 0.12, 0.25, 0.23, s * 0.355, -0.03, -0.12, head);
+    for (const x of [-0.12, 0, 0.12]) { const comb = part('box', shade(c.hair, 0.84), 0.018, 0.018, 0.3, x, 0.415, -0.02, head); comb.rotation.x = -0.12; }
+  } else if (c.shortHair) {
     part('sph', c.hair, 0.43, c.longFace ? 0.21 : 0.17, 0.4, 0, c.longFace ? 0.31 : 0.24, -0.03, head);
     for (const s of [-1, 1]) part('box', c.hair, 0.08, 0.2, 0.12, s * 0.35, 0.05, 0.16, head);
   } else if (c.shortWavy) {
@@ -258,6 +281,10 @@ function buildKid(o = {}) {
     if (c.sparseChinBeard) {
       part('sph', c.beard, 0.075, 0.045, 0.045, 0, -0.34, 0.34, head);
       part('cone', c.beard, 0.045, 0.1, 0.04, 0, -0.39, 0.33, head).rotation.x = Math.PI;
+    } else if (c.fullBeard) {
+      part('sph', c.beard, 0.4, 0.24, 0.33, 0, -0.2, 0.08, head);
+      part('sph', c.beard, 0.2, 0.13, 0.13, 0, -0.33, 0.27, head);
+      for (const s of [-1, 1]) part('box', c.beard, 0.07, 0.22, 0.13, s * 0.37, -0.06, 0.08, head);
     } else if (c.smallGoatee) {
       part('sph', c.beard, 0.085, 0.065, 0.06, 0, -0.32, 0.34, head);
     } else {
@@ -520,10 +547,21 @@ function weaponMesh(kind) {
     part('cyl', '#a8afb7', 0.18, 0.03, 0.18, 0, 0.035, 0.35, g);
     g.scale.setScalar(0.45);
     g.userData.kaiserCan = true;
-  } else if (kind === 'cauchera') {
-    const h = part('cyl', '#8b5a2b', 0.045, 0.4, 0.045, 0, 0, 0.18, g); h.rotation.x = Math.PI / 2;
-    for (const s of [-1, 1]) { const p = part('cyl', '#8b5a2b', 0.035, 0.32, 0.035, s * 0.1, 0, 0.48, g); p.rotation.set(Math.PI / 2, 0, 0); p.rotation.z = 0; p.position.x = s * 0.1; }
-    part('box', '#c1121f', 0.2, 0.03, 0.03, 0, 0, 0.64, g);
+  } else if (kind === 'vara') {
+    // Fishing rod: cork grip, reel and a long tapered blank angled slightly upwards; `tip` marks where the line leaves.
+    const rod = new THREE.Group(); rod.rotation.x = -0.32; g.add(rod);
+    const grip = part('cyl', '#c9a06a', 0.05, 0.34, 0.05, 0, 0, 0.08, rod); grip.rotation.x = Math.PI / 2;
+    const butt = part('sph', '#2b2d31', 0.06, 0.06, 0.06, 0, 0, -0.1, rod); butt.material = M('#2b2d31');
+    const reel = part('cyl', '#8d99ae', 0.085, 0.07, 0.085, 0, -0.1, 0.2, rod); reel.rotation.z = Math.PI / 2; reel.material = M('#8d99ae', { metalness: 0.5, roughness: 0.35 });
+    part('box', '#5c677d', 0.03, 0.08, 0.03, 0, -0.05, 0.2, rod);
+    const blank = new THREE.Mesh(fishingRodGeometry, M('#1f6f5c', { roughness: 0.4 })); blank.castShadow = true;
+    blank.scale.set(1, 1.55, 1); blank.rotation.x = Math.PI / 2; blank.position.z = 0.25 + 1.55 / 2; rod.add(blank);
+    for (const z of [0.55, 0.95, 1.35, 1.72]) part('cyl', '#d9dde3', 0.018, 0.01, 0.018, 0, 0.03, z, rod);
+    const tip = new THREE.Object3D(); tip.position.set(0, 0, 1.8); rod.add(tip); g.userData.tip = tip;
+    const line = part('box', '#eef2f5', 0.008, 0.22, 0.008, 0, -0.11, 1.8, rod); line.castShadow = false;
+    const bobber = new THREE.Group(); bobber.position.set(0, -0.25, 1.8); rod.add(bobber); g.userData.bobber = bobber;
+    part('sph', '#e63946', 0.055, 0.045, 0.055, 0, 0.02, 0, bobber);
+    part('sph', '#f8f9fa', 0.055, 0.045, 0.055, 0, -0.02, 0, bobber);
   } else if (kind === 'raquete') {
     const hoop = new THREE.Mesh(racketHoop, M('#e9eef2', { metalness: 0.35, roughness: 0.45 }));
     hoop.position.set(0, 0.05, 0.83); hoop.scale.set(1, 1.2, 1); g.add(hoop);
@@ -613,6 +651,20 @@ function buildLifebuoy() {
     patch.rotation.y = -i * Math.PI / 2;
   }
   return ring;
+}
+// Ber's raw pizza dough: a thin disc with a puffy rim and a dusting of flour.
+const pizzaDoughGeometry = new THREE.CylinderGeometry(1, 0.94, 0.07, 26);
+const pizzaRimGeometry = new THREE.TorusGeometry(0.96, 0.13, 6, 26);
+pizzaDoughGeometry.userData.shared = true; pizzaRimGeometry.userData.shared = true;
+function buildPizzaDough() {
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(pizzaDoughGeometry, M('#f4e2bd', { roughness: 0.95 })); disc.castShadow = true; g.add(disc);
+  const rim = new THREE.Mesh(pizzaRimGeometry, M('#d49a50', { roughness: 0.9 })); rim.rotation.x = Math.PI / 2; rim.position.y = 0.02; rim.castShadow = true; g.add(rim);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, r = 0.18 + (i % 4) * 0.18;
+    part('sph', '#fffaf0', 0.09, 0.012, 0.07, Math.cos(a) * r, 0.04, Math.sin(a) * r, g).castShadow = false;
+  }
+  return g;
 }
 function trompoMesh() {
   const g = new THREE.Group();
