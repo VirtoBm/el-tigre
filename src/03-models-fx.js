@@ -321,28 +321,27 @@ function buildKid(o = {}) {
       const antenna = part('cyl', '#252525', 0.025, 0.27, 0.025, s * 0.14, 0.47, 0, head); antenna.rotation.z = s * 0.25;
       part('sph', '#252525', 0.06, 0.06, 0.06, s * 0.18, 0.6, 0, head);
     }
-    if (c.backpackIronBars) {
-      const pack = part('box', '#79513b', 0.48, 0.48, 0.24, 0, 0.9, -0.3, body);
-      pack.material = M('#79513b');
-      for (const x of [-0.16, 0, 0.16]) {
-        const bar = part('cyl', '#737b83', 0.035, 0.94, 0.035, x, 1.28, -0.31, body);
-        bar.material = M('#737b83', { metalness: 0.75, roughness: 0.32 });
-        part('cyl', '#a8afb7', 0.05, 0.06, 0.05, x, 1.77, -0.31, body);
-      }
-      for (const s of [-1, 1]) {
-        const strap = part('box', '#6b4226', 0.07, 0.57, 0.035, s * 0.22, 0.91, 0.19, body);
-        strap.rotation.z = s * 0.15;
-      }
-    }
-    if (c.country) {
-      const kerchief = part('cone', '#b52d34', 0.12, 0.18, 0.12, 0, 1.08, 0.18, body);
-      kerchief.rotation.x = Math.PI;
-      for (const s of [-1, 1]) {
-        const cuff = part('cyl', '#7b5636', 0.105, 0.12, 0.105, s * 0.36, 0.78, 0, body);
-        cuff.rotation.z = Math.PI / 2;
-      }
-    }
     part('box', '#252525', 0.53, 0.08, 0.04, 0, 0.82, 0.245, body);
+  }
+  if (c.backpackIronBars) {
+    // Deep pack; the bars stand in its rear half so they clear the back of the head and hair (z ≈ -0.46).
+    const pack = part('box', '#79513b', 0.48, 0.48, 0.38, 0, 0.9, -0.39, body);
+    pack.material = M('#79513b');
+    for (const x of [-0.16, 0, 0.16]) {
+      const bar = part('cyl', '#737b83', 0.035, 0.94, 0.035, x, 1.28, -0.52, body);
+      bar.material = M('#737b83', { metalness: 0.75, roughness: 0.32 });
+      part('cyl', '#a8afb7', 0.05, 0.06, 0.05, x, 1.77, -0.52, body);
+    }
+    for (const s of [-1, 1]) {
+      const strap = part('box', '#6b4226', 0.07, 0.57, 0.035, s * 0.22, 0.91, 0.19, body);
+      strap.rotation.z = s * 0.15;
+    }
+  }
+  if (c.country) {
+    // Flat triangle hanging on the chest, half sunk into the shirt front; cuffs ride on the forearms.
+    const kerchief = part('cone', '#b52d34', 0.17, 0.22, 0.04, 0, 0.96, 0.25 * c.wide, body);
+    kerchief.rotation.x = Math.PI;
+    for (const arm of arms) part('cyl', '#7b5636', 0.09, 0.1, 0.09, 0, -0.25, 0, arm);
   }
   if (c.swimGoggles) {
     const snorkel = part('cyl', '#f8f9fa', 0.035, 0.42, 0.035, 0.33, 0.2, 0.28, head); snorkel.rotation.z = -0.25;
