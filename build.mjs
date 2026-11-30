@@ -1,4 +1,4 @@
-// Bundles src/*.js + Three.js (plus the logo and the music in assets/) into a single standalone, offline HTML file (el-tigre-adventures.html).
+// Bundles src/*.js + Three.js into a single standalone, offline HTML file (el-tigre-adventures.html).
 // Usage: npm install && npm run build
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -16,22 +16,20 @@ const result = await build({
 });
 const code = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const logo = readFileSync(join(root, 'assets', 'el-tigre-logo.svg'), 'utf8');
-// Background music, embedded so the HTML keeps working as a single offline file. A track whose MP3 is not in
-// assets/music is left out (the game then falls back to the campaign track) and the build says so.
-const MUSIC = { hub: 'El Solitario.mp3', run: 'MI NOMBRE ES JORGE - usesuno.com.mp3', pool: 'MC Dede bum bum na água.mp3' };
-const musicDir = join(root, 'assets', 'music');
-const plain = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const track = (file) => {
-  const found = existsSync(musicDir) && readdirSync(musicDir).find((f) => plain(f) === plain(file));
-  if (found) return readFileSync(join(musicDir, found)).toString('base64');
-  console.warn(`! música não encontrada: assets/music/${file} (a faixa fica de fora)`);
-  return '';
-};
+// Music tracks (assets/audio/game/*.mp3) are embedded as base64 so the game stays a single offline file.
+const audioDir = join(root, 'assets', 'audio', 'game');
+const audio = {};
+// The Pool Party track is "pool": pool.mp3 or any file named after "Bum Bum na Água" works.
+const trackKey = (f) => { const n = f.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return n.includes('bum bum') ? 'pool' : f.replace(/\.mp3$/i, ''); };
+if (existsSync(audioDir)) for (const f of readdirSync(audioDir).filter((n) => /\.mp3$/i.test(n))) audio[trackKey(f)] = readFileSync(join(audioDir, f)).toString('base64');
+if (!audio.pool) console.warn('! Pool Party: sem assets/audio/game/pool.mp3 ("Bum Bum na Água") — a fase 2 usa a música de combate.');
+// UI fonts (SIL OFL, see assets/fonts/*-OFL.txt) are inlined so the game keeps working offline.
+const FONTS = [['Lilita One', 400, 'lilita-one-latin-400-normal.woff2'], ['Nunito', 700, 'nunito-latin-700-normal.woff2'], ['Nunito', 800, 'nunito-latin-800-normal.woff2'], ['Nunito', 900, 'nunito-latin-900-normal.woff2']];
+const fonts = FONTS.map(([family, weight, file]) => `@font-face{font-family:'${family}';font-weight:${weight};font-style:normal;font-display:swap;src:url(data:font/woff2;base64,${readFileSync(join(root, 'assets', 'fonts', file)).toString('base64')}) format('woff2')}`).join('\n');
 const html = readFileSync(join(src, 'template.html'), 'utf8')
+  .replace('/*__FONTS__*/', () => fonts)
   .replace('<!--__LOGO_SVG__-->', () => logo)
-  .replace('__MUSIC_HUB__', () => track(MUSIC.hub))
-  .replace('__MUSIC_RUN__', () => track(MUSIC.run))
-  .replace('__MUSIC_POOL__', () => track(MUSIC.pool))
+  .replace('/*__AUDIO__*/', () => JSON.stringify(audio))
   .replace('/*__GAME__*/', () => code);
 writeFileSync(join(root, 'el-tigre-adventures.html'), html);
-console.log('OK -> el-tigre-adventures.html', (html.length / 1024 / 1024).toFixed(1) + ' MB');
+console.log('OK -> el-tigre-adventures.html', (html.length / 1024).toFixed(1) + ' KB');

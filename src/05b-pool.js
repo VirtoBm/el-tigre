@@ -971,10 +971,10 @@ function startPoolPhase() {
     game.room = POOL_START;
     healPlayer(player.maxHp * 0.3);
     enterRoom({ type: 'pool', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
-    Music.play('pool', 'run');
     fade(false); game.state = 'play';
     showBanner('FASE 2 · POOL PARTY DO JAPA', 'Depois da aula, todo mundo pra piscina!', 3.4);
-    showHint('<b>F</b> / <b>LT</b> mergulha e sobe · você só acerta (e só é acertado por) quem está na mesma camada · no fundo o <b>ar</b> acaba: suba ou pegue as bolhas dos ralos', 13);
+    const dive = inputDevice === 'touch' ? 'O botão <b>🤿 MERGULHAR</b>' : inputDevice === 'pad' ? '<b>LT</b>/<b>RT</b>' : '<b>F</b>';
+    showHint(`${dive} mergulha e sobe · você só acerta (e só é acertado por) quem está na mesma camada · no fundo o <b>ar</b> acaba: suba ou pegue as bolhas dos ralos`, 13);
   }, 650);
 }
 function beginPoolEnding() {
