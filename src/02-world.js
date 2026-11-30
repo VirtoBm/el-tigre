@@ -324,7 +324,7 @@ function plazaEntrance() {
   }
   mk(BOX(8.7, 0.7, 0.8), '#f1d8a6', 0, 4.9, z, g);
   mk(BOX(6.7, 0.85, 0.16), '#8c2f39', 0, 4.05, z + 0.5, g);
-  makeLabel('<span class="ic">🌿</span>ENTRADA · PLAZA DE MONTERÍA', 0, 6.2, z + 0.5);
+  makeLabel('<span class="ic">🌿</span>ENTRADA · PLAZA DE MONTERÍA', 0, 6.2, z + 0.5).sign = true;
 }
 function schoolBuilding() {
   const g = new THREE.Group(); g.position.set(0, 0, -D - 8.5); world.group.add(g);
@@ -341,7 +341,7 @@ function schoolBuilding() {
   mk(BOX(2.4, 0.3, 0.09), '#34689a', 0, 5.4, 0.36, g);
   mk(BOX(2.4, 0.3, 0.09), '#b64942', 0, 5.1, 0.36, g);
   flag.position.y = 5.7;
-  makeLabel('<span class="ic">🏫</span>ESCUELA DE MONTERÍA', 0, 8, -D - 8.5);
+  makeLabel('<span class="ic">🏫</span>ESCUELA DE MONTERÍA', 0, 8, -D - 8.5).sign = true;
 }
 function armyBarricade(x, z, color) {
   const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);

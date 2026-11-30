@@ -16,7 +16,19 @@ const result = await build({
 });
 const code = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const logo = readFileSync(join(root, 'assets', 'el-tigre-logo.svg'), 'utf8');
+// UI fonts (SIL OFL, see assets/fonts/*-OFL.txt) are inlined so the game keeps working offline.
+const FONTS = [
+  ['Lilita One', 400, 'lilita-one-latin-400-normal.woff2'],
+  ['Nunito', 700, 'nunito-latin-700-normal.woff2'],
+  ['Nunito', 800, 'nunito-latin-800-normal.woff2'],
+  ['Nunito', 900, 'nunito-latin-900-normal.woff2'],
+];
+const fonts = FONTS.map(([family, weight, file]) => {
+  const b64 = readFileSync(join(root, 'assets', 'fonts', file)).toString('base64');
+  return `@font-face{font-family:'${family}';font-weight:${weight};font-style:normal;font-display:swap;src:url(data:font/woff2;base64,${b64}) format('woff2')}`;
+}).join('\n');
 const html = readFileSync(join(src, 'template.html'), 'utf8')
+  .replace('/*__FONTS__*/', () => fonts)
   .replace('<!--__LOGO_SVG__-->', () => logo)
   .replace('/*__GAME__*/', () => code);
 writeFileSync(join(root, 'el-tigre-adventures.html'), html);

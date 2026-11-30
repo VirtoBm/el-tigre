@@ -32,6 +32,7 @@ function addStation(o) {
     // Stations approached from the north show their details beside the item so the hero stays visible.
     const side = st.near && st.nearAnchor;
     st.label.anchor = side ? st.nearAnchor : 'top'; st.label.y = side ? st.nearY : st.labelY;
+    st.label.clamp = st.near;
   };
   st.render();
   hub.stations.push(st);
@@ -48,7 +49,7 @@ function interactStation(st) {
   AudioSys.init();
   st.action();
 }
-const keyHint = (verb) => `<span class="key">E</span><span class="key pad">A</span>${verb}`;
+const keyHint = (verb) => `<span class="act">${glyph('interact')} ${verb[0].toUpperCase() + verb.slice(1)}</span>`;
 
 // ---------- world ----------
 function brazier(x, z) {
@@ -337,7 +338,7 @@ function addGateStation() {
   buildExit(gate); game.exits = [gate]; game.cleared = true;
   addStation({
     kind: 'gate', id: 'gate', x: 0, z: -D + 0.5, lx: 0, lz: -D + 0.3, ax: 0, az: -D + 0.4, r: 0, labelY: 3.7, pick: gate.obj.grp,
-    html: () => '<span class="ic">🚪</span><b>JOGAR ▶</b><br><small>Siga o tapete até o portão da praça</small>',
+    html: () => '<span class="ic">🚪</span><b>JOGAR ▶</b><br><small>Siga o tapete até o portão</small>',
   });
 }
 
@@ -391,12 +392,13 @@ function swapHubLoadout(message, sfx = 'pickup') {
   refreshHubVisibility(); buildMannequin(); refreshHubLabels();
   toast(message, 2);
 }
-function openHub() {
+function openHub(intro = true) {
   game.state = 'hub';
   if (!HEROES[meta.hero]) meta.hero = 'jorgito';
   if (!WEAPONS[meta.weapon]) meta.weapon = 'luvas';
   clearTia();
-  $('modal').classList.add('hidden'); $('hud').classList.add('hidden'); $('bossBar').classList.add('hidden');
+  $('hud').classList.add('hidden'); $('bossBar').classList.add('hidden'); document.body.classList.remove('boss');
+  setHubState(true);
   clearRoomObjects();
   setupPlayer(meta.weapon);
   game.room = 0; game.type = 'hub'; game.exits = []; game.cleared = true;
@@ -405,7 +407,7 @@ function openHub() {
   player.root.position.copy(player.pos); player.root.rotation.y = Math.PI;
   camTarget.set(0, 0, -1.5);
   $('hubHud').classList.remove('hidden');
-  showBanner('Pátio de Treino', 'Escolha personagem, arma e melhorias — depois siga o tapete até o portão', 3);
+  if (intro) showHubIntro();
 }
 function leaveHubToRun() {
   if (game.state !== 'hub') return;
@@ -467,26 +469,24 @@ function updateHub(dt) {
   if (hub.nearest && (pressed.KeyE || pressed.Enter || pressed.NumpadEnter || gamepad.pressed[0])) interactStation(hub.nearest);
   if ((player.pos.z < -D + 1.05 && Math.abs(player.pos.x) < 1.8) || (gamepad.connected && gamepad.pressed[9])) leaveHubToRun();
 }
+function showHubIntro() { showBanner('Pátio de Treino', 'Escolha personagem, arma e melhorias — depois siga o tapete até o portão', 3); }
 function updateHubHud(dt) {
   if (game.state !== 'hub') return;
   hub.hudT -= dt; if (hub.hudT > 0) return;
   hub.hudT = 0.2;
   const p = player, w = WEAPONS[meta.weapon], affinity = weaponAffinity(meta.hero, meta.weapon), heroName = heroDisplayName(meta.hero);
   const skin = currentSkin(), skinOn = skin && meta.equippedSkins[meta.hero] === skin.id;
-  const special = p.heroT > 0 ? 'Especial em ação!' : p.safeT >= 15 ? '⭐ Especial PRONTO — botão direito / K / B' : `Especial em ${Math.ceil(15 - p.safeT)}s (15s sem dano)`;
-  const key = [meta.canicas, meta.hero, meta.weapon, skinOn, special, meta.runs, meta.wins, meta.best, controllerStatus].join('|');
+  const special = p.heroT > 0 ? 'Especial em ação!' : p.safeT >= 15 ? `⭐ Especial pronto ${glyph('special')}` : `Especial em ${Math.ceil(15 - p.safeT)}s (15s sem dano)`;
+  const key = [meta.canicas, meta.hero, meta.weapon, skinOn, special, INPUT.device].join('|');
   if (key === hub.hudKey) return;
   hub.hudKey = key;
   const combo = affinity.active
-    ? `<div class="combo-affinity active">Combo ativo: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos</div>`
+    ? `<div class="combo-affinity active">★ Combo ativo: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos</div>`
     : `<div class="combo-affinity">Afinidade de ${heroName}: ${WEAPONS[affinity.weapon].icon} ${WEAPONS[affinity.weapon].name} (+${Math.round(affinity.bonus * 100)}%)</div>`;
-  $('hubInfo').innerHTML = `<div class="hub-chip">🔮 <b>${meta.canicas}</b> bolinhas de gude</div>
-    <div class="hub-loadout"><div>${HERO_POWER_ICON[meta.hero]} <b>${heroName}</b>${skinOn ? ` · ${skin.icon} ${skin.name}` : ''}</div><div>${w.icon} ${w.name}</div>${combo}<div class="hub-special">${special}</div></div>`;
-  $('hubStats').innerHTML = `<span id="controller-status">${controllerStatus}</span><br>Partidas: <b>${meta.runs}</b> · Vitórias: <b>${meta.wins}</b> · Melhor sala: <b>${meta.best}</b>`;
+  $('hubInfo').innerHTML = `<div class="hub-top"><div class="res plate-flat"><span class="ico">🔮</span>${meta.canicas}</div></div>
+    <div class="hub-loadout plate"><div class="eyebrow">Equipe atual</div>
+      <div class="lo-row"><span class="ico">${HERO_POWER_ICON[meta.hero]}</span><div><b>${heroName}</b><small>${skinOn ? `${skin.icon} ${skin.name}` : 'Roupa normal'}</small></div></div>
+      <div class="lo-row"><span class="ico">${w.icon}</span><div><b>${w.name}</b><small>Arma equipada</small></div></div>
+      ${combo}<div class="hub-special">${special}</div></div>`;
+  $('hubHint').innerHTML = `<span>${glyph('move')} Andar</span><span>${glyph('interact')} Usar estação</span><span>${glyph('attack')} Testar no boneco</span><span>${glyph('menu')} Menu</span>`;
 }
-
-// ---------- boot ----------
-$('hubBrand').querySelector('.hub-logo').innerHTML = $('logo-template').innerHTML;
-openHub();
-requestAnimationFrame(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene };

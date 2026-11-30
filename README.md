@@ -18,6 +18,12 @@ Abra `el-tigre-adventures.html` em qualquer navegador moderno (Chrome, Edge, Fir
 | Pausa | Esc / P |
 | Som | M |
 
+O jogo abre numa **tela inicial** (Jogar, Como jogar, Configurações). Esc/P (ou Select no controle) abre o menu de pausa, inclusive no pátio, com Configurações e Como jogar. Os menus funcionam com mouse, teclado (setas/WASD + Enter, Esc volta) e controle (D-pad/analógico + A, B volta). As dicas de botão na tela acompanham o dispositivo em uso: teclas, botões do controle ou toque.
+
+**Celular e tablet:** com toque, aparecem um joystick flutuante (arraste no lado esquerdo) e botões de ataque, especial, esquiva e trompo; o ataque mira sozinho no inimigo mais próximo e o botão **Usar** surge perto de lojas, fontes e estações. A câmera se ajusta à proporção da tela (retrato, paisagem e ultrawide), e a interface respeita o entalhe/área segura do aparelho.
+
+**Configurações** (salvas no navegador): volume da música e dos efeitos, tremor de tela, tamanho da interface, controles de toque (automático/sempre/nunca) e dicas de controle.
+
 O jogo também aceita controles compatíveis com a Gamepad API: analógico esquerdo move, analógico direito mira, A interage/confirma, X ataca, B ativa o especial, Y usa o trompo, LB/RB esquivam e Start pausa ou inicia. No pátio inicial, o analógico anda, A usa a estação mais próxima e Start vai direto para a partida; o controle é detectado automaticamente e usa zona morta nos analógicos. Teclado e mouse continuam disponíveis.
 
 O jogo começa no **Pátio de Treino**, um hub 3D inspirado na sala de treinamento de Hades: você anda pelo pátio com o personagem atual e tudo é físico na cena. Os sete heróis ficam em pedestais à esquerda, as armas em suportes à direita, o Cofrinho da Vó com as melhorias permanentes em mesinhas ao sul, a Arara de Fantasias com as skins ao noroeste e um boneco de treino ao nordeste para testar ataques e especiais. Chegue perto de uma estação e aperte E (ou A no controle) para escolher, equipar ou comprar; também é possível clicar ou tocar numa estação para o personagem caminhar até ela e usá-la, e no toque basta tocar ou arrastar no chão para andar. Para começar a partida, siga o tapete vermelho até o portão da praça ao norte.
@@ -31,7 +37,7 @@ As quatro skins compradas com bolinhas de gude ficam na Arara de Fantasias do p�
 As ondas ficam mais numerosas e rápidas conforme você avança: são três ondas na entrada, quatro no interior da praça e três investidas do exército. Inimigos também ganham vida, velocidade e agressividade nas fases mais ao norte; gatos saltam, ciclistas investem, soldados alternam rajadas e granadas, e os chefes têm ataques próprios. El Reyna combina mordida, salto, uivo em ondas e varrida; abaixo de 42% da vida, acelera e o uivo atinge duas vezes. Os efeitos sonoros são sintetizados localmente, sem dependências externas.
 
 ## Editar e recompilar
-O código fica em `src/` (`template.html` + módulos `00`–`07`; o pátio inicial fica em `07-hub.js`). Para gerar o `el-tigre-adventures.html`:
+O código fica em `src/` (`template.html` + módulos `00`–`09`; o pátio inicial fica em `07-hub.js`, a interface — menus, glifos de controle e toque — em `08-ui.js`, e a inicialização em `09-boot.js`). As fontes Lilita One e Nunito (licença SIL OFL, em `assets/fonts/`) são embutidas no HTML pelo build. Para gerar o `el-tigre-adventures.html`:
 
 ```
 npm install

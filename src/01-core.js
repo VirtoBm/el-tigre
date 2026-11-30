@@ -46,12 +46,22 @@ scene.add(rim);
 
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
+// ================= player settings (persisted separately from progress) =================
+const SETTINGS_KEY = 'elTigreSettings';
+const SETTINGS_DEFAULT = { music: 60, sfx: 90, shake: 1, textScale: 1, touch: 'auto', hints: true };
+const settings = (() => {
+  try { return { ...SETTINGS_DEFAULT, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}) }; } catch (e) { return { ...SETTINGS_DEFAULT }; }
+})();
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+
 const _v3 = new THREE.Vector3();
 function toScreen(x, y, z) { _v3.set(x, y, z).project(camera); return { x: (_v3.x + 1) / 2 * innerWidth, y: (1 - _v3.y) / 2 * innerHeight, vis: _v3.z < 1 }; }
 
 // ================= input =================
 const keys = {}, pressed = {};
 const mouse = { x: innerWidth / 2, y: innerHeight / 2, left: false, right: false, world: new THREE.Vector3() };
+// Virtual stick written by the touch controls (world space: x right, z towards the camera).
+const touchInput = { x: 0, z: 0, active: false };
 const gamepad = { connected: false, id: '', index: -1, moveX: 0, moveY: 0, aimX: 0, aimY: 0, buttons: [], pressed: [] };
 function gamepadAxis(v, deadzone = 0.18) {
   if (!Number.isFinite(v) || Math.abs(v) <= deadzone) return 0;
@@ -112,14 +122,16 @@ const AudioSys = {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     const ctx = this.ctx = new C();
     this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.55; this.master.connect(ctx.destination);
-    this.sfxG = ctx.createGain(); this.sfxG.gain.value = 0.9; this.sfxG.connect(this.master);
-    this.musG = ctx.createGain(); this.musG.gain.value = 0.3; this.musG.connect(this.master);
+    this.sfxG = ctx.createGain(); this.sfxG.connect(this.master);
+    this.musG = ctx.createGain(); this.musG.connect(this.master);
+    this.applyVolumes();
     const len = ctx.sampleRate; const buf = ctx.createBuffer(1, len, ctx.sampleRate); const d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;
     this.buildSong(); this.step = 0; this.next = ctx.currentTime + 0.15;
     setInterval(() => this.schedule(), 30);
   },
+  applyVolumes() { if (!this.ctx) return; this.sfxG.gain.value = settings.sfx / 100; this.musG.gain.value = settings.music / 200; },
   toggleMute() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.55; return this.muted; },
   tone(f, dur, type = 'square', vol = 0.15, slide = 1, t0 = 0, dest = null) {
     const c = this.ctx; const t = t0 || c.currentTime;
@@ -177,6 +189,9 @@ const AudioSys = {
       case 'can': this.tone(520, 0.26, 'triangle', 0.12, 0.32); this.noise(0.16, 0.11, 2600, 'bandpass', 1.2, 0, null, 0.5); break;
       case 'skate': this.noise(0.16, 0.17, 2100, 'bandpass', 0.7, 0, null, 0.42); this.tone(310, 0.09, 'triangle', 0.1, 1.7); break;
       case 'heal': [523, 784, 1046].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.14, 1, now + i * 0.08)); break;
+      case 'uiMove': this.tone(880, 0.045, 'triangle', 0.05, 1.15); break;
+      case 'uiOk': this.tone(660, 0.07, 'triangle', 0.09, 1.5); this.tone(990, 0.09, 'triangle', 0.07, 1, now + 0.05); break;
+      case 'uiBack': this.tone(520, 0.08, 'triangle', 0.08, 0.7); break;
       case 'win': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.16, 1, now + i * 0.13)); break;
       case 'lose': [440, 392, 330, 262].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.16, 1, now + i * 0.2)); break;
     }

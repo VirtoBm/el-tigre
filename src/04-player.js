@@ -227,13 +227,26 @@ function setupPlayer(weapon) {
   player.wMesh = weaponMesh(weapon); player.rig.hand.add(player.wMesh);
   if (WEAPONS[weapon].init) WEAPONS[weapon].init();
 }
+// Touch play has no pointer to aim with: lock on to the nearest enemy, else aim where the hero walks.
+function touchAimTarget() {
+  const p = player; let best = null, bd = 13 * 13;
+  for (const e of enemies) {
+    if (e.dead || e.spawning) continue;
+    const d = (e.pos.x - p.pos.x) ** 2 + (e.pos.z - p.pos.z) ** 2;
+    if (d < bd) { bd = d; best = e; }
+  }
+  if (best) return { x: best.pos.x, z: best.pos.z };
+  const a = Math.hypot(touchInput.x, touchInput.z) > 0.2 ? Math.atan2(touchInput.x, touchInput.z) : p.face;
+  return { x: p.pos.x + Math.sin(a) * 6, z: p.pos.z + Math.cos(a) * 6 };
+}
 function aimAngle() {
+  if (INPUT.device === 'touch') { const t = touchAimTarget(); return Math.atan2(t.x - player.pos.x, t.z - player.pos.z); }
   if (Math.hypot(gamepad.aimX, gamepad.aimY) > 0.2) return Math.atan2(gamepad.aimX, -gamepad.aimY);
   if (gamepad.connected && Math.hypot(gamepad.moveX, gamepad.moveY) > 0.2) return Math.atan2(gamepad.moveX, -gamepad.moveY);
   return Math.atan2(mouse.world.x - player.pos.x, mouse.world.z - player.pos.z);
 }
 function moveInput() {
-  let x = gamepad.moveX, z = -gamepad.moveY;
+  let x = gamepad.moveX + touchInput.x, z = -gamepad.moveY + touchInput.z;
   if (keys.KeyW || keys.ArrowUp) z -= 1; if (keys.KeyS || keys.ArrowDown) z += 1;
   if (keys.KeyA || keys.ArrowLeft) x -= 1; if (keys.KeyD || keys.ArrowRight) x += 1;
   const l = Math.hypot(x, z);
@@ -891,6 +904,7 @@ function updateLobs(dt) {
 }
 function aimTarget(maxD) {
   const p = player; let tx = mouse.world.x, tz = mouse.world.z;
+  if (INPUT.device === 'touch') { const t = touchAimTarget(); tx = t.x; tz = t.z; }
   const dx = tx - p.pos.x, dz = tz - p.pos.z, d = Math.hypot(dx, dz);
   if (d > maxD) { tx = p.pos.x + dx / d * maxD; tz = p.pos.z + dz / d * maxD; }
   return { x: clamp(tx, -W + 0.5, W - 0.5), z: clamp(tz, -D + 0.5, D - 0.5) };

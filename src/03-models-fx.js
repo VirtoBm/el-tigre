@@ -728,11 +728,23 @@ function makeLabel(html, x, y, z) {
 }
 function removeLabel(l) { if (!l) return; l.el.remove(); const i = worldLabels.indexOf(l); if (i >= 0) worldLabels.splice(i, 1); }
 const LABEL_ANCHORS = { top: 'translate(-50%,-100%)', left: 'translate(calc(-100% - 46px),-50%)', right: 'translate(46px,-50%)' };
+// Expanded labels (l.clamp) are kept fully on screen so their text never runs off a phone's edge.
+function clampLabel(l, sx, sy) {
+  const r = l.el.getBoundingClientRect(), m = 8, gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.4;
+  const w = r.width, h = r.height, off = 46;
+  const left = l.anchor === 'left' ? sx - w - off : l.anchor === 'right' ? sx + off : sx - w / 2;
+  const top = l.anchor === 'left' || l.anchor === 'right' ? sy - h / 2 : sy - h;
+  const dx = Math.min(0, innerWidth - m - (left + w)) + Math.max(0, m - left);
+  const dy = Math.min(0, innerHeight - m - gap - (top + h)) + Math.max(0, m - top);
+  return { x: sx + dx, y: sy + dy };
+}
 function updateLabels() {
   for (const l of worldLabels) {
     if (!l.visible) { l.el.style.display = 'none'; continue; }
     l.el.style.display = '';
-    const s = toScreen(l.x, l.y, l.z);
+    let s = toScreen(l.x, l.y, l.z);
+    if (l.clamp) s = clampLabel(l, s.x, s.y);
+    if (l.sign) { const ps = toScreen(player.pos.x, 1, player.pos.z); setClass(l.el, 'behind', Math.abs(ps.x - s.x) < l.el.offsetWidth * 0.6 && ps.y > s.y - 20 && ps.y - s.y < innerHeight * 0.2); }
     const transform = `translate(${Math.round(s.x)}px,${Math.round(s.y)}px) ${LABEL_ANCHORS[l.anchor] || LABEL_ANCHORS.top}`;
     if (l.transform !== transform) { l.el.style.transform = transform; l.transform = transform; }
   }
@@ -740,4 +752,4 @@ function updateLabels() {
 function clearLabels() { for (const l of worldLabels) l.el.remove(); worldLabels.length = 0; for (const f of floaters) f.el.remove(); floaters.length = 0; }
 
 let shakeAmt = 0, hitstop = 0;
-function addShake(a) { shakeAmt = Math.min(1.2, shakeAmt + a); }
+function addShake(a) { shakeAmt = Math.min(1.2 * settings.shake, shakeAmt + a * settings.shake); }

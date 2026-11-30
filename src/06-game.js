@@ -28,9 +28,9 @@ function heroDisplayName(hero) { return HEROES[hero]?.name || 'Jorgito'; }
 
 // ---------- UI helpers ----------
 let toastTimer = 0, bannerTimer = 0, hintTimer = 0;
-function toast(msg, dur = 2.6) { const el = $('toast'); el.innerHTML = msg; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), dur * 1000); }
-function showBanner(title, sub = '', dur = 2.4) { const el = $('banner'); el.querySelector('h2').textContent = title; el.querySelector('p').textContent = sub; el.style.opacity = 1; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => (el.style.opacity = 0), dur * 1000); }
-function showHint(html, dur = 6) { const el = $('hint'); el.innerHTML = html; el.style.opacity = 1; clearTimeout(hintTimer); hintTimer = setTimeout(() => (el.style.opacity = 0), dur * 1000); }
+function toast(msg, dur = 2.6) { const el = $('toast'); el.innerHTML = msg; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), dur * 1000); }
+function showBanner(title, sub = '', dur = 2.4) { const el = $('banner'); el.querySelector('h2').textContent = title; el.querySelector('p').textContent = sub; el.querySelector('p').classList.toggle('hidden', !sub); el.classList.add('on'); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.remove('on'), dur * 1000); }
+function showHint(html, dur = 6) { if (!settings.hints) return; const el = $('hint'); el.innerHTML = html; el.style.opacity = 1; clearTimeout(hintTimer); hintTimer = setTimeout(() => (el.style.opacity = 0), dur * 1000); }
 function fade(on) { $('fade').style.opacity = on ? 1 : 0; }
 function refreshBoonList() {
   const el = $('boonList'); el.innerHTML = '';
@@ -40,28 +40,55 @@ function refreshBoonList() {
     el.innerHTML += `<div class="bi" style="border-color:${pt.color}"><span class="e">${pt.icon}</span>${b.name}${player.boons[id].lvl > 1 ? ' Nv ' + player.boons[id].lvl : ''}</div>`;
   }
 }
-function updateHUD() {
+// The HUD only touches the DOM when a shown value actually changes (no per-frame style writes).
+function setText(el, v) { if (el._t !== v) { el._t = v; el.textContent = v; } }
+function setStyle(el, prop, v) { const k = '_s' + prop; if (el[k] !== v) { el[k] = v; el.style.setProperty(prop, v); } }
+function setClass(el, cls, on) { const k = '_c' + cls; if (el[k] !== on) { el[k] = on; el.classList.toggle(cls, on); } }
+const ROOM_ICON = { combat: '⚔️', elite: '💀', shop: '🏪', rest: '⛲', boss: '🐕', army: '🏫' };
+const ROOM_NAME = { combat: 'Combate', elite: 'Desafio de elite', shop: 'Loja', rest: 'Fonte', boss: 'Chefe', army: 'Portão da escola' };
+const hudState = { ghost: 1, room: -1 };
+function buildTrail() {
+  $('trail').innerHTML = RUN_PLAN.map((t, i) => `${i ? '<span class="link"></span>' : ''}<i class="node" title="${ROOM_NAME[t]}">${ROOM_ICON[t]}</i>`).join('');
+  hudState.room = -1; hudState.ghost = 1;
+}
+function specialIcon(p) { return p.skin === 'idol' ? '🎤' : p.skin === 'abelha' ? '🍯' : p.skin === 'skatista' ? '🛹' : p.skin === 'piscina' ? '🛟' : HERO_POWER_ICON[p.hero] || '🐯'; }
+function updateHUD(dt = 0) {
   if (game.state === 'hub') return;
-  const p = player;
-  $('hpFill').style.width = (Math.max(0, p.hp) / p.maxHp * 100) + '%';
-  $('hpText').textContent = `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`;
+  const p = player, hpK = clamp(Math.max(0, p.hp) / p.maxHp, 0, 1);
+  hudState.ghost = hpK >= hudState.ghost ? hpK : Math.max(hpK, hudState.ghost - dt * 0.55);
+  setStyle($('hpFill'), 'width', (hpK * 100).toFixed(1) + '%');
+  setStyle($('hpGhost'), 'width', (hudState.ghost * 100).toFixed(1) + '%');
+  setText($('hpText'), `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`);
+  setClass($('hpBar'), 'low', hpK > 0 && hpK < 0.3);
   const dm = stat.dashMax(); const pips = $('dashPips');
   if (pips.children.length !== dm) pips.innerHTML = '<div class="pip"></div>'.repeat(dm);
-  [...pips.children].forEach((c, i) => c.classList.toggle('off', i >= p.dashCharges));
-  $('slotSp').querySelector('.cd').style.height = (Math.max(0, 15 - p.safeT) / 15 * 100) + '%';
-  $('slotSp').firstChild.textContent = p.skin === 'idol' ? '🎤' : p.skin === 'abelha' ? '🍯' : p.skin === 'skatista' ? '🛹' : p.skin === 'piscina' ? '🛟' : HERO_POWER_ICON[p.hero] || '🐯';
-  $('slotSp').querySelector('small').textContent = p.safeT >= 15 ? 'PRONTO' : `${Math.ceil(15 - p.safeT)}s`;
+  for (let i = 0; i < pips.children.length; i++) setClass(pips.children[i], 'off', i >= p.dashCharges);
+  const ready = p.safeT >= 15, badge = $('heroBadge');
+  setStyle(badge, '--p', Math.min(1, p.safeT / 15).toFixed(2));
+  setClass(badge, 'ready', ready);
+  setText($('heroFace'), specialIcon(p));
+  const tag = $('heroTag'), tagHtml = ready ? `PRONTO ${glyph('special', true)}` : `${Math.ceil(15 - p.safeT)}s`;
+  if (tag._h !== tagHtml) { tag._h = tagHtml; tag.innerHTML = tagHtml; }
   const powerHelp = p.hero === 'bruno' ? 'O juiz rubro-negro revisa o VAR e expulsa todos os inimigos da tela, inclusive chefes; Bruno fica parado enquanto isso.' : p.hero === 'thiagao' ? 'Um "$&#*" congela todos os inimigos, inclusive chefes, por 5s; Thiagão fica parado enquanto isso.' : '';
-  $('slotSp').title = `Fique 15s sem sofrer dano e aperte o botão direito ou B para ativar o especial de ${HEROES[p.hero].name}. ${powerHelp}`;
-  $('slotSp').style.borderColor = p.safeT >= 15 ? '#ffd166' : '';
-  $('slotCast').querySelector('.cd').style.height = (Math.max(0, p.castCd) / p.castMax * 100) + '%';
-  $('revives').textContent = '📿'.repeat(p.revives);
-  $('pesos').textContent = '$ ' + p.pesos;
-  $('canicas').textContent = '🔮 ' + meta.canicas;
-  $('roomNum').textContent = `Norte ${game.room + 1}/${RUN_PLAN.length}`;
-  const be = game.bossE; const bb = $('bossBar');
-  if (be && !be.dead && game.state !== 'hub') { bb.classList.remove('hidden'); bb.querySelector('.nm').textContent = be.def.name; bb.querySelector('.fill').style.width = (be.hp / be.maxHp * 100) + '%'; }
-  else bb.classList.add('hidden');
+  if (badge._hero !== p.hero) { badge._hero = p.hero; badge.title = `Fique 15s sem sofrer dano e use o especial para ativar o poder de ${HEROES[p.hero].name}. ${powerHelp}`; }
+  const ab = $('abWeapon'), spK = p.spCd > 0 ? Math.min(1, p.spCd / p.spMax) : 0;
+  setText(ab.querySelector('.ico'), WEAPONS[p.weapon].icon);
+  setStyle(ab.querySelector('.cd'), 'height', (spK * 100).toFixed(0) + '%'); setClass(ab, 'ok', spK === 0);
+  const ac = $('abCast'), cK = Math.max(0, p.castCd) / p.castMax;
+  setStyle(ac.querySelector('.cd'), 'height', (cK * 100).toFixed(0) + '%'); setClass(ac, 'ok', cK === 0);
+  setText($('revives'), '📿'.repeat(p.revives));
+  setText($('pesos'), String(p.pesos));
+  setText($('canicas'), String(meta.canicas));
+  if (hudState.room !== game.room) {
+    hudState.room = game.room;
+    $('trail').querySelectorAll('.node').forEach((el, i) => { el.classList.toggle('done', i < game.room); el.classList.toggle('now', i === game.room); });
+    $('trail').querySelectorAll('.link').forEach((el, i) => el.classList.toggle('done', i < game.room));
+    setText($('trailText'), `Trecho ${game.room + 1} de ${RUN_PLAN.length}`);
+  }
+  updateTouchHud(p);
+  const be = game.bossE; const bb = $('bossBar'), bossOn = !!(be && !be.dead && game.state !== 'hub');
+  setClass(bb, 'hidden', !bossOn); setClass(document.body, 'boss', bossOn);
+  if (bossOn) { setText(bb.querySelector('.nm'), be.def.name); setStyle(bb.querySelector('.fill'), 'width', (be.hp / be.maxHp * 100).toFixed(1) + '%'); }
 }
 
 // ---------- run / rooms ----------
@@ -81,14 +108,15 @@ function startRun() {
   AudioSys.init();
   meta.runs++; saveMeta();
   clearTia();
-  $('hubHud').classList.add('hidden'); $('modal').classList.add('hidden'); $('hud').classList.remove('hidden');
+  UI.clear(); $('hubHud').classList.add('hidden'); $('hud').classList.remove('hidden');
+  setHubState(false); buildTrail();
   clearRoomObjects();
   setupPlayer(meta.weapon);
   game.room = 0; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.state = 'play';
   refreshBoonList();
   enterRoom({ type: 'combat', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
-  const characterHint = player.weapon === 'raquete' ? ' · <b>Raquete:</b> clique/J ou X perto de uma bola lançada para rebater em chamas' : player.weapon === 'frango' ? ' · <b>Coxa:</b> impacto causa veneno e breve pausa para comer' : '';
-  showHint(`<b>WASD</b> mover · <b>Mouse</b> mirar · <b>Clique</b> ataque · <b>Botão direito/K</b> especial (15s sem dano) · <b>Espaço</b> esquiva · <b>Q</b> trompo · <b>E</b> interagir · <b>Esc</b> pausa · <b>M</b> som${characterHint}`, 11);
+  const weaponTip = player.weapon === 'raquete' ? `<span class="h">🎾 ${glyph('attack')} perto da bola lançada rebate em chamas</span>` : player.weapon === 'frango' ? '<span class="h">🍗 Impacto envenena e faz o inimigo parar para comer</span>' : '';
+  showHint(`${controlsStrip()}${weaponTip}`, 10);
 }
 function makeExits() {
   const next = RUN_PLAN[game.room + 1]; if (!next) return [];
@@ -215,24 +243,30 @@ function openBoonModal(patron, onDone) {
   const ch = boonChoices(patron);
   if (!ch.length) { player.pesos += 80; toast('💰 Nada de novo... +80 pesos'); return; }
   modalChoices = ch; modalDone = onDone || null; game.state = 'modal';
+  mouse.left = mouse.right = false;
   const pt = PATRONS[patron];
-  const m = $('modal');
-  m.innerHTML = `<h1 style="font-size:46px;color:${pt.color};text-shadow:0 4px 0 #3b2a1a">${pt.icon} ${pt.name}</h1><h3>${pt.line}</h3>
-    <div class="cards">${ch.map((c, i) => {
-      const lv = boonLvl(c.b.id); const shown = c.b.onTake ? c.value : P(c.b.id) + c.value;
-      return `<div class="card" data-i="${i}" style="border-color:${c.rar.color};box-shadow:0 6px 0 ${c.rar.color}"><span class="k">${i + 1}</span>
-        <span class="tag" style="background:${c.rar.color};color:#1b1b1b">${c.rar.name}</span> <span class="tag">${c.b.slot}</span>
-        <div class="big">${pt.icon}</div><div class="t">${c.b.name}${lv ? ` <small>(Nv ${lv + 1})</small>` : ''}</div><div class="d">${c.b.desc(shown)}</div></div>`;
-    }).join('')}</div><div class="ctrl">Clique numa carta ou aperte <kbd>1</kbd>–<kbd>${ch.length}</kbd></div>`;
-  m.classList.remove('hidden');
-  m.querySelectorAll('.card').forEach((el) => el.addEventListener('click', () => chooseBoon(+el.dataset.i)));
+  const cards = ch.map((c, i) => {
+    const lv = boonLvl(c.b.id); const shown = c.b.onTake ? c.value : P(c.b.id) + c.value;
+    return `<button class="card" data-nav data-action="pick" data-i="${i}" style="--rc:${c.rar.color}">
+      <span class="rar">${c.rar.name}</span><span class="k"><span class="gs"><span class="g g-kbm">${i + 1}</span></span></span>
+      <div class="big">${pt.icon}</div><div class="t">${c.b.name}${lv ? ` <small>Nv ${lv + 1}</small>` : ''}</div>
+      <div class="slot">${c.b.slot}</div><div class="d">${c.b.desc(shown)}</div></button>`;
+  }).join('');
+  UI.push({
+    id: 'boon', dim: true,
+    html: `<div class="wrap"><div class="boon-head" style="--c:${pt.color}"><div class="crest">${pt.icon}</div><div class="eyebrow">Bênção</div><h1>${pt.name}</h1><p class="lede">${pt.line}</p></div>
+      <div class="cards">${cards}</div>
+      <div class="foot-hint"><span>${glyph('navigate')} Escolher</span><span>${glyph('confirm')} Aceitar</span></div></div>`,
+    actions: { pick: (el) => chooseBoon(+el.dataset.i) },
+    onKey: (code) => { const m = /^(?:Digit|Numpad)([1-9])$/.exec(code); if (m && modalChoices?.[+m[1] - 1]) { chooseBoon(+m[1] - 1); return true; } return false; },
+  });
   AudioSys.sfx('pickup');
 }
 function chooseBoon(i) {
   if (!modalChoices || !modalChoices[i]) return;
   takeBoon(modalChoices[i]);
   toast(`${PATRONS[modalChoices[i].b.p].icon} ${modalChoices[i].b.name}!`);
-  modalChoices = null; $('modal').classList.add('hidden'); game.state = 'play';
+  modalChoices = null; UI.clear(); game.state = 'play';
   mouse.left = mouse.right = false;
   if (modalDone) { const f = modalDone; modalDone = null; f(); }
 }
@@ -272,7 +306,7 @@ function setupShop() {
     addCircle(x, z, 0.8);
     const label = makeLabel('', x, 2.3, z);
     const it2 = { x, z, r: 2, label, item: it, done: false, g };
-    it2.render = (near) => { label.el.innerHTML = `<span class="ic">${it.icon}</span>${it.name}<br><small>${it.desc}</small><br><span class="price">$ ${it.price}</span>${near ? '<br><span class="key">E</span>comprar' : ''}`; };
+    it2.render = (near) => { label.el.innerHTML = `<span class="ic">${it.icon}</span>${it.name}<br><small>${it.desc}</small><br><span class="price">💰 ${it.price}</span>${near ? `<br><span class="act">${glyph('interact')} Comprar</span>` : ''}`; label.clamp = near; };
     it2.render(false);
     it2.action = () => {
       if (player.pesos < it.price) { AudioSys.sfx('deny'); toast('😅 Faltou dinheiro, mijo!'); return; }
@@ -285,7 +319,7 @@ function setupShop() {
 function setupRest() {
   const label = makeLabel('', 0, 5, -1);
   const it = { x: 0, z: -1, r: 4.6, label, done: false };
-  it.render = (near) => { label.el.innerHTML = `<span class="ic">⛲</span>Fonte dos Desejos<br><small>Cura 50% da vida</small>${near ? '<br><span class="key">E</span>beber' : ''}`; };
+  it.render = (near) => { label.el.innerHTML = `<span class="ic">⛲</span>Fonte dos Desejos<br><small>Cura 50% da vida</small>${near ? `<br><span class="act">${glyph('interact')} Beber</span>` : ''}`; label.clamp = near; };
   it.render(false);
   it.action = () => { it.done = true; removeLabel(label); healPlayer(player.maxHp * 0.5); AudioSys.sfx('heal'); burst(player.pos.x, 1, player.pos.z, ['#4cc9f0', '#ffffff'], 24, 4, 0.2, 0.8); toast('⛲ Água fresquinha! A Vó diria pra não beber da fonte...'); };
   game.interact.push(it);
@@ -360,42 +394,98 @@ function endRun(won) {
   meta.best = Math.max(meta.best, game.room + 1); if (won) meta.wins++;
   saveMeta();
   game.state = won ? 'win' : 'dead';
+  $('bossBar').classList.add('hidden'); document.body.classList.remove('boss');
   const heroName = heroDisplayName(player.hero);
   const mins = Math.floor(game.runTime / 60), secs = String(Math.floor(game.runTime % 60)).padStart(2, '0');
-  const m = $('modal');
-  m.innerHTML = `<h1>${won ? '🏆 Rei da Praça!' : '🍽️ A mãe chamou pra jantar!'}</h1>
-    <h3>${won ? `El Reyna ficou para trás, a Tia deu um beijo e ${heroName} entrou na escola de Montería!` : `${heroName} voltou pra casa... mas amanhã tem mais recreio.`}</h3>
-    <div class="stats">Sala alcançada: <b>${game.room + 1}/${RUN_PLAN.length}</b><br>Inimigos derrotados: <b>${player.kills}</b><br>Tempo: <b>${mins}:${secs}</b><br>Bênçãos: <b>${Object.keys(player.boons).length}</b><br>Bolinhas de gude ganhas: <b>🔮 ${game.canicasRun}</b></div>
-    <div><button class="btn" id="btnAgain">Jogar de novo ▶</button><button class="btn" id="btnMenu">Voltar ao pátio</button></div>`;
-  m.classList.remove('hidden');
-  $('btnAgain').onclick = () => startRun();
-  $('btnMenu').onclick = () => openHub();
+  UI.push({
+    id: 'result', dim: true, className: 'result',
+    html: `<div class="wrap"><div class="eyebrow">${won ? 'Expedição concluída' : 'Fim da expedição'}</div>
+      <h1 class="${won ? '' : 'lose'}">${won ? '🏆 Rei da Praça!' : '🍽️ A mãe chamou pra jantar!'}</h1>
+      <p class="lede">${won ? `El Reyna ficou para trás, a Tia deu um beijo e ${heroName} entrou na escola de Montería!` : `${heroName} voltou pra casa... mas amanhã tem mais recreio.`}</p>
+      <div class="stat-tiles">
+        <div class="plate-flat"><b>${game.room + 1}/${RUN_PLAN.length}</b><span>Trecho</span></div>
+        <div class="plate-flat"><b>${player.kills}</b><span>Derrotados</span></div>
+        <div class="plate-flat"><b>${mins}:${secs}</b><span>Tempo</span></div>
+        <div class="plate-flat"><b>${Object.keys(player.boons).length}</b><span>Bênçãos</span></div>
+        <div class="plate-flat"><b>🔮 ${game.canicasRun}</b><span>Bolinhas ganhas</span></div>
+      </div>
+      <div class="row-btns"><button class="btn" data-nav data-action="again">Jogar de novo ▶</button><button class="btn ghost" data-nav data-action="hub">Voltar ao pátio</button></div>
+      <div class="foot-hint"><span>${glyph('confirm')} Selecionar</span></div></div>`,
+    actions: { again: () => startRun(), hub: () => { UI.clear(); openHub(); } },
+  });
+}
+function pauseSidePanel() {
+  if (game.prevState === 'hub') {
+    return `<div class="side-panel plate"><div class="eyebrow">Seu histórico</div>
+      <div class="kv"><div><b>${meta.runs}</b><span>Partidas</span></div><div><b>${meta.wins}</b><span>Vitórias</span></div><div><b>${meta.best}</b><span>Melhor trecho</span></div></div></div>
+      <div class="side-panel plate"><div class="eyebrow">Controle</div><div class="muted">${controllerStatus}</div></div>`;
+  }
+  const boons = Object.keys(player.boons).map((id) => { const b = BOON_BY_ID[id], pt = PATRONS[b.p]; const v = player.boons[id].power; return `<div class="mu" style="border-left-color:${pt.color}"><b>${pt.icon} ${b.name}</b> <span class="lv">Nv ${player.boons[id].lvl}</span><br>${b.desc(v)}</div>`; }).join('') || '<div class="muted">Nenhuma bênção ainda — pegue as recompensas ao limpar cada trecho.</div>';
+  const affinity = weaponAffinity(player.hero, player.weapon);
+  const comboLine = affinity ? `<div class="combo-affinity ${affinity.active ? 'active' : ''}">${affinity.active ? `★ Afinidade ativa: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos` : `Afinidade de ${heroDisplayName(player.hero)}: ${WEAPONS[affinity.weapon].icon} ${WEAPONS[affinity.weapon].name} (+${Math.round(affinity.bonus * 100)}%)`}</div>` : '';
+  const w = WEAPONS[player.weapon];
+  return `<div class="side-panel plate"><div class="eyebrow">Equipamento · Trecho ${game.room + 1}/${RUN_PLAN.length}</div>
+      <div class="lo-row"><span class="ico">${specialIcon(player)}</span><div><b>${heroDisplayName(player.hero)}</b><small>❤️ ${Math.max(0, Math.ceil(player.hp))}/${player.maxHp} · 💰 ${player.pesos}</small></div></div>
+      <div class="lo-row"><span class="ico">${w.icon}</span><div><b>${w.name}</b><small>${player.weaponLvl ? 'Fita Adesiva Nv ' + player.weaponLvl : 'Sem melhorias'}</small></div></div>${comboLine}</div>
+    <div class="side-panel plate"><div class="eyebrow">Bênçãos</div><div class="boon-grid">${boons}</div></div>`;
 }
 function openPause() {
-  game.state = 'pause';
-  const m = $('modal');
-  const boons = Object.keys(player.boons).map((id) => { const b = BOON_BY_ID[id], pt = PATRONS[b.p]; const v = player.boons[id].power; return `<div class="mu" style="border-color:${pt.color}"><b>${pt.icon} ${b.name}</b> <span class="lv">Nv ${player.boons[id].lvl}</span><br>${b.desc(v)}</div>`; }).join('') || '<div class="mu">Nenhuma bênção ainda.</div>';
-  const affinity = weaponAffinity(player.hero, player.weapon);
-  const comboLine = affinity ? `<div class="combo-affinity ${affinity.active ? 'active' : ''}">${affinity.active ? `Afinidade ativa: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos` : `Afinidade: ${WEAPONS[affinity.weapon].name} (+${Math.round(affinity.bonus * 100)}% nos ataques básicos)`}</div>` : '';
-  m.innerHTML = `<h1>⏸ Pausa</h1><h3>${WEAPONS[player.weapon].icon} ${WEAPONS[player.weapon].name}${player.weaponLvl ? ' — Fita Nv ' + player.weaponLvl : ''}</h3>${comboLine}<div class="meta">${boons}</div>
-    <div style="margin-top:14px"><button class="btn" id="btnResume">Continuar</button><button class="btn" id="btnQuit">Desistir</button></div>`;
-  m.classList.remove('hidden');
-  $('btnResume').onclick = closePause;
-  $('btnQuit').onclick = () => { m.classList.add('hidden'); player.hp = 0; player.revives = 0; game.state = 'play'; playerDie(); };
+  if (UI.active()) return;
+  game.prevState = game.state; game.state = 'pause';
+  mouse.left = mouse.right = false;
+  const inHub = game.prevState === 'hub';
+  const items = inHub
+    ? `<button class="mi primary" data-nav data-action="resume">Continuar</button>
+       <button class="mi" data-nav data-action="start">Começar expedição</button>
+       <button class="mi" data-nav data-action="howto">Como jogar</button>
+       <button class="mi" data-nav data-action="settings">Configurações</button>
+       <button class="mi" data-nav data-action="title">Tela inicial</button>`
+    : `<button class="mi primary" data-nav data-action="resume">Continuar</button>
+       <button class="mi" data-nav data-action="howto">Como jogar</button>
+       <button class="mi" data-nav data-action="settings">Configurações</button>
+       <button class="mi danger" data-nav data-action="quit">Desistir da partida</button>`;
+  UI.push({
+    id: 'pause', dim: true,
+    html: `<div class="wrap"><div class="pause-grid"><div><div class="eyebrow">${inHub ? 'Pátio de Treino' : 'Expedição em andamento'}</div><h1>Pausa</h1><nav class="menu">${items}</nav>
+      <div class="foot-hint" style="justify-content:flex-start"><span>${glyph('confirm')} Selecionar</span><span>${glyph('back')} Voltar</span></div></div>
+      <div>${pauseSidePanel()}</div></div></div>`,
+    onBack: closePause,
+    actions: {
+      resume: closePause,
+      start: () => { closePause(); leaveHubToRun(); },
+      howto: openHowTo,
+      settings: openSettings,
+      title: () => { UI.clear(); game.state = game.prevState; openTitle(); },
+      quit: () => openConfirm({
+        title: 'Desistir da partida?', text: 'A expedição termina agora. Você fica com as bolinhas de gude que já ganhou.', yes: 'Desistir', no: 'Continuar jogando', danger: true,
+        onYes: () => { UI.clear(); player.hp = 0; player.revives = 0; game.state = 'play'; playerDie(); },
+      }),
+    },
+  });
 }
-function closePause() { $('modal').classList.add('hidden'); game.state = 'play'; mouse.left = mouse.right = false; }
+function closePause() { UI.clear(); game.state = game.prevState || 'play'; mouse.left = mouse.right = false; }
 
 // ---------- main loop ----------
+// Narrow screens (portrait phones, 4:3) pull the camera back so the arena still fits sideways;
+// the follow range widens so the hero never leaves the frame near the side walls.
+const _camOff = new THREE.Vector3();
+function viewFit() { return clamp((1.6 / camera.aspect) ** 0.72, 1, 2.05); }
 function updateCamera(dt) {
-  if (game.state === 'hub') {
-    const tx = clamp(player.pos.x * 0.2, -2, 2), tz = clamp(player.pos.z * 0.3 - 2.2, -4.5, -0.6);
+  const fit = viewFit();
+  if (scene.fog && scene.fog._fit !== fit) { scene.fog._fit = fit; scene.fog.near = 48 * fit; scene.fog.far = 100 * fit; }
+  const inHub = game.state === 'hub' || (game.state === 'pause' && game.prevState === 'hub');
+  const off = _camOff.copy(inHub ? HUB_CAM_OFF : CAM_OFF).multiplyScalar(fit);
+  const halfW = off.length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+  if (inHub) {
+    const lim = clamp(W + 1.5 - halfW, 2, W - 3);
+    const tx = clamp(player.pos.x * (fit > 1.2 ? 0.9 : 0.2), -lim, lim), tz = clamp(player.pos.z * 0.3 - 2.2, -4.5, -0.6);
     camTarget.x = damp(camTarget.x, tx, 4, dt); camTarget.z = damp(camTarget.z, tz, 4, dt);
-    camera.position.copy(camTarget).add(HUB_CAM_OFF);
   } else {
-    const tx = clamp(player.pos.x * 0.85, -5, 5), tz = game.state === 'ending' ? player.pos.z * 0.9 - 1.2 : clamp(player.pos.z * 0.9 - 1.2, -8, 6);
+    const lim = clamp(W + 1 - halfW, 5, W - 2);
+    const tx = clamp(player.pos.x * 0.85, -lim, lim), tz = game.state === 'ending' ? player.pos.z * 0.9 - 1.2 : clamp(player.pos.z * 0.9 - 1.2, -8, 6);
     camTarget.x = damp(camTarget.x, tx, 5, dt); camTarget.z = damp(camTarget.z, tz, 5, dt);
-    camera.position.copy(camTarget).add(CAM_OFF);
   }
+  camera.position.copy(camTarget).add(off);
   if (shakeAmt > 0) { camera.position.x += rand(-1, 1) * shakeAmt * 0.5; camera.position.y += rand(-1, 1) * shakeAmt * 0.3; shakeAmt = Math.max(0, shakeAmt - dt * 3); }
   camera.lookAt(camTarget);
   sun.position.set(camTarget.x - 14, 28, camTarget.z + 12); sun.target.position.copy(camTarget);
@@ -423,34 +513,31 @@ let lastT = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  pollGamepad();
+  pollGamepad(); trackGamepadDevice();
   game.time += dt;
-  const startPressedInHub = game.state === 'hub' && gamepad.connected && gamepad.pressed[9];
   updateMouseWorld();
   if (pressed.KeyM) toast(AudioSys.toggleMute() ? '🔇 Som desligado' : '🔊 Som ligado', 1.2);
-  if (game.state === 'play') {
-    if (pressed.Escape || pressed.KeyP || (!startPressedInHub && (gamepad.pressed[9] || gamepad.pressed[8]))) openPause();
+  const menuKey = pressed.Escape || pressed.KeyP || gamepad.pressed[9] || gamepad.pressed[8];
+  if (UI.active()) UI.tick(dt);
+  else if (game.state === 'play') {
+    if (menuKey) openPause();
     else { let gdt = dt; if (hitstop > 0) { hitstop -= dt; gdt = dt * 0.08; } updateGame(gdt); }
   } else if (game.state === 'dying') {
     updateGame(dt * 0.35);
     player.rig.body.rotation.x = damp(player.rig.body.rotation.x, -1.45, 6, dt);
     player.root.position.y = 0;
-  } else if (game.state === 'modal') {
-    for (let i = 1; i <= 3; i++) if (pressed['Digit' + i] || pressed['Numpad' + i]) chooseBoon(i - 1);
-    if (gamepad.pressed[0]) chooseBoon(0);
-  } else if (game.state === 'pause') {
-    if (pressed.Escape || pressed.KeyP || gamepad.pressed[9] || gamepad.pressed[8]) closePause();
   } else if (game.state === 'ending') {
     updateSchoolEnding(dt);
   } else if (game.state === 'hub') {
-    let gdt = dt; if (hitstop > 0) { hitstop -= dt; gdt = dt * 0.08; }
-    updateHub(gdt);
+    // Start keeps its documented role in the yard (go play); Esc, P and Select open the menu.
+    if (pressed.Escape || pressed.KeyP || gamepad.pressed[8]) openPause();
+    else { let gdt = dt; if (hitstop > 0) { hitstop -= dt; gdt = dt * 0.08; } updateHub(gdt); }
   }
   for (const f of world.animated) f(game.time, dt);
   updateFadeables(dt, player.pos.x, player.pos.z);
   updateExits(dt, game.time, game.cleared);
   if (game.state !== 'pause' && game.state !== 'modal') { updateParticles(dt); updateFx(dt); }
-  updateCamera(dt); updateFloaters(dt); updateLabels(); updateHUD(); updateHubHud(dt);
+  updateCamera(dt); updateFloaters(dt); updateLabels(); updateHUD(dt); updateHubHud(dt);
   renderer.render(scene, camera);
   clearPressed();
 }
