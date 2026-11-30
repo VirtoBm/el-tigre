@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-combat-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, nearestScreenExit, heroPowerCharges, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL })`);
+const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, nearestScreenExit, heroPowerCharges, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH })`);
 
 test('tennis ball consumes exactly three incoming wall contacts', () => {
   let vx = 10, vz = 0, remaining = 3;
@@ -70,4 +70,33 @@ test('pizza dough spirals outward and keeps growing until it leaves the screen',
   assert.ok(rules.pizzaSpiralPoint(3.5).r > 30, 'clears any screen corner within the power window');
   assert.ok(rules.pizzaSpiralPoint(3.5).angle / (2 * Math.PI) > 4, 'several turns around Ber');
   assert.equal(rules.PIZZA_SPIRAL.damage, 50);
+});
+
+test('pool layers only meet each other (or the DJ Polvo, who reaches both)', () => {
+  assert.equal(rules.layersMeet('surface', 'surface'), true);
+  assert.equal(rules.layersMeet('deep', 'deep'), true);
+  assert.equal(rules.layersMeet('surface', 'deep'), false);
+  assert.equal(rules.layersMeet('both', 'deep'), true);
+  assert.equal(rules.layersMeet('surface', 'both'), true);
+  assert.equal(rules.layersMeet(null, null), true, 'dry rooms have no layers');
+});
+
+test('the world slides so the player layer is always drawn at height zero', () => {
+  const d = rules.POOL_DEPTH;
+  assert.equal(rules.layerRenderOffset(0, 'surface'), 0);
+  assert.equal(rules.layerRenderOffset(0, 'deep'), -d, 'floor is below while swimming at the surface');
+  assert.equal(rules.layerRenderOffset(1, 'deep'), 0);
+  assert.equal(rules.layerRenderOffset(1, 'surface'), d, 'surface is above while on the floor');
+  assert.equal(rules.layerRenderOffset(0.5, 'deep'), -d / 2, 'mid-dive');
+  assert.equal(rules.layerRenderOffset(0.7, null), 0, 'dry rooms never shift');
+});
+
+test('air drains on the floor, refills at the surface and stays within 0..1', () => {
+  let air = 1;
+  for (let t = 0; t < 4.5; t += 0.1) air = rules.stepAir(air, true, 0.1);
+  assert.ok(air > 0.45 && air < 0.55, 'half the air after 4.5s');
+  for (let t = 0; t < 6; t += 0.1) air = rules.stepAir(air, true, 0.1);
+  assert.equal(air, 0);
+  for (let t = 0; t < 1.5; t += 0.1) air = rules.stepAir(air, false, 0.1);
+  assert.equal(air, 1);
 });

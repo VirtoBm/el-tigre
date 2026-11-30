@@ -89,7 +89,7 @@ function buildCyclist() {
 }
 
 function queueSpawn(type, x, z, delay = 0.9) {
-  teleCircle(x, z, 0.9, delay, '#ffffff');
+  withLayer(pool.active ? ENEMY_DEFS[type].layer : null, () => teleCircle(x, z, 0.9, delay, '#ffffff'));
   pendingSpawns.push({ type, x, z, t: delay });
 }
 function randomSpawnSpot(minDist = 6) {
@@ -104,28 +104,33 @@ function randomSpawnSpot(minDist = 6) {
 function spawnEnemy(type, x, z) {
   const def = ENEMY_DEFS[type]; const rig = def.build(); const root = rig.root;
   root.position.set(x, 0, z); scene.add(root);
-  const mats = ownMaterials(root);
+  const mats = ownMaterials(root).filter((m) => m.emissive);
+  const layer = pool.active ? def.layer || 'surface' : null;
   const hpScale = def.boss ? 1 : def.elite ? 1 + game.room * 0.055 : 1 + game.room * 0.14;
   const e = {
     type, def, rig, root, mats, pos: new THREE.Vector3(x, 0, z), vel: new THREE.Vector3(), kb: new THREE.Vector3(), r: def.r,
     hp: Math.round(def.hp * hpScale), maxHp: 0, state: 'chase', t: rand(0.2, 0.8), cd: rand(0.6, 1.6), face: Math.atan2(player.pos.x - x, player.pos.z - z),
     st: { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, food: 0, embarrass: 0, slow: 0, slowAmt: 0, stun: 0 }, flash: 0, dead: false, spawning: false, anim: rand(0, 10), seed: rand(0, 10),
-    hitDone: false, data: {}, sm: 1, yOff: 0, pop: 0.25, windup: false, baseScale: root.scale.x,
+    hitDone: false, data: {}, sm: 1, yOff: 0, pop: 0.25, windup: false, baseScale: root.scale.x, layer, layerView: layer === 'deep' ? 1 : 0,
   };
   e.maxHp = e.hp; enemies.push(e);
-  burst(x, 0.3, z, '#efe3c8', 12, 4, 0.25, 0.5);
+  withLayer(layer, () => burst(x, 0.3, z, layer ? '#e0fbff' : '#efe3c8', 12, 4, 0.25, 0.5));
   if (def.boss || def.elite) game.bossE = e;
   return e;
 }
 function damageEnemy(e, dmg, cls = '') {
-  if (e.dead) return;
+  if (e.dead || e.data.invuln) return;
+  withLayer(e.layer, () => damageEnemyFx(e, dmg, cls));
+}
+function damageEnemyFx(e, dmg, cls) {
   e.hp -= dmg; e.flash = 0.07;
   floatText(e.pos.x + rand(-0.3, 0.3), 1.4 + e.r, e.pos.z, String(dmg), cls);
   if (cls !== 'burn') { AudioSys.sfx(cls === 'crit' ? 'crit' : 'hit'); burst(e.pos.x, 0.8, e.pos.z, ['#ffffff', '#ffd166'], 5, 3, 0.14, 0.3); }
   if (cls === 'crit') hitstop = Math.max(hitstop, 0.06);
   if (e.hp <= 0) killEnemy(e);
 }
-function killEnemy(e) {
+function killEnemy(e) { withLayer(e.layer, () => killEnemyFx(e)); }
+function killEnemyFx(e) {
   e.dead = true; e.deathT = 0.3; player.kills++;
   if (e.data.mealMesh) { e.root.remove(e.data.mealMesh); e.data.mealMesh = null; }
   AudioSys.sfx('die');
@@ -145,25 +150,25 @@ function toP(e) { const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z
 function chase(e, a, mult = 1) { const sp = e.def.speed * e.sm * mult * (1 + game.room * 0.018); e.vel.set(Math.sin(a) * sp, 0, Math.cos(a) * sp); }
 function touchHurt(e, dmg) {
   if (e.hitDone) return;
-  if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < e.r + player.r + 0.15 && hurtPlayer(dmg, e.pos.x, e.pos.z)) e.hitDone = true;
+  if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < e.r + player.r + 0.15 && hurtPlayer(dmg, e.pos.x, e.pos.z, pool.active ? e.layer : undefined)) e.hitDone = true;
 }
-function hazardRing(x, z, maxR, speed, dmg, color = '#ff6b35') {
+function hazardRing(x, z, maxR, speed, dmg, color = '#ff6b35', layer = currentFxLayer()) {
   const m = basicMat(color, 0.85); const mesh = new THREE.Mesh(ringGeo, m); mesh.position.set(x, 0.1, z); fxRoot.add(mesh);
-  hazards.push({ x, z, r: 0.5, maxR, speed, dmg, hit: false, mesh, m });
+  hazards.push({ x, z, r: 0.5, maxR, speed, dmg, hit: false, mesh, m, layer });
 }
 function updateHazards(dt) {
   for (let i = hazards.length - 1; i >= 0; i--) {
     const h = hazards[i]; h.r += h.speed * dt;
-    h.mesh.scale.set(h.r, 1, h.r); h.m.opacity = 0.85 * (1 - h.r / h.maxR);
-    if (!h.hit && h.r < h.maxR) { const d = Math.hypot(player.pos.x - h.x, player.pos.z - h.z); if (Math.abs(d - h.r) < 0.55 && hurtPlayer(h.dmg, h.x, h.z)) h.hit = true; }
+    h.mesh.scale.set(h.r, 1, h.r); h.m.opacity = 0.85 * (1 - h.r / h.maxR); h.mesh.position.y = 0.1 + layerOffset(h.layer);
+    if (!h.hit && h.r < h.maxR) { const d = Math.hypot(player.pos.x - h.x, player.pos.z - h.z); if (Math.abs(d - h.r) < 0.55 && hurtPlayer(h.dmg, h.x, h.z, pool.active ? h.layer : undefined)) h.hit = true; }
     if (h.r >= h.maxR) { fxRoot.remove(h.mesh); h.m.dispose(); hazards.splice(i, 1); }
   }
 }
 function lobBalloon(e, tx, tz, dmg = 10, r = 1.3, color = '#4cc9f0', kind = 'balloon') {
-  teleCircle(tx, tz, r, 0.9, color);
+  teleCircle(tx, tz, r, 0.9, color); const layer = pool.active ? e.layer : undefined;
   lob({ fromX: e.pos.x, fromZ: e.pos.z, toX: tx, toZ: tz, dur: 0.9, h: 3.5, y0: 1.6 * e.baseScale, mesh: projMesh(kind, 0.26), onLand: (x, z) => {
     burst(x, 0.3, z, [color, '#ffffff', '#90e0ef'], 14, 4, 0.2, 0.5); AudioSys.sfx('splash');
-    if (Math.hypot(player.pos.x - x, player.pos.z - z) < r + player.r * 0.5) hurtPlayer(dmg, x, z);
+    if (Math.hypot(player.pos.x - x, player.pos.z - z) < r + player.r * 0.5) hurtPlayer(dmg, x, z, layer);
   } });
 }
 
@@ -177,7 +182,7 @@ function updateEnemies(dt) {
       if (e.deathT <= 0) { scene.remove(e.root); disposeOwn(e.root); enemies.splice(i, 1); }
       continue;
     }
-    updateEnemy(e, dt);
+    fxLayer = e.layer; updateEnemy(e, dt); fxLayer = null;
   }
   updateTia(dt);
   updateHazards(dt);
@@ -209,6 +214,16 @@ function updateTia(dt) {
     damageEnemy(target, game.type === 'boss' ? 10 : 14);
     tia.hitCd = game.type === 'boss' ? 0.55 : 0.8;
     tia.rig.arms[0].rotation.x = -2.4;
+  }
+}
+// Enemies floating above the player's layer turn see-through so they never hide the fight below.
+function fadeAboveLayer(e) {
+  const op = pool.active && e.layer !== 'both' && e.layerView < pool.view - 0.5 ? 0.35 : 1;
+  if (e.fadeOp === op) return;
+  e.fadeOp = op;
+  for (const m of e.mats) {
+    m.userData.baseOpacity ??= m.opacity; m.userData.baseTransparent ??= m.transparent;
+    m.transparent = op < 1 || m.userData.baseTransparent; m.opacity = m.userData.baseOpacity * op; m.depthWrite = op >= 1; m.needsUpdate = true;
   }
 }
 function updateEnemy(e, dt) {
@@ -248,13 +263,15 @@ function updateEnemy(e, dt) {
   e.kb.x = damp(e.kb.x, 0, 7, dt); e.kb.z = damp(e.kb.z, 0, 7, dt);
   e.pos.x += (e.vel.x + e.kb.x) * dt; e.pos.z += (e.vel.z + e.kb.z) * dt;
   for (const o of enemies) {
-    if (o === e || o.dead || o.data.expel) continue;
+    if (o === e || o.dead || o.data.expel || !layersMeet(o.layer, e.layer)) continue;
     const dx = e.pos.x - o.pos.x, dz = e.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = e.r + o.r;
     if (d < min && d > 0.001) { const push = (min - d) * (o.def.heavy && !e.def.heavy ? 0.9 : 0.5); e.pos.x += dx / d * push; e.pos.z += dz / d * push; }
   }
   e.hitWall = resolveCollision(e.pos, e.r);
   const cur = e.root.rotation.y; e.root.rotation.y = cur + angDiff(cur, e.face) * Math.min(1, dt * 12);
-  e.root.position.set(e.pos.x, e.yOff, e.pos.z);
+  if (e.layer) e.layerView = approach(e.layerView, e.layer === 'deep' ? 1 : 0, dt * (e.data.layerSpeed || 2.2));
+  e.root.position.set(e.pos.x, e.yOff + enemyLayerY(e), e.pos.z);
+  fadeAboveLayer(e);
   if (player.specialKind === 'sedan' && player.heroT > 0 && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 8) e.root.rotation.y += dt * 11;
   if (player.specialKind === 'guitar' && player.heroT > 0) {
     const away = Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
@@ -322,7 +339,7 @@ function updateExpelledEnemy(e, dt) {
   const ex = e.data.expel;
   if (ex.delay > 0) {
     ex.delay -= dt;
-    e.root.position.set(e.pos.x + Math.sin(e.anim * 45) * 0.05, e.yOff, e.pos.z);
+    e.root.position.set(e.pos.x + Math.sin(e.anim * 45) * 0.05, e.yOff + enemyLayerY(e), e.pos.z);
     return;
   }
   if (ex.t === 0) { floatText(e.pos.x, 1.8 + e.r, e.pos.z, 'EXPULSO!', 'hurt'); AudioSys.sfx('dash'); }
@@ -331,7 +348,7 @@ function updateExpelledEnemy(e, dt) {
   e.yOff = Math.sin(Math.min(1, ex.t / 0.45) * Math.PI / 2) * 1.3 + Math.sin(ex.t * 9) * 0.12;
   e.root.rotation.y += dt * 14;
   if (e.rig.body) e.rig.body.rotation.z = Math.sin(ex.t * 7) * 0.5;
-  e.root.position.set(e.pos.x, e.yOff, e.pos.z);
+  e.root.position.set(e.pos.x, e.yOff + enemyLayerY(e), e.pos.z);
   if (Math.random() < 0.7) particle(e.pos.x + rand(-0.3, 0.3), e.yOff + 0.6, e.pos.z + rand(-0.3, 0.3), -ex.x * 2, 0.5, -ex.z * 2, pick(['#d62828', '#151719', '#fff8e7']), 0.14, 0.45, 0);
   const s = toScreen(e.pos.x, e.yOff + 1, e.pos.z);
   if (s.x < -90 || s.x > innerWidth + 90 || s.y < -90 || s.y > innerHeight + 90 || ex.t > 2.4) killEnemy(e);
@@ -373,7 +390,7 @@ function aiPigeon(e) {
   switch (e.state) {
     case 'chase': {
       const a = tp.a + Math.sin(e.anim * 1.6 + e.seed) * 0.9; chase(e, a); e.face = a;
-      if (tp.d < 3.8 && e.cd <= 0) { e.state = 'wind'; e.t = 0.45; e.data.dir = tp.a; AudioSys.sfx('coo'); }
+      if (tp.d < 3.8 && e.cd <= 0 && onLayer(e)) { e.state = 'wind'; e.t = 0.45; e.data.dir = tp.a; AudioSys.sfx(e.def.cry || 'coo'); }
       break;
     }
     case 'wind': e.vel.set(0, 0, 0); e.windup = true; if (e.t > 0.15) e.data.dir = tp.a; e.face = e.data.dir;
@@ -387,7 +404,7 @@ function aiDog(e) {
   const tp = toP(e);
   switch (e.state) {
     case 'chase': chase(e, tp.a); e.face = tp.a;
-      if (tp.d < 8 && e.cd <= 0) { e.state = 'aim'; e.t = 0.7; e.data.dir = tp.a; teleRect(e.pos.x, e.pos.z, tp.a, 9, 1.5, 0.7); AudioSys.sfx('bark'); }
+      if (tp.d < 8 && e.cd <= 0 && onLayer(e)) { e.state = 'aim'; e.t = 0.7; e.data.dir = tp.a; teleRect(e.pos.x, e.pos.z, tp.a, 9, 1.5, 0.7); AudioSys.sfx(e.def.cry || 'bark'); }
       break;
     case 'aim': e.vel.set(0, 0, 0); e.windup = true; e.face = e.data.dir;
       if (e.t <= 0) { e.state = 'charge'; e.t = 0.5; e.hitDone = false; } break;

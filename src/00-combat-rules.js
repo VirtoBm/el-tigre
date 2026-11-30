@@ -46,3 +46,22 @@ function pizzaSpiralPoint(u, angle0 = 0, o = PIZZA_SPIRAL) {
   const r = o.r0 + o.growth * u + o.accel * u * u, angle = angle0 + o.omega * u;
   return { r, angle, x: Math.sin(angle) * r, z: Math.cos(angle) * r, size: Math.min(o.sizeMax, o.size0 + o.sizeGrowth * u) };
 }
+
+// ---- Pool Party: two layers, the water surface and the pool floor ----
+const POOL_DEPTH = 3.6;
+// Things on different layers never touch. `both` (the DJ Polvo) reaches every layer; dry rooms have no layer at all.
+function layersMeet(a, b) {
+  if (!a || !b || a === 'both' || b === 'both') return true;
+  return a === b;
+}
+// The camera stays on the player's layer and the world slides instead: `view` is 0 when the player is at the
+// surface and 1 on the floor, so whatever sits on `layer` is drawn this much higher or lower.
+function layerRenderOffset(view, layer, depth = POOL_DEPTH) {
+  if (!layer) return 0;
+  return (view - (layer === 'deep' ? 1 : 0)) * depth;
+}
+// Air lasts 9s on the floor and refills in ~1.4s at the surface.
+const AIR = { drain: 1 / 9, refill: 1 / 1.4 };
+function stepAir(air, deep, dt) {
+  return deep ? Math.max(0, air - AIR.drain * dt) : Math.min(1, air + AIR.refill * dt);
+}

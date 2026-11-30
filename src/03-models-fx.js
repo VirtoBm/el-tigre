@@ -687,7 +687,7 @@ let pIdx = 0;
 function particle(x, y, z, vx, vy, vz, color, size, life, grav = -14, drag = 2) {
   pIdx = (pIdx + 1) % PMAX; const p = parts[pIdx];
   p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.size = size; p.life = life; p.max = life; p.grav = grav; p.drag = drag;
-  p.rx = Math.random() * 6; p.spin = rand(-8, 8);
+  p.rx = Math.random() * 6; p.spin = rand(-8, 8); p.layer = currentFxLayer();
   _col.set(color); pMesh.setColorAt(pIdx, _col); pMesh.instanceColor.needsUpdate = true;
 }
 function burst(x, y, z, color, n = 10, spd = 5, size = 0.18, life = 0.5, grav = -14, up = 3) {
@@ -705,7 +705,7 @@ function updateParticles(dt) {
     if (p.y < 0.05) { p.y = 0.05; p.vy *= -0.3; p.vx *= 0.7; p.vz *= 0.7; }
     p.rx += p.spin * dt;
     const s = p.size * Math.min(1, Math.max(0, p.life / p.max) * 1.5);
-    _e.set(p.rx, p.rx * 0.7, 0); _q.setFromEuler(_e); _s.set(s, s, s); _p.set(p.x, p.y, p.z);
+    _e.set(p.rx, p.rx * 0.7, 0); _q.setFromEuler(_e); _s.set(s, s, s); _p.set(p.x, p.y + layerOffset(p.layer), p.z);
     _m4.compose(_p, _q, _s); pMesh.setMatrixAt(i, _m4);
   }
   pMesh.instanceMatrix.needsUpdate = true;
@@ -714,7 +714,7 @@ function updateParticles(dt) {
 const fxObjs = [];
 const circGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2); circGeo.userData.shared = true;
 const ringGeo = new THREE.RingGeometry(0.88, 1, 48).rotateX(-Math.PI / 2); ringGeo.userData.shared = true;
-function addFx(mesh, dur, update, onEnd) { fxRoot.add(mesh); const o = { mesh, t: 0, dur, update, onEnd }; fxObjs.push(o); return o; }
+function addFx(mesh, dur, update, onEnd) { fxRoot.add(mesh); const o = { mesh, t: 0, dur, update, onEnd, layer: currentFxLayer(), baseY: mesh.position.y }; fxObjs.push(o); return o; }
 function basicMat(color, opacity) { return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }); }
 function teleCircle(x, z, r, dur, color = '#ff3b30') {
   const g = new THREE.Group(); g.position.set(x, 0.05, z);
@@ -748,6 +748,7 @@ function updateFx(dt) {
   for (let i = fxObjs.length - 1; i >= 0; i--) {
     const o = fxObjs[i]; o.t += dt;
     if (o.update) o.update(o, dt);
+    if (pool.active) o.mesh.position.y = o.baseY + layerOffset(o.layer);
     if (o.t >= o.dur) {
       fxRoot.remove(o.mesh);
       o.mesh.traverse((m) => { if (m.material) m.material.dispose(); });
@@ -763,12 +764,12 @@ const labelsEl = $('labels'); const floaters = []; const worldLabels = [];
 function floatText(x, y, z, text, cls = '') {
   if (floaters.length > 45) { const f = floaters.shift(); f.el.remove(); }
   const el = document.createElement('div'); el.className = 'ft ' + cls; el.textContent = text; labelsEl.appendChild(el);
-  floaters.push({ el, x, y, z, t: 0, vx: rand(-0.7, 0.7) });
+  floaters.push({ el, x, y, z, t: 0, vx: rand(-0.7, 0.7), layer: currentFxLayer() });
 }
 function updateFloaters(dt) {
   for (let i = floaters.length - 1; i >= 0; i--) {
     const f = floaters[i]; f.t += dt; f.y += dt * 1.8; f.x += f.vx * dt;
-    const s = toScreen(f.x, f.y, f.z); const sc = f.t < 0.12 ? 1 + (0.12 - f.t) * 5 : 1;
+    const s = toScreen(f.x, f.y + layerOffset(f.layer), f.z); const sc = f.t < 0.12 ? 1 + (0.12 - f.t) * 5 : 1;
     f.el.style.transform = `translate(${s.x}px,${s.y}px) translate(-50%,-50%) scale(${sc})`;
     f.el.style.opacity = f.t > 0.6 ? Math.max(0, 1 - (f.t - 0.6) / 0.3) : 1;
     if (f.t > 0.9) { f.el.remove(); floaters.splice(i, 1); }
@@ -784,7 +785,7 @@ function updateLabels() {
   for (const l of worldLabels) {
     if (!l.visible) { l.el.style.display = 'none'; continue; }
     l.el.style.display = '';
-    const s = toScreen(l.x, l.y, l.z);
+    const s = toScreen(l.x, l.y + layerOffset(l.layer ?? 'surface'), l.z);
     const transform = `translate(${Math.round(s.x)}px,${Math.round(s.y)}px) ${LABEL_ANCHORS[l.anchor] || LABEL_ANCHORS.top}`;
     if (l.transform !== transform) { l.el.style.transform = transform; l.transform = transform; }
   }

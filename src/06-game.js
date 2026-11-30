@@ -1,5 +1,10 @@
 // ================= game flow =================
-const RUN_PLAN = ['combat', 'combat', 'combat', 'elite', 'combat', 'shop', 'combat', 'rest', 'boss', 'army'];
+// Phase 1 crosses the plaza to the school; phase 2 (after the school ending) is the Pool Party do Japa.
+const RUN_PLAN = ['combat', 'combat', 'combat', 'elite', 'combat', 'shop', 'combat', 'rest', 'boss', 'army', 'pool', 'pool', 'poolMid', 'pool', 'poolRest', 'pool', 'poolBoss'];
+const POOL_START = RUN_PLAN.indexOf('pool');
+function stageLabel() {
+  return game.room >= POOL_START ? `Piscina ${game.room - POOL_START + 1}/${RUN_PLAN.length - POOL_START}` : `Trecho ${game.room + 1}/${POOL_START}`;
+}
 const game = { state: 'hub', room: 0, type: 'combat', exits: [], cleared: false, begun: false, startT: 0, waves: [], wave: 0, reward: null, theme: THEMES[THEMES.length - 1], bossE: null, time: 0, runTime: 0, pickups: [], interact: [], timers: [], elitesDone: 0, canicasRun: 0, endingT: 0 };
 let controllerStatus = 'Conecte um controle para jogar.';
 window.addEventListener('gamepadstatus', (event) => {
@@ -8,7 +13,7 @@ window.addEventListener('gamepadstatus', (event) => {
   if (status) status.textContent = controllerStatus;
   toast(event.detail.connected ? '🎮 Controle conectado' : '🎮 Controle desconectado', 1.5);
 });
-function later(t, fn) { game.timers.push({ t, fn }); }
+function later(t, fn) { game.timers.push({ t, fn, layer: fxLayer }); }
 
 const REWARD_INFO = {
   boon: (r) => ({ icon: PATRONS[r.patron].icon, name: PATRONS[r.patron].name, color: PATRONS[r.patron].color }),
@@ -22,6 +27,8 @@ const REWARD_INFO = {
   boss: () => ({ icon: '🐕', name: 'El Reyna', color: '#e63946' }),
   army: () => ({ icon: '🚪', name: 'Portão da escola', color: '#ffd166' }),
   school: () => ({ icon: '🏫', name: 'Escola de Montería', color: '#4cc9f0' }),
+  poolRest: () => ({ icon: '🍧', name: 'Quiosque do Açaí', color: '#c77dff' }),
+  poolBoss: () => ({ icon: '👙', name: 'A parte funda', color: '#ff3c8e' }),
 };
 function rewardInfo(r) { return REWARD_INFO[r.kind](r); }
 function heroDisplayName(hero) { return HEROES[hero]?.name || 'Jorgito'; }
@@ -60,9 +67,14 @@ function updateHUD() {
   $('revives').textContent = '📿'.repeat(p.revives);
   $('pesos').textContent = '$ ' + p.pesos;
   $('canicas').textContent = '🔮 ' + meta.canicas;
-  $('roomNum').textContent = `Norte ${game.room + 1}/${RUN_PLAN.length}`;
+  $('roomNum').textContent = game.room >= POOL_START ? `🏊 Piscina ${game.room - POOL_START + 1}/${RUN_PLAN.length - POOL_START}` : `Norte ${game.room + 1}/${POOL_START}`;
+  if (pool.active) {
+    $('airFill').style.width = (p.air * 100).toFixed(1) + '%';
+    $('airText').textContent = `${p.layer === 'deep' ? '🫧 Fundo' : '🌊 Superfície'} · ar ${Math.ceil(p.air * 100)}%`;
+    $('airWrap').classList.toggle('low', p.air < 0.3);
+  }
   const be = game.bossE; const bb = $('bossBar');
-  if (be && !be.dead && game.state !== 'hub') { bb.classList.remove('hidden'); bb.querySelector('.nm').textContent = be.def.name; bb.querySelector('.fill').style.width = (be.hp / be.maxHp * 100) + '%'; }
+  if (be && !be.dead && game.state !== 'hub') { bb.classList.remove('hidden'); bb.querySelector('.nm').textContent = be.name || be.def.name; bb.querySelector('.fill').style.width = (be.hp / be.maxHp * 100) + '%'; }
   else bb.classList.add('hidden');
 }
 
@@ -77,7 +89,7 @@ function clearRoomObjects() {
   for (const h of hazards) { fxRoot.remove(h.mesh); h.m.dispose(); } hazards.length = 0;
   for (const pk of game.pickups) scene.remove(pk.g); game.pickups.length = 0;
   game.interact.length = 0; game.timers.length = 0; game.bossE = null;
-  clearFx(); clearLabels();
+  clearFx(); clearLabels(); setPoolMode(false);
 }
 function startRun() {
   AudioSys.init(); Music.play('run');
@@ -86,7 +98,7 @@ function startRun() {
   $('hubHud').classList.add('hidden'); $('modal').classList.add('hidden'); $('hud').classList.remove('hidden');
   clearRoomObjects();
   setupPlayer(meta.weapon);
-  game.room = 0; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.state = 'play';
+  game.room = 0; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.state = 'play'; game.endingKind = '';
   refreshBoonList();
   enterRoom({ type: 'combat', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
   const characterHint = player.weapon === 'raquete' ? ' · <b>Raquete:</b> clique/J ou X perto de uma bola lançada para rebater em chamas' : player.weapon === 'frango' ? ' · <b>Coxa:</b> impacto causa veneno e breve pausa para comer' : player.weapon === 'vara' ? ' · <b>Vara:</b> a linha estala em linha reta e acerta todos no caminho' : '';
@@ -95,9 +107,9 @@ function startRun() {
 function makeExits() {
   const next = RUN_PLAN[game.room + 1]; if (!next) return [];
   let rewards;
-  if (next === 'shop' || next === 'rest' || next === 'boss' || next === 'army') rewards = [{ kind: next }];
+  if (['shop', 'rest', 'boss', 'army', 'poolRest', 'poolBoss'].includes(next)) rewards = [{ kind: next }];
   else {
-    const n = next === 'elite' ? 2 : randi(2, 3); rewards = []; const used = new Set();
+    const n = next === 'elite' || next === 'poolMid' ? 2 : randi(2, 3); rewards = []; const used = new Set();
     for (let i = 0; i < n; i++) {
       let rw = null;
       for (let tries = 0; tries < 30 && !rw; tries++) {
@@ -121,26 +133,40 @@ function enterRoom(def) {
   game.type = def.type; game.reward = def.reward || null; game.cleared = false; game.begun = false; game.startT = 0.9; game.wave = 0; game.waves = [];
   game.theme = THEMES[THEMES.length - 1];
   game.exits = def.type === 'army' ? [{ x: 0, next: null, reward: { kind: 'school' }, color: '#4cc9f0' }] : makeExits();
-  buildRoom(def.type, game.theme, game.exits);
+  if (isPoolRoom(def.type)) { setPoolMode(true); buildPoolRoom(def.type, game.exits); }
+  else buildRoom(def.type, game.theme, game.exits);
   for (const ex of game.exits) {
-    const info = rewardInfo(ex.reward); const elite = ex.next === 'elite' ? '<div style="color:#ff6b6b">💀 Desafio de Elite</div>' : '';
+    const info = rewardInfo(ex.reward);
+    const elite = ex.next === 'elite' ? '<div style="color:#ff6b6b">💀 Desafio de Elite</div>' : ex.next === 'poolMid' ? '<div style="color:#ff4fd8">🐙 DJ Polvo na pista</div>' : '';
     ex.label = makeLabel(`<span class="ic">${info.icon}</span>${info.name}${elite}`, ex.x, 5.6, -D - 1.1);
   }
   const p = player;
   p.pos.set(0, 0, D - 1.5); p.vel.set(0, 0, 0); p.face = Math.PI; p.root.rotation.y = Math.PI; p.dashCharges = stat.dashMax();
   if (p.ball) p.ball.state = 'held';
   camTarget.set(0, 0, 8);
-  const titles = { combat: game.room === 0 ? 'Entrada da praça' : 'Praça arborizada', elite: 'Bosque de Montería', shop: 'Tienda de Doña Rosa', rest: 'Fonte dos Desejos', boss: 'Portão da escola', army: 'A escola está logo ali!' };
-  const subs = { combat: game.room === 0 ? 'Montería, Colômbia — avance ao norte' : 'Entre as árvores, siga para o norte', elite: 'Uma turma perigosa bloqueia o caminho', shop: 'Gaste seus pesos, mijo', rest: 'Respire um pouco', boss: 'O portão se abre depois de El Reyna', army: 'A Tia está com você — atravesse o portão' };
-  showBanner(titles[def.type], `Trecho ${game.room + 1}/${RUN_PLAN.length} — ${subs[def.type]}`);
+  const titles = { combat: game.room === 0 ? 'Entrada da praça' : 'Praça arborizada', elite: 'Bosque de Montería', shop: 'Tienda de Doña Rosa', rest: 'Fonte dos Desejos', boss: 'Portão da escola', army: 'A escola está logo ali!',
+    pool: game.room === POOL_START ? 'Pool Party do Japa' : 'Piscina do Japa', poolMid: 'Palco do DJ Polvo', poolRest: 'Quiosque do Açaí', poolBoss: 'A parte funda' };
+  const subs = { combat: game.room === 0 ? 'Montería, Colômbia — avance ao norte' : 'Entre as árvores, siga para o norte', elite: 'Uma turma perigosa bloqueia o caminho', shop: 'Gaste seus pesos, mijo', rest: 'Respire um pouco', boss: 'O portão se abre depois de El Reyna', army: 'A Tia está com você — atravesse o portão',
+    pool: 'F mergulha · tem inimigo na superfície e no fundo', poolMid: 'Grave na superfície, tentáculos no fundo', poolRest: 'Recupere o fôlego e gaste seus pesos', poolBoss: 'Tem uma moça de biquíni tomando sol no meio da piscina…' };
+  showBanner(titles[def.type], `${stageLabel()} — ${subs[def.type]}`);
   if (def.type === 'shop') { setupShop(); game.cleared = true; game.begun = true; }
   if (def.type === 'rest') { setupRest(); game.cleared = true; game.begun = true; }
   if (def.type === 'combat') game.waves = makeWaves(game.room);
   if (def.type === 'army') game.waves = makeWaves(game.room);
+  if (def.type === 'pool') game.waves = makePoolWaves(game.room - POOL_START);
+  if (def.type === 'poolRest') { setupPoolRest(); game.cleared = true; game.begun = true; }
 }
 function beginRoom() {
   game.begun = true;
-  if (game.type === 'combat' || game.type === 'army') startWave();
+  if (game.type === 'combat' || game.type === 'army' || game.type === 'pool') startWave();
+  else if (game.type === 'poolMid') {
+    queueSpawn('djPolvo', 0, -5.6, 1.4);
+    for (let i = 0; i < 3; i++) { const s = randomSpawnSpot(6); queueSpawn(i ? 'patinho' : 'aguaViva', s.x, s.z, 1.2 + i * 0.15); }
+    showBanner('DJ Polvo', 'O grave varre a superfície e os tentáculos varrem o fundo!', 2.6);
+  } else if (game.type === 'poolBoss') {
+    queueSpawn('iara', 0, -4.5, 1.6);
+    showBanner('Iara, a Moça do Biquíni', 'Ela parece tranquila… por enquanto.', 2.6);
+  }
   else if (game.type === 'elite') {
     queueSpawn('fumadorChefe', 0, -5, 1.4);
     for (let i = 0; i < 4; i++) { const s = randomSpawnSpot(6); queueSpawn(i % 2 ? 'gato' : 'pombo', s.x, s.z, 1.1 + i * 0.12); }
@@ -171,6 +197,7 @@ function startWave() {
 function roomCleared() {
   game.cleared = true; AudioSys.sfx('door');
   if (game.type === 'army') { beginSchoolEnding(); return; }
+  if (game.type === 'poolBoss') { beginPoolEnding(); return; }
   const base = Math.round(randi(8, 15) * stat.pesosMult() * (game.type === 'elite' ? 3 : 1));
   player.pesos += base; floatText(player.pos.x, 2.4, player.pos.z, '+$' + base, 'info');
   if (P('sancocho')) healPlayer(P('sancocho'));
@@ -192,7 +219,8 @@ function updatePickups(dt) {
   for (let i = game.pickups.length - 1; i >= 0; i--) {
     const pk = game.pickups[i]; pk.t += dt;
     pk.orb.position.y = 1 + Math.sin(pk.t * 3) * 0.15; pk.orb.rotation.y += dt * 2; pk.orb.rotation.x += dt;
-    if (Math.random() < 0.1) particle(pk.x + rand(-0.4, 0.4), 0.6, pk.z + rand(-0.4, 0.4), 0, 1.5, 0, '#ffffff', 0.08, 0.6, 0);
+    pk.g.position.y = layerOffset('surface');
+    if (Math.random() < 0.1) withLayer('surface', () => particle(pk.x + rand(-0.4, 0.4), 0.6, pk.z + rand(-0.4, 0.4), 0, 1.5, 0, '#ffffff', 0.08, 0.6, 0));
     if (Math.hypot(player.pos.x - pk.x, player.pos.z - pk.z) < 1.2) {
       scene.remove(pk.g); pk.g.traverse((o) => o.material && o.material.dispose()); removeLabel(pk.label); game.pickups.splice(i, 1);
       collectReward(pk.rw);
@@ -310,9 +338,10 @@ function checkExits() {
 }
 function goToExit(ex) {
   game.state = 'transition'; fade(true); AudioSys.sfx('door');
+  if (pool.active) player.layer = 'surface';
   setTimeout(() => {
     game.room++;
-    const rw = ['shop', 'rest', 'boss', 'army'].includes(ex.reward.kind) ? null : ex.reward;
+    const rw = ['shop', 'rest', 'boss', 'army', 'poolRest', 'poolBoss'].includes(ex.reward.kind) ? null : ex.reward;
     enterRoom({ type: ex.next, reward: rw });
     fade(false); game.state = 'play';
   }, 420);
@@ -327,20 +356,23 @@ function playerDie() {
 }
 function onBossDefeated() {
   AudioSys.sfx('win');
+  const final = game.type === 'poolBoss';
   roomCleared();
-  showBanner('El Reyna derrotado!', 'O caminho da escola está aberto — a Tia vem junto', 3.2);
+  if (final) showBanner('Iara Piranhona derrotada!', 'A Pool Party do Japa está salva!', 3.2);
+  else showBanner('El Reyna derrotado!', 'O caminho da escola está aberto — a Tia vem junto', 3.2);
 }
 function beginSchoolEnding() {
   cleanupJapaPower();
   if (player.pad) WEAPONS[player.weapon].reset();
   game.state = 'ending';
-  game.endingT = 0;
+  game.endingT = 0; game.endingKind = 'school';
   game.endingFrom = { x: player.pos.x, z: player.pos.z };
   $('bossBar').classList.add('hidden');
   const heroName = heroDisplayName(player.hero);
   showBanner('Um beijo da Tia!', `${heroName} entra na escola de Montería 💛`, 4.5);
 }
 function updateSchoolEnding(dt) {
+  if (game.endingKind === 'pool') { updatePoolEnding(dt); return; }
   game.endingT += dt;
   const k = Math.min(1, game.endingT / 3.5);
   player.pos.x = lerp(game.endingFrom.x, 0, k);
@@ -353,7 +385,8 @@ function updateSchoolEnding(dt) {
     tia.root.position.z = player.pos.z + 0.1;
     tia.root.rotation.y = Math.PI;
   }
-  if (game.endingT > 5) endRun(true);
+  // After school, everyone goes to Japa's pool party: the run continues in phase 2.
+  if (game.endingT > 5) startPoolPhase();
 }
 function endRun(won) {
   cleanupJapaPower();
@@ -365,8 +398,8 @@ function endRun(won) {
   const heroName = heroDisplayName(player.hero);
   const mins = Math.floor(game.runTime / 60), secs = String(Math.floor(game.runTime % 60)).padStart(2, '0');
   const m = $('modal');
-  m.innerHTML = `<h1>${won ? '🏆 Rei da Praça!' : '🍽️ A mãe chamou pra jantar!'}</h1>
-    <h3>${won ? `El Reyna ficou para trás, a Tia deu um beijo e ${heroName} entrou na escola de Montería!` : `${heroName} voltou pra casa... mas amanhã tem mais recreio.`}</h3>
+  m.innerHTML = `<h1>${won ? '🏆 Rei da Pool Party!' : '🍽️ A mãe chamou pra jantar!'}</h1>
+    <h3>${won ? `El Reyna ficou para trás, a Tia deu um beijo e, depois da aula, ${heroName} venceu a Iara Piranhona na Pool Party do Japa!` : `${heroName} voltou pra casa... mas amanhã tem mais recreio.`}</h3>
     <div class="stats">Sala alcançada: <b>${game.room + 1}/${RUN_PLAN.length}</b><br>Inimigos derrotados: <b>${player.kills}</b><br>Tempo: <b>${mins}:${secs}</b><br>Bênçãos: <b>${Object.keys(player.boons).length}</b><br>Bolinhas de gude ganhas: <b>🔮 ${game.canicasRun}</b></div>
     <div><button class="btn" id="btnAgain">Jogar de novo ▶</button><button class="btn" id="btnMenu">Voltar ao pátio</button></div>`;
   m.classList.remove('hidden');
@@ -403,20 +436,21 @@ function updateCamera(dt) {
   sun.position.set(camTarget.x - 14, 28, camTarget.z + 12); sun.target.position.copy(camTarget);
 }
 function runTimers(dt) {
-  for (let i = game.timers.length - 1; i >= 0; i--) { const t = game.timers[i]; t.t -= dt; if (t.t <= 0) { game.timers.splice(i, 1); t.fn(); } }
+  for (let i = game.timers.length - 1; i >= 0; i--) { const t = game.timers[i]; t.t -= dt; if (t.t <= 0) { game.timers.splice(i, 1); withLayer(t.layer, t.fn); } }
 }
 function updateGame(dt) {
   game.runTime += dt;
   runTimers(dt);
   updatePlayer(dt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt);
   if (game.state !== 'play') return;
+  if (pool.active) updatePoolRoom(dt);
   updatePickups(dt); updateInteract();
   if (!game.begun) { game.startT -= dt; if (game.startT <= 0) beginRoom(); }
   else if (!game.cleared) {
     const alive = enemies.some((e) => !e.dead) || pendingSpawns.length > 0;
     // The next wave waits until the VAR referee has left the field.
     const varReview = player.specialKind === 'var' && player.heroT > 0;
-    if (!alive && !varReview) { if (game.wave < game.waves.length) startWave(); else if (game.type !== 'boss') roomCleared(); }
+    if (!alive && !varReview) { if (game.wave < game.waves.length) startWave(); else if (game.type !== 'boss' && game.type !== 'poolBoss') roomCleared(); }
   }
   for (const ex of game.exits) if (ex.label) ex.label.el.classList.toggle('locked', !game.cleared);
   checkExits();

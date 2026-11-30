@@ -179,6 +179,15 @@ const AudioSys = {
       case 'whip': this.noise(0.07, 0.32, 3400, 'highpass', 1.4); this.tone(1900, 0.05, 'square', 0.06, 0.45); break;
       case 'reel': for (let i = 0; i < 6; i++) this.tone(2300 + i * 40, 0.022, 'square', 0.045, 1, now + i * 0.045); break;
       case 'pizza': this.noise(0.5, 0.16, 600, 'bandpass', 1.6, 0, null, 3.2); [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.09, 1, now + 0.05 + i * 0.06)); break;
+      case 'quack': this.tone(520, 0.12, 'sawtooth', 0.08, 0.7); this.tone(470, 0.1, 'square', 0.05, 0.8, now + 0.09); break;
+      case 'squeak': this.tone(1300, 0.16, 'sine', 0.08, 1.6); break;
+      case 'dive': this.noise(0.4, 0.28, 900, 'lowpass', 0.8, 0, null, 0.3); this.tone(260, 0.3, 'sine', 0.12, 0.5); break;
+      case 'surface': this.noise(0.25, 0.22, 1600, 'bandpass', 0.8, 0, null, 2.2); this.tone(330, 0.18, 'sine', 0.08, 1.6); break;
+      case 'bubble': [700, 950, 1250].forEach((f, i) => this.tone(f, 0.08, 'sine', 0.09, 1.5, now + i * 0.05)); break;
+      case 'bass': this.tone(55, 0.5, 'sine', 0.55, 0.6); this.tone(110, 0.35, 'square', 0.07, 0.5); break;
+      case 'zap': this.noise(0.18, 0.2, 4200, 'highpass', 1.2); this.tone(1800, 0.15, 'sawtooth', 0.06, 0.4); break;
+      case 'chomp': this.tone(140, 0.18, 'square', 0.22, 0.4); this.noise(0.12, 0.3, 700, 'bandpass', 1.4); break;
+      case 'kiss': this.tone(900, 0.1, 'sine', 0.1, 1.8); this.tone(1300, 0.12, 'sine', 0.08, 0.8, now + 0.08); break;
       case 'lose': [440, 392, 330, 262].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.16, 1, now + i * 0.2)); break;
     }
   },
@@ -203,7 +212,8 @@ const Music = {
     }
     return (this.tracks[name] = audio);
   },
-  play(name) { this.wanted = name; this.sync(); },
+  // `fallback` plays when a track was not embedded (e.g. the MP3 is missing from assets/music).
+  play(name, fallback) { this.wanted = this.track(name) || !fallback ? name : fallback; this.sync(); },
   sync() {
     if (!this.unlocked) return;
     const next = this.wanted ? this.track(this.wanted) : null;
