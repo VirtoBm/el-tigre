@@ -1,5 +1,7 @@
 // ================= world / plaza =================
-const W = 16, D = 12;
+// Half extents of the current room (walkable area is [-W, W] x [-D, D]); each room layout sets its own size.
+let W = 16, D = 12;
+function setRoomSize(w, d) { W = w; D = d; }
 const matCache = new Map();
 function M(color, extra) {
   const key = color + (extra ? JSON.stringify(extra) : '');
@@ -20,7 +22,7 @@ const ICO = (r, d = 0) => new THREE.IcosahedronGeometry(r, d);
 const CONE = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);
 function shade(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); return '#' + c.getHexString(); }
 
-const world = { group: null, colliders: [], fadeables: [], animated: [], reserved: [] };
+const world = { group: null, colliders: [], fadeables: [], animated: [], reserved: [], breakables: [] };
 const fxRoot = new THREE.Group(); scene.add(fxRoot);
 
 function clearWorld() {
@@ -32,14 +34,16 @@ function clearWorld() {
     });
   }
   world.group = new THREE.Group(); scene.add(world.group);
-  world.colliders = []; world.fadeables = []; world.animated = []; world.reserved = [];
+  world.colliders = []; world.fadeables = []; world.animated = []; world.reserved = []; world.breakables = [];
 }
 function addCircle(x, z, r) { world.colliders.push({ t: 'c', x, z, r }); }
-function addBox(x, z, hw, hd) { world.colliders.push({ t: 'b', x, z, hw, hd }); }
+function addBox(x, z, hw, hd, low = false) { const c = { t: 'b', x, z, hw, hd, low }; world.colliders.push(c); return c; }
 
-function resolveCollision(p, r, ignoreBounds = false) {
+// low colliders (water) stop walkers but let projectiles and flying enemies pass (skipLow).
+function resolveCollision(p, r, ignoreBounds = false, skipLow = false) {
   let hit = false;
   for (const c of world.colliders) {
+    if (skipLow && c.low) continue;
     if (c.t === 'c') {
       const dx = p.x - c.x, dz = p.z - c.z, d2 = dx * dx + dz * dz, rr = c.r + r;
       if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * rr; p.z = c.z + dz / d * rr; hit = true; }
@@ -64,7 +68,7 @@ function resolveCollision(p, r, ignoreBounds = false) {
 }
 function projectileCollide(p, r) {
   const ox = p.x, oz = p.z;
-  if (!resolveCollision(p, r)) return null;
+  if (!resolveCollision(p, r, false, true)) return null;
   const nx = p.x - ox, nz = p.z - oz, l = Math.hypot(nx, nz);
   return l < 1e-5 ? { x: 0, z: 1 } : { x: nx / l, z: nz / l };
 }
@@ -85,7 +89,7 @@ function makeFadeable(obj, x, z, r) {
 function updateFadeables(dt, px, pz) {
   for (const f of world.fadeables) {
     const behind = pz < f.z + 0.5 && pz > f.z - f.r - 3.5 && Math.abs(px - f.x) < f.r + 0.6;
-    const target = behind || Math.hypot(px - f.x, pz - f.z) < f.r ? 0.28 : 1;
+    const target = behind || Math.hypot(px - f.x, pz - f.z) < f.r ? 0.16 : 1;
     f.op = damp(f.op, target, 10, dt);
     for (const m of f.mats) { m.opacity = f.op; m.depthWrite = f.op > 0.95; }
   }
@@ -317,14 +321,14 @@ function southEdge() {
 }
 function plazaEntrance() {
   const g = world.group, z = D + 1.2;
-  for (const x of [-10, 10]) mk(BOX(12, 0.55, 0.55), '#e9dcc3', x, 0.27, z, g);
+  const fence = W + 1.5 - 4;
+  for (const s of [-1, 1]) mk(BOX(fence, 0.55, 0.55), '#e9dcc3', s * (4 + fence / 2), 0.27, z, g);
   for (const x of [-4, 4]) {
     mk(BOX(0.9, 4.7, 0.9), '#f1d8a6', x, 2.35, z, g);
     mk(BOX(1.15, 0.3, 1.1), '#3f807a', x, 4.75, z, g);
   }
   mk(BOX(8.7, 0.7, 0.8), '#f1d8a6', 0, 4.9, z, g);
   mk(BOX(6.7, 0.85, 0.16), '#8c2f39', 0, 4.05, z + 0.5, g);
-  makeLabel('<span class="ic">🌿</span>ENTRADA · PLAZA DE MONTERÍA', 0, 6.2, z + 0.5).sign = true;
 }
 function schoolBuilding() {
   const g = new THREE.Group(); g.position.set(0, 0, -D - 8.5); world.group.add(g);
@@ -341,7 +345,7 @@ function schoolBuilding() {
   mk(BOX(2.4, 0.3, 0.09), '#34689a', 0, 5.4, 0.36, g);
   mk(BOX(2.4, 0.3, 0.09), '#b64942', 0, 5.1, 0.36, g);
   flag.position.y = 5.7;
-  makeLabel('<span class="ic">🏫</span>ESCUELA DE MONTERÍA', 0, 8, -D - 8.5).sign = true;
+  makeLabel('<span class="ic">🏫</span>ESCUELA DE MONTERÍA', 0, 8, -D - 8.5, { compact: '<span class="ic">🏫</span>', near: 9, z: -D });
 }
 function armyBarricade(x, z, color) {
   const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);
@@ -383,12 +387,178 @@ function updateExits(dt, t, unlocked) {
   }
 }
 
+// ---------- layout obstacles ----------
+const waterMat = M('#3fa7c9', { emissive: '#126b8a', emissiveIntensity: 0.45, roughness: 0.15, flatShading: false });
+function waterPool(o, ducks = false) {
+  const g = world.group;
+  mk(BOX(o.hw * 2, 0.06, o.hd * 2), '#1d4f5e', o.x, -0.01, o.z, g, false);
+  const surf = mk(BOX(o.hw * 2 - 0.3, 0.05, o.hd * 2 - 0.3), waterMat, o.x, 0.05, o.z, g, false); surf.receiveShadow = true;
+  // stone curb on the edges that are not against the plaza walls
+  const curb = '#d9c7a3', t = 0.3, h = 0.3;
+  if (o.z - o.hd > -D + 0.1) mk(BOX(o.hw * 2, h, t), curb, o.x, h / 2, o.z - o.hd + t / 2, g);
+  if (o.z + o.hd < D - 0.1) mk(BOX(o.hw * 2, h, t), curb, o.x, h / 2, o.z + o.hd - t / 2, g);
+  if (o.x - o.hw > -W + 0.1) mk(BOX(t, h, o.hd * 2), curb, o.x - o.hw + t / 2, h / 2, o.z, g);
+  if (o.x + o.hw < W - 0.1) mk(BOX(t, h, o.hd * 2), curb, o.x + o.hw - t / 2, h / 2, o.z, g);
+  const pads = Math.max(2, Math.round(o.hw * o.hd / 3));
+  for (let i = 0; i < pads; i++) {
+    const px = o.x + rand(-o.hw + 0.6, o.hw - 0.6), pz = o.z + rand(-o.hd + 0.6, o.hd - 0.6);
+    const pad = mk(CYL(rand(0.25, 0.42), rand(0.25, 0.42), 0.03, 9), '#4f9d4a', px, 0.09, pz, g, false); pad.rotation.y = rand(0, TAU);
+    if (Math.random() < 0.4) mk(ICO(0.1), pick(['#ff8fab', '#ffffff', '#ffd166']), px + 0.1, 0.15, pz, g, false);
+  }
+  const phase = rand(0, 10);
+  world.animated.push((tm, dt) => {
+    waterMat.emissiveIntensity = 0.42 + Math.sin(tm * 1.4) * 0.07;
+    if (Math.random() < dt * o.hw * o.hd * 0.15) particle(o.x + rand(-o.hw + 0.5, o.hw - 0.5), 0.12, o.z + rand(-o.hd + 0.5, o.hd - 0.5), 0, 0.6, 0, '#e8fbff', 0.06, 0.5, -1);
+    surf.position.y = 0.05 + Math.sin(tm * 1.7 + phase) * 0.008;
+  });
+  if (ducks) for (let i = 0; i < 3; i++) {
+    const duck = new THREE.Group(); g.add(duck);
+    mk(SPH(0.22, 8, 6), '#f7f3e3', 0, 0.18, 0, duck).scale.set(1, 0.7, 1.35);
+    mk(SPH(0.12, 8, 6), '#f7f3e3', 0, 0.36, 0.2, duck);
+    mk(CONE(0.05, 0.14, 6), '#f4a261', 0, 0.35, 0.34, duck).rotation.x = Math.PI / 2;
+    const a0 = i * TAU / 3, sp = rand(0.25, 0.4) * (i % 2 ? 1 : -1);
+    world.animated.push((tm) => {
+      const a = a0 + tm * sp; duck.position.set(o.x + Math.cos(a) * (o.hw - 1.3), 0.05 + Math.sin(tm * 3 + i) * 0.03, o.z + Math.sin(a) * (o.hd - 1));
+      duck.rotation.y = -a + (sp > 0 ? 0 : Math.PI);
+    });
+  }
+  addBox(o.x, o.z, o.hw, o.hd, true);
+}
+function hedgeBlock(o) {
+  const g = world.group;
+  mk(BOX(o.hw * 2, 0.4, o.hd * 2), '#cbb795', o.x, 0.2, o.z, g);
+  mk(BOX(o.hw * 2 - 0.25, 0.95, o.hd * 2 - 0.25), '#4f8a3a', o.x, 0.85, o.z, g);
+  const greens = ['#5b9a45', '#4a8536', '#68a852'], flowers = ['#ff70a6', '#ffd166', '#e63946', '#ffffff', '#c77dff'];
+  const nx = Math.max(1, Math.round(o.hw / 0.9)), nz = Math.max(1, Math.round(o.hd / 0.9));
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+    if (i > 0 && i < nx && j > 0 && j < nz && Math.random() < 0.6) continue;
+    mk(ICO(rand(0.38, 0.55), 0), pick(greens), o.x - o.hw + 0.25 + (i / nx) * (o.hw * 2 - 0.5), 1.35, o.z - o.hd + 0.25 + (j / nz) * (o.hd * 2 - 0.5), g);
+    if (Math.random() < 0.3) mk(ICO(0.13), pick(flowers), o.x - o.hw + 0.25 + (i / nx) * (o.hw * 2 - 0.5) + 0.2, 1.75, o.z - o.hd + 0.25 + (j / nz) * (o.hd * 2 - 0.5), g);
+  }
+  addBox(o.x, o.z, o.hw, o.hd);
+}
+function stallRow(o) {
+  const g = new THREE.Group(); g.position.set(o.x, 0, o.z); world.group.add(g);
+  const n = Math.max(1, Math.round(o.hw / 2)), seg = o.hw * 2 / n;
+  const awnings = [['#e63946', '#ffffff'], ['#2a9d8f', '#fefae0'], ['#ffb703', '#ffffff'], ['#3a86ff', '#fefae0']];
+  const goods = ['#ffbe0b', '#fb8500', '#e63946', '#8ac926', '#ffd60a', '#ff006e', '#7a4419'];
+  const tops = new THREE.Group(); g.add(tops);
+  for (let i = 0; i < n; i++) {
+    const cx = -o.hw + seg * (i + 0.5), [c1, c2] = pick(awnings);
+    mk(BOX(seg - 0.2, 0.95, o.hd * 2), '#8c5a3c', cx, 0.475, 0, g);
+    mk(BOX(seg - 0.1, 0.1, o.hd * 2 + 0.15), '#f6e7c8', cx, 1, 0, g);
+    for (let k = 0; k < 10; k++) mk(SPH(rand(0.09, 0.15), 6, 5), pick(goods), cx + rand(-seg / 2 + 0.3, seg / 2 - 0.3), 1.14, rand(-o.hd + 0.2, o.hd - 0.2), g);
+    for (const s of [-1, 1]) mk(BOX(0.1, 2.6, 0.1), '#6b4226', cx + s * (seg / 2 - 0.2), 1.3, o.hd - 0.05, g);
+    const stripes = 5;
+    for (let k = 0; k < stripes; k++) { const st = mk(BOX((seg - 0.1) / stripes, 0.08, o.hd * 2 + 0.6), k % 2 ? c1 : c2, cx - (seg - 0.1) / 2 + (k + 0.5) * (seg - 0.1) / stripes, 2.55, 0.15, tops); st.rotation.x = 0.2; }
+  }
+  makeFadeable(tops, o.x, o.z, o.hw);
+  addBox(o.x, o.z, o.hw, o.hd);
+}
+function column(o) {
+  const g = new THREE.Group(); g.position.set(o.x, 0, o.z); world.group.add(g);
+  const stone = '#e8dcc4';
+  mk(BOX(o.r * 2.3, 0.4, o.r * 2.3), '#d4c3a1', 0, 0.2, 0, g);
+  const top = new THREE.Group(); g.add(top);
+  mk(CYL(o.r * 0.82, o.r * 0.92, 4.2, 12), stone, 0, 2.5, 0, top);
+  mk(BOX(o.r * 2.2, 0.35, o.r * 2.2), '#d4c3a1', 0, 4.75, 0, top);
+  if (Math.random() < 0.6) bougainvillea(top, 0, 4.5, o.r * 0.8, 6);
+  makeFadeable(top, o.x, o.z, o.r + 0.4);
+  addCircle(o.x, o.z, o.r);
+}
+function buildObstacles(list, layoutId) {
+  for (const o of list) {
+    if (o.k === 'water') waterPool(o, layoutId === 'lago');
+    else if (o.k === 'hedge') hedgeBlock(o);
+    else if (o.k === 'stall') stallRow(o);
+    else if (o.k === 'col') column(o);
+  }
+}
+
+// ---------- breakable props (pots, jugs, crates): break them for pesos ----------
+function breakableMesh(kind) {
+  const g = new THREE.Group();
+  if (kind === 'vaso') {
+    mk(CYL(0.36, 0.26, 0.55, 10), '#c0643c', 0, 0.275, 0, g); mk(CYL(0.4, 0.4, 0.1, 10), '#a9532f', 0, 0.56, 0, g);
+    mk(CYL(0.33, 0.33, 0.04, 10), '#5c4033', 0, 0.6, 0, g, false);
+    for (let i = 0; i < 4; i++) mk(ICO(rand(0.15, 0.24), 0), pick(['#4f8a3a', '#5b9a45', '#3e7a2e']), rand(-0.15, 0.15), 0.75 + rand(0, 0.2), rand(-0.15, 0.15), g);
+    if (Math.random() < 0.6) mk(ICO(0.1), pick(['#ff70a6', '#ffd166', '#e63946']), 0.05, 1.0, 0, g);
+  } else if (kind === 'jarro') {
+    const body = mk(SPH(0.34, 10, 8), '#3a6ea5', 0, 0.38, 0, g); body.scale.y = 1.15;
+    mk(CYL(0.35, 0.35, 0.07, 10), '#f6e7c8', 0, 0.42, 0, g);
+    mk(CYL(0.13, 0.17, 0.26, 8), '#3a6ea5', 0, 0.82, 0, g); mk(CYL(0.18, 0.18, 0.05, 8), '#f6e7c8', 0, 0.95, 0, g);
+  } else {
+    mk(BOX(0.95, 0.7, 0.95), '#a0703c', 0, 0.35, 0, g);
+    for (const y of [0.12, 0.58]) mk(BOX(0.98, 0.08, 0.98), '#7a5230', 0, y, 0, g);
+    mk(BOX(0.08, 0.72, 0.98), '#7a5230', 0, 0.36, 0, g);
+    for (let i = 0; i < 6; i++) mk(SPH(rand(0.11, 0.16), 6, 5), pick(['#ffbe0b', '#fb8500', '#e63946', '#8ac926']), rand(-0.3, 0.3), 0.8, rand(-0.3, 0.3), g);
+  }
+  return g;
+}
+function spawnBreakable(kind, x, z) {
+  const def = BREAKABLES[kind], g = breakableMesh(kind);
+  g.position.set(x, 0, z); g.rotation.y = rand(0, TAU); world.group.add(g);
+  const col = { t: 'c', x, z, r: def.r }; world.colliders.push(col);
+  world.breakables.push({ kind, x, z, r: def.r, hp: def.hp, g, col, lastHit: -9, wobble: 0 });
+}
+// Clusters of 1–3 props near the walls and obstacles, like urns in Hades.
+function placeBreakables(count) {
+  let placed = 0;
+  for (let tries = 0; tries < 120 && placed < count; tries++) {
+    const edge = Math.random() < 0.6;
+    const cx = edge ? pick([-1, 1]) * (W - rand(1.1, 2.2)) : rand(-W + 2, W - 2), cz = edge ? rand(-D + 3, D - 3.5) : rand(-D + 3, D - 4);
+    const n = Math.min(count - placed, randi(1, 3)), kind = pick(['vaso', 'vaso', 'jarro', 'caixote']);
+    for (let k = 0; k < n; k++) {
+      const x = clamp(cx + rand(-1.1, 1.1), -W + 0.8, W - 0.8), z = cz + rand(-1.1, 1.1), r = BREAKABLES[kind].r;
+      if (!spotFree(x, z, r + 0.35)) continue;
+      spawnBreakable(k ? pick(['vaso', 'jarro', kind]) : kind, x, z); placed++;
+    }
+  }
+}
+function breakBreakable(b) {
+  const i = world.breakables.indexOf(b); if (i < 0) return;
+  world.breakables.splice(i, 1);
+  const ci = world.colliders.indexOf(b.col); if (ci >= 0) world.colliders.splice(ci, 1);
+  world.group.remove(b.g);
+  const shards = b.kind === 'vaso' ? ['#c0643c', '#a9532f', '#5c4033', '#4f8a3a'] : b.kind === 'jarro' ? ['#3a6ea5', '#f6e7c8', '#2a5580'] : ['#a0703c', '#7a5230', '#ffbe0b', '#e63946'];
+  burst(b.x, 0.5, b.z, shards, 18, 4.5, 0.17, 0.7, -16, 4);
+  burst(b.x, 0.2, b.z, '#efe3c8', 6, 2, 0.25, 0.4, -4, 1);
+  AudioSys.sfx(b.kind === 'caixote' ? 'wood' : 'crash', b.x); addShake(0.08);
+  const drop = breakableDrop(b.kind);
+  if (game.state === 'play') { spawnCoins(b.x, b.z, drop.coins); if (drop.heal) spawnFood(b.x, b.z, drop.heal); }
+  player.broken = (player.broken || 0) + 1;
+}
+function damageBreakable(b) {
+  if (game.time - b.lastHit < 0.18) return false;
+  b.lastHit = game.time; b.hp--; b.wobble = 1;
+  if (b.hp <= 0) breakBreakable(b); else { AudioSys.sfx('wood', b.x); burst(b.x, 0.6, b.z, ['#a0703c', '#7a5230'], 6, 2.5, 0.12, 0.35); }
+  return true;
+}
+function hitBreakablesCircle(x, z, r) {
+  let hit = false;
+  for (let i = world.breakables.length - 1; i >= 0; i--) { const b = world.breakables[i]; if (Math.hypot(b.x - x, b.z - z) < b.r + r && damageBreakable(b)) hit = true; }
+  return hit;
+}
+function hitBreakablesArc(px, pz, face, range, arc) {
+  for (let i = world.breakables.length - 1; i >= 0; i--) {
+    const b = world.breakables[i], dx = b.x - px, dz = b.z - pz, d = Math.hypot(dx, dz);
+    if (d > range + b.r) continue;
+    if (arc < TAU - 0.01 && d > b.r && Math.abs(angDiff(face, Math.atan2(dx, dz))) > arc / 2 + 0.25) continue;
+    damageBreakable(b);
+  }
+}
+function updateBreakables(dt) {
+  for (const b of world.breakables) if (b.wobble > 0) { b.wobble = Math.max(0, b.wobble - dt * 4); b.g.rotation.z = Math.sin(b.wobble * 22) * 0.18 * b.wobble; }
+}
+
 // ---------- room assembly ----------
-function buildRoom(type, th, exits) {
+function buildRoom(type, th, exits, layoutId = 'praca') {
   clearWorld();
   buildGround(th);
+  const layout = ROOM_LAYOUTS[layoutId] || ROOM_LAYOUTS.praca;
   if (type === 'boss' || type === 'army') {
-    for (const x of [-11, 11]) { const side = facadeRow(10, th, false); side.position.set(x, 0, -D - 1.2); world.group.add(side); }
+    const len = W - 0.5;
+    for (const s of [-1, 1]) { const side = facadeRow(len, th, false); side.position.set(s * (6.5 + len / 2), 0, -D - 1.2); world.group.add(side); }
     schoolBuilding();
   } else {
     const north = facadeRow(2 * W + 12, th, false);
@@ -397,24 +567,28 @@ function buildRoom(type, th, exits) {
   const west = facadeRow(2 * D + 6, th, false); west.rotation.y = Math.PI / 2; west.position.set(-W - 1.3, 0, 1); world.group.add(west);
   const east = facadeRow(2 * D + 6, th, false); east.rotation.y = -Math.PI / 2; east.position.set(W + 1.3, 0, 1); world.group.add(east);
   if (game.room === 0) plazaEntrance(); else southEdge();
-  bunting(-4); bunting(5, 6.2);
+  bunting(-D * 0.35); bunting(D * 0.42, 6.2);
   for (const ex of exits) buildExit(ex);
 
   world.reserved.push({ x: 0, z: D - 2, r: 3.4 });
   for (const ex of exits) world.reserved.push({ x: ex.x, z: -D + 1.2, r: 3 });
+  const obstacles = layout.obstacles(W, D);
+  buildObstacles(obstacles, layoutId);
 
   if (type === 'shop') { shopStall(); }
   else if (type === 'rest') { fountain(0, -1, 1.15); world.reserved.push({ x: 0, z: -1, r: 4.5 }); }
-  else if (type === 'boss') { for (const [x, z] of [[-11, -7], [11, -7], [-11, 7], [11, 7]]) planter(x, z, 2, 2); for (const [x, z] of [[-6, 0], [6, 0]]) lamp(x, z); }
+  else if (type === 'boss') { for (const sx of [-1, 1]) for (const sz of [-1, 1]) planter(sx * W * 0.6, sz * D * 0.5, 2, 2); for (const sx of [-1, 1]) lamp(sx * 6, 0); }
   else if (type === 'army') { for (const [x, z] of [[-9, 3], [9, 1], [-9, -4], [9, -6]]) planter(x, z, 2.2, 2); armyBarricade(-5, -2, '#4f673d'); armyBarricade(5, -7, '#456344'); }
   else {
-    const center = game.room >= 1 && game.room <= 7 ? (Math.random() < 0.55 ? 'ceiba' : 'palmeiras') : pick(['fonte', 'estatua', 'ceiba', 'fonte', 'vazio', 'palmeiras']);
+    // A centerpiece only where the layout leaves the middle open.
+    const centerFree = spotFree(0, -1, 3.4);
+    const center = !centerFree ? 'vazio' : game.room >= 1 && game.room <= 7 ? (Math.random() < 0.55 ? 'ceiba' : 'palmeiras') : pick(['fonte', 'estatua', 'ceiba', 'fonte', 'vazio', 'palmeiras']);
     if (center === 'fonte') fountain(0, -1);
     else if (center === 'estatua') statue(0, -1);
     else if (center === 'ceiba') ceiba(0, -1);
     else if (center === 'palmeiras') { palm(-3, -1); palm(3, -1); }
-    world.reserved.push({ x: 0, z: -1, r: center === 'vazio' ? 2 : 3.2 });
-    const props = randi(5, 8);
+    if (centerFree) world.reserved.push({ x: 0, z: -1, r: center === 'vazio' ? 2 : 3.2 });
+    const props = randi(layout.props[0], layout.props[1]);
     for (let i = 0, tries = 0; i < props && tries < 200; tries++) {
       const x = rand(-W + 2.5, W - 2.5), z = rand(-D + 3, D - 3.5);
       const kind = pick(['bench', 'planter', 'palm', 'cart', 'lamp', 'bench', 'palm']);
@@ -428,4 +602,6 @@ function buildRoom(type, th, exits) {
       i++;
     }
   }
+  const breakables = type === 'army' ? 0 : type === 'boss' ? 4 : type === 'shop' || type === 'rest' ? randi(3, 5) : randi(6, 10);
+  placeBreakables(breakables);
 }

@@ -5,6 +5,14 @@ Roguelike de ação 3D visto de cima (estilo Hades, visual low-poly inspirado em
 ## Jogar
 Abra `el-tigre-adventures.html` em qualquer navegador moderno (Chrome, Edge, Firefox). Arquivo único, funciona offline.
 
+## Android (APK)
+A cada push, o GitHub Actions (`.github/workflows/android.yml`) gera o jogo, empacota num app Android nativo (WebView em tela cheia, sem internet, na horizontal) e publica o APK em **Releases** (`android-1.0.N`). Para instalar: abra a Release mais recente no celular, baixe o `.apk` em *Assets*, permita "instalar apps desconhecidos" quando o Android pedir e toque em Instalar. Versões novas instalam por cima e mantêm o progresso.
+
+- No app, o botão **voltar** do Android pausa a partida ou fecha o menu aberto; na tela inicial ele fecha o app. Ao sair do app, o jogo pausa e o som para.
+- Em **Configurações → Qualidade gráfica** dá para escolher Leve/Média/Alta (no celular o jogo começa em Média).
+- O projeto fica em `android/`. Para compilar localmente: `npm run build` na raiz e depois `cd android && ./gradlew assembleRelease` (precisa do Android SDK). O APK sai em `android/app/build/outputs/apk/release/`.
+- A assinatura usa a chave `android/keystore/eltigre.jks` (senha padrão no `app/build.gradle`, ou pelas variáveis `KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`). É uma chave para distribuição pessoal; para publicar na Play Store, gere uma chave privada e não a deixe no repositório.
+
 ## Controles
 | Ação | Tecla |
 |---|---|
@@ -15,16 +23,12 @@ Abra `el-tigre-adventures.html` em qualquer navegador moderno (Chrome, Edge, Fir
 | Esquiva | Espaço / Shift |
 | Trompo (cast) | Q / L |
 | Interagir (loja, fonte, estações do pátio) | E / Enter |
-| Pausa | Esc / P |
+| Pausa / menu | Esc / P |
 | Som | M |
 
-O jogo abre numa **tela inicial** (Jogar, Como jogar, Configurações). Esc/P (ou Select no controle) abre o menu de pausa, inclusive no pátio, com Configurações e Como jogar. Os menus funcionam com mouse, teclado (setas/WASD + Enter, Esc volta) e controle (D-pad/analógico + A, B volta). As dicas de botão na tela acompanham o dispositivo em uso: teclas, botões do controle ou toque.
+O jogo também aceita controles compatíveis com a Gamepad API: analógico esquerdo move, analógico direito mira (com mira assistida opcional), A interage/confirma, X ataca, B ativa o especial, Y usa o trompo, LB/RB/LT/RT esquivam e Start pausa. No pátio inicial, o analógico anda, A usa a estação mais próxima, Select abre o menu e Start vai direto para a partida; o controle é detectado automaticamente e usa zona morta nos analógicos. Todos os menus (título, pausa, bênçãos, configurações, fim de partida) navegam por teclado, mouse ou controle, e os ícones de botão no HUD acompanham o último dispositivo usado.
 
-**Celular e tablet:** com toque, aparecem um joystick flutuante (arraste no lado esquerdo) e botões de ataque, especial, esquiva e trompo; o ataque mira sozinho no inimigo mais próximo e o botão **Usar** surge perto de lojas, fontes e estações. A câmera se ajusta à proporção da tela (retrato, paisagem e ultrawide), e a interface respeita o entalhe/área segura do aparelho.
-
-**Configurações** (salvas no navegador): volume da música e dos efeitos, tremor de tela, tamanho da interface, controles de toque (automático/sempre/nunca) e dicas de controle.
-
-O jogo também aceita controles compatíveis com a Gamepad API: analógico esquerdo move, analógico direito mira, A interage/confirma, X ataca, B ativa o especial, Y usa o trompo, LB/RB esquivam e Start pausa ou inicia. No pátio inicial, o analógico anda, A usa a estação mais próxima e Start vai direto para a partida; o controle é detectado automaticamente e usa zona morta nos analógicos. Teclado e mouse continuam disponíveis.
+**Celular / tablet (toque):** o jogo detecta o toque sozinho (no app Android é sempre toque) e mostra dois sticks fixos nos cantos de baixo, sempre visíveis: o da esquerda (**ANDAR**) e o da direita (**MIRAR · ATACAR** — segurar ataca, com mira assistida). Tocar em qualquer ponto da metade esquerda/direita também puxa o stick para baixo do dedo. Botões: 💨 esquiva, especial (mostra a arma; vira o ícone do poder, dourado, quando ele está pronto), 🌀 trompo e ✋ usar (aparece perto de lojas/estações). ⏸ pausa no canto. No pátio, o stick esquerdo anda (ou toque no chão/numa estação) e o botão de ataque (segurar) testa a arma no boneco. No toque, o HUD fica compacto e textos de ajuda somem. Menus e cartas de bênção respondem ao toque, o aparelho vibra ao tomar dano e um aviso pede para virar o celular na horizontal.
 
 O jogo começa no **Pátio de Treino**, um hub 3D inspirado na sala de treinamento de Hades: você anda pelo pátio com o personagem atual e tudo é físico na cena. Os sete heróis ficam em pedestais à esquerda, as armas em suportes à direita, o Cofrinho da Vó com as melhorias permanentes em mesinhas ao sul, a Arara de Fantasias com as skins ao noroeste e um boneco de treino ao nordeste para testar ataques e especiais. Chegue perto de uma estação e aperte E (ou A no controle) para escolher, equipar ou comprar; também é possível clicar ou tocar numa estação para o personagem caminhar até ela e usá-la, e no toque basta tocar ou arrastar no chão para andar. Para começar a partida, siga o tapete vermelho até o portão da praça ao norte.
 
@@ -36,8 +40,33 @@ As quatro skins compradas com bolinhas de gude ficam na Arara de Fantasias do p�
 
 As ondas ficam mais numerosas e rápidas conforme você avança: são três ondas na entrada, quatro no interior da praça e três investidas do exército. Inimigos também ganham vida, velocidade e agressividade nas fases mais ao norte; gatos saltam, ciclistas investem, soldados alternam rajadas e granadas, e os chefes têm ataques próprios. El Reyna combina mordida, salto, uivo em ondas e varrida; abaixo de 42% da vida, acelera e o uivo atinge duas vezes. Os efeitos sonoros são sintetizados localmente, sem dependências externas.
 
+## Interface, som e opções
+- **Tela inicial** com a logo; qualquer tecla, clique ou botão entra no pátio.
+- **HUD de combate**: retrato do personagem, vida com rastro de dano, medidor do poder (15s sem dano), cooldown do especial da arma e do trompo, cargas de esquiva, trilha dos 10 trechos da praça, contador de onda/inimigos restantes, pesos, bolinhas de gude e cronômetro. Inimigos feridos mostram uma barra de vida flutuante; chefes usam a barra no topo (com marcas das fases de El Reyna).
+- **Pausa** com resumo da build, **Configurações** (volume geral, música e efeitos, tremor de tela, números de dano, mira assistida — tudo salvo no navegador) e tela de **Controles**. Desistir pede confirmação.
+- **Game feel**: hit-stop, tremor de câmera suave, empurrão direcional, câmera que olha um pouco à frente da mira, zoom nos momentos fortes, câmera lenta no último golpe da sala, rastro fantasma na esquiva, buffer de comandos para esquiva/trompo, inimigos que se deformam ao apanhar e voam ao cair, moedas que saltam e são atraídas até você, mira no chão e vinheta pulsante com batimento quando a vida está baixa.
+- **Áudio** 100% sintetizado: compressor, reverb de praça, panorâmica estéreo pela posição na tela, variação de timbre e trilha de cumbia que muda conforme o momento (título, pátio, combate, calmaria e um tema próprio para El Reyna), abafada nos menus.
+
+## Músicas
+- **Combate:** *Mi Nombre Es Jorge* é a trilha oficial. Ela toca **só durante o combate** (ondas, elite e chefe): ao começar a luta entra um trecho aleatório da música, cortado no compasso, e a cada ~19s (e a cada nova onda) o jogo troca para outro trecho com um crossfade, sem repetir os trechos recentes. Sala limpa, loja, fonte, menus e o pátio voltam à trilha calma.
+- **Pátio:** *El Solitario* toca num **radinho de pilha** ao lado do tapete. O som passa por um filtro de rádio velho (graves cortados, médios estourados e um pouco de distorção, chiado, estalos e oscilação de pitch) e fica mais alto conforme você chega perto. Aperte E (ou A) perto dele para ligar/desligar. Ao sair do pátio o rádio se cala.
+- Os arquivos originais ficam em `assets/audio/originals/`. O build embute as versões leves de `assets/audio/game/` (`combate.mp3` e `radio.mp3`, ~4,7 MB) no HTML, então o jogo continua em um arquivo só e funciona offline. Para trocar uma música, recodifique-a com `ffmpeg` e substitua o arquivo em `assets/audio/game/`; se o andamento mudar, ajuste `COMBAT_TRACK` em `src/00-settings.js`.
+
+## Cenários
+- Cada trecho de combate sorteia uma **arena** diferente (sem repetir as 3 últimas), com tamanhos de 16×12 até 21×13 unidades e áreas caminháveis variadas, no estilo Hades: **Praça arborizada** (a entrada), **Canal da praça** (canal com duas pontes), **Jardim em cruz** (quatro canteiros altos), **Lago dos patos** (lago central com patos), **Colunata** (colunas floridas), **Corredor de sebes** (caminho em zigue-zague) e **Feira da praça** (fileiras de barracas). Elite, chefe, loja e fonte têm arenas próprias.
+- A água bloqueia quem anda, mas tiros, arremessos e pombos/passarinhos passam por cima. Sebes, colunas e barracas bloqueiam tudo. Telhados e colunas ficam transparentes quando você passa atrás deles.
+- Salas maiores trazem um pouco mais de inimigos e a câmera acompanha até as bordas. Um teste automático garante que dá para andar da entrada até todas as saídas em todos os layouts.
+- **Vasos, jarros e caixotes** espalhados pelas salas quebram com qualquer ataque (soco, tiro, bola, controle, trompo, explosões). Soltam pesos e, às vezes, uma empanada que cura 8 de vida. Caixotes aguentam dois golpes.
+- Rótulos no mundo mostram só o ícone de longe e o texto completo de perto; no pátio, só as estações perto de você mostram o nome.
+
+## Ritmo e equilíbrio
+- As ondas chegam em grupos escalonados; a próxima começa quando sobra no máximo um inimigo da anterior, mantendo o combate fluindo.
+- Inimigos derrubam pesos (chefes e elites pagam mais). A loja sempre oferece comida se você estiver ferido, e as saídas sugerem mais empanadas quando a vida está baixa.
+- El Reyna tem 2250 de vida; a mordida que bate na parede deixa o chefe tonto por quase 1s, e a fase furiosa (abaixo de 42%) é anunciada.
+- As regras de balanceamento ficam em `src/00-balance.js` e são cobertas por testes (`npm test`).
+
 ## Editar e recompilar
-O código fica em `src/` (`template.html` + módulos `00`–`09`; o pátio inicial fica em `07-hub.js`, a interface — menus, glifos de controle e toque — em `08-ui.js`, e a inicialização em `09-boot.js`). As fontes Lilita One e Nunito (licença SIL OFL, em `assets/fonts/`) são embutidas no HTML pelo build. Para gerar o `el-tigre-adventures.html`:
+O código fica em `src/` (`template.html` + módulos `00`–`07`): `00-*` são regras puras testáveis (combate, pátio, balanceamento, configurações), `01-core` cuida de renderização e entrada, `01b-audio` do som, `02-world` do cenário, `03-models-fx` dos modelos e efeitos, `04-player`, `05-enemies`, `06-game` (fluxo, HUD e menus) e `07-hub` (pátio inicial). Para gerar o `el-tigre-adventures.html`:
 
 ```
 npm install
@@ -45,3 +74,5 @@ npm run build
 ```
 
 A logo original fica em `assets/el-tigre-logo.svg`; o build a incorpora ao HTML standalone para que o jogo continue funcionando offline.
+
+As fontes Lilita One e Nunito (licença SIL OFL, em `assets/fonts/`) são embutidas no HTML pelo build, para o jogo seguir funcionando offline.

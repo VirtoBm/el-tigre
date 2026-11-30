@@ -709,47 +709,79 @@ function clearFx() { for (const o of fxObjs) { fxRoot.remove(o.mesh); o.mesh.tra
 // floating text & world labels
 const labelsEl = $('labels'); const floaters = []; const worldLabels = [];
 function floatText(x, y, z, text, cls = '') {
+  const numeric = /^\d+$/.test(text);
+  if (numeric && !settings.damageNumbers && cls !== 'heal') return;
   if (floaters.length > 45) { const f = floaters.shift(); f.el.remove(); }
   const el = document.createElement('div'); el.className = 'ft ' + cls; el.textContent = text; labelsEl.appendChild(el);
-  floaters.push({ el, x, y, z, t: 0, vx: rand(-0.7, 0.7) });
+  if (numeric && !cls) el.style.fontSize = Math.round(clamp(15 + Math.sqrt(+text) * 1.6, 15, 30)) + 'px';
+  floaters.push({ el, x, y, z, t: 0, vx: rand(-0.9, 0.9), vy: numeric ? 3.2 : 1.8 });
 }
 function updateFloaters(dt) {
   for (let i = floaters.length - 1; i >= 0; i--) {
-    const f = floaters[i]; f.t += dt; f.y += dt * 1.8; f.x += f.vx * dt;
-    const s = toScreen(f.x, f.y, f.z); const sc = f.t < 0.12 ? 1 + (0.12 - f.t) * 5 : 1;
+    const f = floaters[i]; f.t += dt; f.vy = Math.max(0.6, f.vy - dt * 6); f.y += dt * f.vy; f.x += f.vx * dt;
+    const s = toScreen(f.x, f.y, f.z); const sc = f.t < 0.1 ? 0.6 + f.t * 9 : f.t < 0.2 ? 1.5 - (f.t - 0.1) * 5 : 1;
     f.el.style.transform = `translate(${s.x}px,${s.y}px) translate(-50%,-50%) scale(${sc})`;
     f.el.style.opacity = f.t > 0.6 ? Math.max(0, 1 - (f.t - 0.6) / 0.3) : 1;
     if (f.t > 0.9) { f.el.remove(); floaters.splice(i, 1); }
   }
 }
-function makeLabel(html, x, y, z) {
-  const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = html; labelsEl.appendChild(el);
-  const l = { el, x, y, z, visible: true }; worldLabels.push(l); return l;
+// lod (optional): { compact: html shown from afar, near: distance for the full text, hide: distance to hide it }.
+function makeLabel(html, x, y, z, lod = null) {
+  const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = lod ? lod.compact : html; labelsEl.appendChild(el);
+  const l = { el, x, y, z, visible: true, lod, full: html, mode: lod ? 'compact' : 'full' }; worldLabels.push(l); return l;
+}
+// Picks the label detail level from the hero's distance so far-away signs stay out of the way.
+function labelMode(l) {
+  if (!l.lod) return 'full';
+  const d = Math.hypot(player.pos.x - l.x, player.pos.z - (l.lod.z ?? l.z));
+  if (d < l.lod.near) return 'full';
+  return l.lod.hide && d > l.lod.hide ? 'hidden' : 'compact';
 }
 function removeLabel(l) { if (!l) return; l.el.remove(); const i = worldLabels.indexOf(l); if (i >= 0) worldLabels.splice(i, 1); }
 const LABEL_ANCHORS = { top: 'translate(-50%,-100%)', left: 'translate(calc(-100% - 46px),-50%)', right: 'translate(46px,-50%)' };
-// Expanded labels (l.clamp) are kept fully on screen so their text never runs off a phone's edge.
+// Expanded (focused) labels are kept fully on screen so their text never runs off a phone's edge.
 function clampLabel(l, sx, sy) {
-  const r = l.el.getBoundingClientRect(), m = 8, gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.4;
-  const w = r.width, h = r.height, off = 46;
+  const r = l.el.getBoundingClientRect(), m = 8, w = r.width, h = r.height, off = 46;
   const left = l.anchor === 'left' ? sx - w - off : l.anchor === 'right' ? sx + off : sx - w / 2;
   const top = l.anchor === 'left' || l.anchor === 'right' ? sy - h / 2 : sy - h;
-  const dx = Math.min(0, innerWidth - m - (left + w)) + Math.max(0, m - left);
-  const dy = Math.min(0, innerHeight - m - gap - (top + h)) + Math.max(0, m - top);
-  return { x: sx + dx, y: sy + dy };
+  return { x: sx + Math.min(0, innerWidth - m - (left + w)) + Math.max(0, m - left), y: sy + Math.min(0, innerHeight - m - (top + h)) + Math.max(0, m - top) };
 }
 function updateLabels() {
   for (const l of worldLabels) {
-    if (!l.visible) { l.el.style.display = 'none'; continue; }
-    l.el.style.display = '';
+    const mode = l.visible ? labelMode(l) : 'hidden';
+    if (mode !== l.mode) { l.mode = mode; if (l.lod && mode !== 'hidden') l.el.innerHTML = mode === 'full' ? l.full : l.lod.compact; }
+    if (mode === 'hidden') { if (l.el.style.display !== 'none') l.el.style.display = 'none'; continue; }
+    if (l.el.style.display) l.el.style.display = '';
     let s = toScreen(l.x, l.y, l.z);
     if (l.clamp) s = clampLabel(l, s.x, s.y);
-    if (l.sign) { const ps = toScreen(player.pos.x, 1, player.pos.z); setClass(l.el, 'behind', Math.abs(ps.x - s.x) < l.el.offsetWidth * 0.6 && ps.y > s.y - 20 && ps.y - s.y < innerHeight * 0.2); }
     const transform = `translate(${Math.round(s.x)}px,${Math.round(s.y)}px) ${LABEL_ANCHORS[l.anchor] || LABEL_ANCHORS.top}`;
     if (l.transform !== transform) { l.el.style.transform = transform; l.transform = transform; }
   }
 }
 function clearLabels() { for (const l of worldLabels) l.el.remove(); worldLabels.length = 0; for (const f of floaters) f.el.remove(); floaters.length = 0; }
 
-let shakeAmt = 0, hitstop = 0;
-function addShake(a) { shakeAmt = Math.min(1.2 * settings.shake, shakeAmt + a * settings.shake); }
+// Camera feedback: smooth "trauma" shake (squared for a nicer falloff), directional kick and zoom punch.
+let shakeAmt = 0, hitstop = 0, camZoom = 0;
+const camKickV = new THREE.Vector3();
+function addShake(a) { shakeAmt = Math.min(1.2, shakeAmt + a * settings.shake); }
+function camKick(dx, dz, amt) { const l = Math.hypot(dx, dz) || 1; camKickV.x += dx / l * amt * settings.shake; camKickV.z += dz / l * amt * settings.shake; }
+function zoomPunch(a) { camZoom = Math.max(camZoom, a); }
+function applyCameraFeedback(dt, t) {
+  const tr = shakeAmt * shakeAmt;
+  if (tr > 0) {
+    camera.position.x += (Math.sin(t * 47.3) + Math.sin(t * 91.7) * 0.5) * tr * 0.45;
+    camera.position.y += (Math.sin(t * 53.1 + 1.3) + Math.sin(t * 83.9) * 0.5) * tr * 0.3;
+    camera.position.z += Math.sin(t * 61.7 + 2.1) * tr * 0.25;
+  }
+  shakeAmt = Math.max(0, shakeAmt - dt * 2.2);
+  camera.position.x += camKickV.x; camera.position.z += camKickV.z;
+  camKickV.multiplyScalar(Math.exp(-dt * 14));
+  if (camZoom > 0) { camera.position.lerp(camTarget, camZoom * 0.12); camZoom = Math.max(0, camZoom - dt * 2.5); }
+}
+// Translucent copies of a rig left behind while dashing.
+function ghostTrail(root, color = '#9ad8ff', life = 0.28) {
+  const ghost = root.clone(true), mat = basicMat(color, 0.5);
+  ghost.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = false; } if (o.isSprite) o.visible = false; });
+  ghost.position.copy(root.position); ghost.quaternion.copy(root.quaternion); ghost.scale.copy(root.scale);
+  return addFx(ghost, life, (o) => { mat.opacity = 0.5 * (1 - o.t / o.dur); });
+}

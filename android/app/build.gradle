@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The game is the single-file build at the repository root (npm run build).
+def gameHtml = rootProject.file('../el-tigre-adventures.html')
+def gameAssets = layout.buildDirectory.dir('generated/game-assets')
+def buildNumber = (System.getenv('VERSION_CODE') ?: '1') as Integer
+
+android {
+    namespace 'com.virtobm.eltigre'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.virtobm.eltigre'
+        minSdk 24
+        targetSdk 35
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+    }
+
+    signingConfigs {
+        release {
+            // Hobby signing key kept in the repo so every build installs over the previous one.
+            storeFile file('../keystore/eltigre.jks')
+            storePassword System.getenv('KEYSTORE_PASSWORD') ?: 'eltigre-adventures'
+            keyAlias System.getenv('KEY_ALIAS') ?: 'eltigre'
+            keyPassword System.getenv('KEY_PASSWORD') ?: 'eltigre-adventures'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main { assets.srcDirs += gameAssets.get().asFile }
+    }
+}
+
+def copyGame = tasks.register('copyGame', Copy) {
+    from(gameHtml) { rename { 'index.html' } }
+    into(gameAssets.map { it.dir('www') })
+    doFirst {
+        if (!gameHtml.exists()) throw new GradleException('el-tigre-adventures.html not found: run "npm run build" in the repository root first.')
+    }
+}
+tasks.named('preBuild') { dependsOn copyGame }

@@ -1,0 +1,77 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'android/**'
+      - 'build.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build the game (single HTML file)
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build signed APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "../ElTigreAdventures-1.0.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElTigreAdventures-1.0.${{ github.run_number }}
+          path: ElTigreAdventures-*.apk
+
+      - name: Publish release with the APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-1.0.${{ github.run_number }}
+          name: El Tigre Adventures — Android 1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: ElTigreAdventures-*.apk
+          body: |
+            **Como instalar no Android**
+            1. No celular, baixe o arquivo `ElTigreAdventures-1.0.${{ github.run_number }}.apk` abaixo (em *Assets*).
+            2. Abra o arquivo baixado. Se o Android pedir, permita "instalar apps desconhecidos" para o navegador ou gerenciador de arquivos.
+            3. Toque em **Instalar** e abra **El Tigre Adventures**.
+
+            Versões novas instalam por cima da anterior e mantêm o progresso. O jogo roda offline, na horizontal, com controles de toque ou controle Bluetooth.
+
+            Commit: ${{ github.sha }}
