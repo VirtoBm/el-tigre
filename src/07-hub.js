@@ -543,6 +543,10 @@ $('hubBrand').querySelector('.hub-logo').innerHTML = logoCopy('hublogo');
 $('titleScreen').querySelector('.logo').innerHTML = logoCopy('titlelogo');
 $('logo-template').remove();
 openHub();
-if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
+if (location.search.includes('pool')) {
+  // Test shortcut (?pool): jump straight into phase 2 as Japa with his PlayStation controller.
+  meta.hero = 'japa'; meta.weapon = HERO_WEAPON_AFFINITY.japa;
+  game.state = 'hub'; startRun(); startPoolPhase();
+} else if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 requestAnimationFrame(frame);
 if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, startPoolPhase, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns };
