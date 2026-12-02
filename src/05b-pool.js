@@ -20,7 +20,7 @@ function enemyLayerY(e) {
 }
 function setPoolMode(on) {
   pool.active = on; pool.view = 0; pool.diveCd = 0; pool.overlay = -1; pool.waterMat = null; pool.ripple = null;
-  pool.vents.length = 0; pool.airBubbles.length = 0;
+  pool.vents.length = 0; pool.airBubbles.length = 0; pool.camFocus = null;
   player.layer = on ? 'surface' : null; player.layerView = 0; player.air = 1;
   scene.background.set(on ? POOL_SKY : DRY_SKY); scene.fog.color.set(on ? POOL_SKY : DRY_SKY);
   $('underwater').style.opacity = 0; $('airWrap').classList.toggle('hidden', !on);
@@ -191,6 +191,8 @@ function buildPoolExit(ex) {
 function buildPoolRoom(type, exits) {
   clearWorld();
   poolBasin(); poolDeckDecor(); poolFloorDecor();
+  pool.leleoDeck = pool.leleoProp = pool.camFocus = null;
+  if (type === 'poolBoss') buildLeleoDeck();
   for (const ex of exits) buildPoolExit(ex);
   world.reserved.push({ x: 0, z: D - 2, r: 3.4 });
   for (const ex of exits) world.reserved.push({ x: ex.x, z: -D + 1.2, r: 3 });
@@ -668,63 +670,91 @@ function aiPolvo(e, dt) {
   }
 }
 
-// ================= final boss: Iara =================
-// She starts as a girl in a bikini lounging on a float at the surface. At 70% of her life she dives and comes
-// back as Iara Piranhona, a giant toothy fish that hunts on the floor and breaches through the surface.
-function buildIaraGirl() {
-  const root = new THREE.Group(), float = new THREE.Group(); root.add(float);
-  part('box', '#7bdff2', 1.3, 0.3, 2.8, 0, 0.1, 0, float);
-  part('box', '#b2f7ef', 1.15, 0.24, 0.6, 0, 0.32, -1.05, float);
-  for (const z of [-0.5, 0.15, 0.8]) part('box', '#f7aef8', 1.32, 0.31, 0.24, 0, 0.1, z, float);
-  const girl = buildKid({ skin: '#c98b5e', shirt: '#c98b5e', stripe: '#ff3c8e', shorts: '#ff3c8e', socks: '#c98b5e', shoes: '#ffd166', hair: '#2e1a12', longMessyHair: true, glassesRect: true, roundEyes: true, slim: true });
+// ================= final boss: CrazyLeleo Bêbado =================
+// He starts drunk, staggering on a wooden deck over the north end of the pool. The deck breaks under him, he
+// sinks, the water boils… and he comes back up as a giant flying bee: stings, pollen rain and a swarm of bees.
+function leleoDeckZ() { return -D + 1.6; }
+function buildLeleoDeck() {
+  const g = new THREE.Group(); g.position.set(0, 0, -D); world.group.add(g);
+  const woods = ['#b07a45', '#9c6a3a', '#a8723f'];
+  for (let i = 0; i < 8; i++) part('box', woods[i % 3], 3, 0.14, 0.52, rand(-0.04, 0.04), 0.6, -0.6 + i * 0.56, g);
   for (const s of [-1, 1]) {
-    part('sph', '#ff3c8e', 0.1, 0.09, 0.07, s * 0.1, 0.93, 0.22, girl.body);
-    part('box', '#1b1b1b', 0.17, 0.11, 0.02, s * 0.14, 0.003, 0.41, girl.head);
+    part('box', '#7a5230', 0.14, 0.18, 4.6, s * 1.44, 0.48, 1.4, g);
+    for (const z of [0.4, 2.2, 3.6]) part('cyl', '#6b4a2b', 0.12, POOL_DEPTH + 0.6, 0.12, s * 1.3, 0.5 - (POOL_DEPTH + 0.6) / 2, z, g);
   }
-  part('box', '#d62828', 0.11, 0.03, 0.02, 0, -0.17, 0.39, girl.head);
-  part('sph', '#ffbe0b', 0.1, 0.1, 0.06, 0.33, 0.22, 0.18, girl.head);
-  girl.root.scale.setScalar(1.15); girl.root.position.set(0, -0.28, 0.05); root.add(girl.root);
-  return { root, float, girl, body: girl.body, head: girl.head, arms: girl.arms, legs: girl.legs, hand: girl.hand };
+  // a cooler full of cans and a few empties lying around
+  part('box', '#e63946', 0.8, 0.5, 0.55, 1.0, 0.92, 0.1, g); part('box', '#f8f9fa', 0.84, 0.1, 0.59, 1.0, 1.2, 0.1, g);
+  for (const [x, z, r] of [[-0.9, 0.6, 0.3], [-0.5, 2.6, 1.2], [0.7, 3.2, 2.1]]) { const c = part('cyl', '#c1121f', 0.09, 0.24, 0.09, x, 0.79, z, g); c.rotation.set(Math.PI / 2, r, 0); }
+  // until the fight starts he is just part of the scenery, swaying on the deck
+  const prop = buildLeleoDrunk(); prop.root.position.set(0, 0.66, 1.6); prop.root.rotation.y = 0; g.add(prop.root);
+  world.animated.push((t) => { if (!prop.root.parent) return; prop.body.rotation.z = Math.sin(t * 2.1) * 0.22; prop.head.rotation.z = Math.sin(t * 1.4 + 1) * 0.3; prop.root.position.x = Math.sin(t * 1.1) * 0.3; prop.arms[0].rotation.x = Math.sin(t * 0.9) > 0.7 ? -2.5 : -0.5; });
+  pool.leleoDeck = g; pool.leleoProp = prop.root; pool.camFocus = { x: 0, z: -D + 0.6 };
+  return g;
 }
-function buildPiranhona() {
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const red = M('#e4572e', { roughness: 0.55 }), dark = M('#a83218', { roughness: 0.6 }), belly = M('#f6bd60', { roughness: 0.7 });
-  part('sph', red, 1.25, 1.15, 1.9, 0, 1.2, 0, body);
-  part('sph', belly, 1.05, 0.8, 1.6, 0, 0.85, 0.15, body);
-  part('sph', dark, 0.95, 0.6, 1.55, 0, 1.78, -0.1, body);
-  for (let i = 0; i < 7; i++) part('cone', '#fffdf5', 0.1, 0.32, 0.1, -0.6 + i * 0.2, 0.86, 1.62 - Math.abs(i - 3) * 0.05, body).rotation.x = Math.PI;
-  const jaw = new THREE.Group(); jaw.position.set(0, 0.75, 0.95); body.add(jaw);
-  part('sph', belly, 0.95, 0.36, 0.95, 0, -0.08, 0.45, jaw);
-  for (let i = 0; i < 7; i++) part('cone', '#fffdf5', 0.1, 0.34, 0.1, -0.6 + i * 0.2, 0.22, 1.12 - Math.abs(i - 3) * 0.06, jaw);
+function breakLeleoDeck(x, z) {
+  const g = pool.leleoDeck; if (!g) return;
+  pool.leleoDeck = null; world.group.remove(g); disposeOwn(g);
+  AudioSys.sfx('wood'); AudioSys.sfx('crash'); addShake(0.6);
+  withLayer('surface', () => {
+    burst(x, 0.7, z, ['#b07a45', '#9c6a3a', '#7a5230', '#ffffff'], 34, 7, 0.24, 0.8, -12, 6);
+    for (let i = 0; i < 6; i++) {
+      const plank = new THREE.Group(); part('box', pick(['#b07a45', '#9c6a3a']), 1.4, 0.12, 0.4, 0, 0, 0, plank);
+      const tx = x + rand(-4, 4), tz = clamp(z + rand(-0.5, 4), -D + 0.8, D - 1);
+      lob({ fromX: x + rand(-1, 1), fromZ: z + rand(-0.5, 1.5), toX: tx, toZ: tz, dur: rand(0.6, 0.95), h: rand(1.5, 3), y0: 0.7, mesh: plank,
+        onLand: (lx, lz) => burst(lx, 0.2, lz, ['#ffffff', '#90e0ef'], 8, 3, 0.18, 0.4) });
+    }
+  });
+}
+function leleoCan(parent) {
+  const can = new THREE.Group(); parent.add(can);
+  part('cyl', '#c1121f', 0.09, 0.24, 0.09, 0, -0.06, 0.06, can); part('cyl', '#d9d9d9', 0.085, 0.03, 0.085, 0, 0.07, 0.06, can);
+  return can;
+}
+function drunkFace(head) {
+  for (const s of [-1, 1]) part('sph', '#ff6b6b', 0.09, 0.06, 0.03, s * 0.22, -0.1, 0.36, head);
+  part('sph', '#e05252', 0.075, 0.065, 0.06, 0, -0.03, 0.42, head);
+}
+function buildLeleoDrunk() {
+  const k = buildKid(heroLook('crazyleleo'));
+  drunkFace(k.head); k.can = leleoCan(k.hand);
+  k.root.scale.setScalar(1.15); k.form = 'drunk';
+  return k;
+}
+function buildLeleoBee() {
+  const k = buildKid(heroLook('crazyleleo', 'abelha'));
+  drunkFace(k.head); k.can = leleoCan(k.hand);
+  const sting = new THREE.Group(); sting.position.set(0, 0.62, -0.24); k.body.add(sting);
+  part('sph', '#f7c948', 0.24, 0.22, 0.26, 0, 0, -0.1, sting);
+  part('box', '#252525', 0.4, 0.07, 0.3, 0, 0.02, -0.12, sting);
+  part('cone', '#252525', 0.08, 0.42, 0.08, 0, 0, -0.5, sting).rotation.x = -Math.PI / 2;
+  const glass = M('#effaff', { transparent: true, opacity: 0.6, roughness: 0.15, depthWrite: false });
+  k.wings = [];
   for (const s of [-1, 1]) {
-    part('sph', '#ffffff', 0.3, 0.3, 0.22, s * 0.62, 1.58, 1.22, body);
-    part('sph', '#1b1b1b', 0.13, 0.15, 0.1, s * 0.66, 1.55, 1.4, body);
-    const brow = part('box', '#5c1a0b', 0.42, 0.09, 0.08, s * 0.58, 1.9, 1.3, body); brow.rotation.z = s * 0.45;
+    const piv = new THREE.Group(); piv.position.set(s * 0.15, 1.05, -0.24); k.body.add(piv);
+    const w = part('sph', glass, 0.55, 0.05, 0.3, s * 0.55, 0.12, -0.12, piv); w.rotation.y = s * 0.35;
+    k.wings.push(piv);
   }
-  part('cone', dark, 0.16, 0.95, 0.8, 0, 2.5, -0.35, body).rotation.x = -0.3;
-  const fins = [];
-  for (const s of [-1, 1]) { const piv = new THREE.Group(); piv.position.set(s * 1.15, 0.9, 0.2); body.add(piv); part('sph', dark, 0.55, 0.12, 0.38, s * 0.4, 0, 0, piv); fins.push(piv); }
-  const tail = new THREE.Group(); tail.position.set(0, 1.2, -1.75); body.add(tail);
-  for (const s of [-1, 1]) { const lobe = part('cone', dark, 0.2, 1.1, 0.6, 0, s * 0.45, -0.45, tail); lobe.rotation.x = -Math.PI / 2 + s * 0.65; }
-  root.scale.setScalar(1.5);
-  return { root, body, jaw, tail, fins };
+  k.sting = sting; k.root.scale.setScalar(2.4); k.form = 'bee';
+  return k;
 }
-function animIara(e, dt) {
-  const d = e.data, r = e.rig;
-  if (d.form === 'fish') {
-    r.tail.rotation.y = Math.sin(e.anim * (e.state === 'whirl' ? 15 : 7)) * 0.5;
-    r.fins.forEach((f, i) => { f.rotation.z = (i ? -1 : 1) * (0.35 + Math.sin(e.anim * 6) * 0.25); });
-    const open = ['bite', 'biteAim', 'breach', 'breachWind', 'whirl'].includes(e.state);
-    r.jaw.rotation.x = damp(r.jaw.rotation.x, open ? 0.65 : 0.1 + Math.sin(e.anim * 2.5) * 0.05, 14, dt);
-    r.body.rotation.z = e.state === 'flop' ? Math.sin(e.anim * 12) * 0.45 : Math.sin(e.anim * 2) * 0.05;
-    if (e.state !== 'breach') r.body.rotation.x = damp(r.body.rotation.x, 0, 8, dt);
+function animLeleo(e, dt) {
+  const r = e.rig, d = e.data, t = e.anim;
+  if (r.form === 'bee') {
+    r.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (0.25 + Math.sin(t * 48) * 0.45); });
+    r.legs[0].rotation.x = 0.35 + Math.sin(t * 3) * 0.25; r.legs[1].rotation.x = 0.35 - Math.sin(t * 3) * 0.25;
+    r.body.rotation.z = Math.sin(t * 1.7) * 0.14;
+    r.body.rotation.x = e.state === 'sting' || e.state === 'stab' ? -0.55 : e.windup ? 0.25 : 0.12;
+    r.arms[0].rotation.set(e.state === 'swig' ? -2.6 : -0.9 + Math.sin(t * 2.2) * 0.3, 0, -0.2);
+    r.arms[1].rotation.set(e.windup ? -2.7 + Math.sin(t * 20) * 0.2 : -0.4 + Math.sin(t * 2.6) * 0.4, 0, 0.35);
+    r.head.rotation.z = Math.sin(t * 1.3 + 0.6) * 0.2;
     return;
   }
-  r.float.rotation.z = Math.sin(e.anim * 1.6) * 0.04; r.float.position.y = Math.sin(e.anim * 2) * 0.04;
-  r.legs[0].rotation.x = r.legs[1].rotation.x = -1.42;
-  if (e.windup || e.state === 'transform') { r.arms[0].rotation.set(-2.3, 0, 0); r.arms[1].rotation.set(-2.3 + Math.sin(e.anim * 9) * 0.2, 0, 0); }
-  else { r.arms[0].rotation.set(-2.7, 0, -0.55); r.arms[1].rotation.set(-2.7, 0, 0.55); }
-  r.body.rotation.x = -0.12;
+  // drunk on the deck: wobbly steps, swigs from the can, head lolling
+  const step = d.step || 0;
+  animKid(r, Math.min(1, step), t * 5);
+  r.body.rotation.z = Math.sin(t * 2.1) * 0.22; r.head.rotation.z = Math.sin(t * 1.4 + 1) * 0.3;
+  r.arms[0].rotation.set(d.swig > 0 ? -2.5 : -0.5 + Math.sin(t * 2) * 0.3, 0, -0.2);
+  if (d.fall) { r.arms[0].rotation.set(-3, 0, -0.6); r.arms[1].rotation.set(-3, 0, 0.6); r.legs[0].rotation.x = -0.8; r.legs[1].rotation.x = 0.6; r.body.rotation.x = -0.4; }
 }
 function swapEnemyModel(e, rig) {
   scene.remove(e.root); disposeOwn(e.root);
@@ -732,188 +762,157 @@ function swapEnemyModel(e, rig) {
   e.mats = ownMaterials(e.root).filter((m) => m.emissive); e.baseScale = e.root.scale.x;
   e.er = e.eg = e.eb = -1; e.fadeOp = undefined;
 }
-function iaraSummon(e) {
-  if (enemies.filter((o) => !o.dead).length >= 7) return;
-  const list = player.layer === 'deep' ? ['aguaViva', 'mergulhador'] : ['patinho', 'patinho', 'patinho'];
-  for (const t of list) { const s = randomSpawnSpot(5); queueSpawn(t, s.x, s.z); }
+function hic(e) { floatText(e.pos.x + rand(-0.4, 0.4), 2.4 + e.yOff + (e.rig.form === 'bee' ? 3 : 0), e.pos.z, 'hic!', 'info'); AudioSys.sfx('squeak'); }
+// The intro is scripted on the enemy itself; he can't be hurt until he comes back up as a bee.
+function leleoIntro(e, d, dt) {
+  d.it = (d.it || 0) + dt; const t = d.it, deckY = 0.66;
+  e.vel.set(0, 0, 0); e.face = Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
+  if (t < 2.4) {
+    // staggering on the deck
+    e.pos.x = Math.sin(t * 1.9) * 0.8; e.pos.z = leleoDeckZ() + Math.sin(t * 1.3) * 0.4; e.yOff = deckY;
+    d.step = 0.7; d.swig = Math.max(0, (d.swig || 0) - dt);
+    if (!d.h1 && t > 0.5) { d.h1 = true; hic(e); }
+    if (!d.s1 && t > 1.0) { d.s1 = true; d.swig = 0.6; AudioSys.sfx('can'); }
+    if (!d.h2 && t > 1.7) { d.h2 = true; hic(e); }
+    return;
+  }
+  if (t < 2.75) { d.step = 0; e.yOff = deckY + Math.sin((t - 2.4) / 0.35 * Math.PI) * 0.9; return; } // jumps…
+  if (!d.broke) { d.broke = true; d.fall = true; breakLeleoDeck(e.pos.x, e.pos.z); showBanner('CRAAAACK!', 'O deque não aguentou…', 1.3); }
+  if (t < 3.15) { e.yOff = lerp(deckY, -2.4, (t - 2.75) / 0.4); return; } // …and falls through the boards
+  if (!d.sank) {
+    d.sank = true; e.root.visible = false; e.yOff = 0;
+    e.pos.set(0, 0, leleoDeckZ() + 2.6);
+    AudioSys.sfx('splash'); AudioSys.sfx('dive');
+    burst(0, 0.3, leleoDeckZ() + 1.2, ['#ffffff', '#90e0ef'], 34, 7, 0.3, 0.7, -9, 7);
+    teleCircle(e.pos.x, e.pos.z, 3.6, 1.8, '#ffd166');
+  }
+  if (t < 5.0) {
+    // the water boils where he sank
+    const k = (t - 3.15) / 1.85; d.bub = (d.bub || 0) - dt;
+    for (let i = 0; i < 3; i++) { const a = rand(0, TAU), rr = rand(0, 1 + k * 2.6); particle(e.pos.x + Math.sin(a) * rr, 0.1, e.pos.z + Math.cos(a) * rr, 0, rand(2, 4 + k * 4), 0, pick(['#ffffff', '#e0fbff', '#ffd166']), rand(0.14, 0.3), 0.5, -6); }
+    if (d.bub <= 0) { d.bub = 0.22 - k * 0.12; AudioSys.sfx('bubble'); addShake(0.05 + k * 0.15); }
+    return;
+  }
+  if (!d.risen) {
+    d.risen = true; swapEnemyModel(e, buildLeleoBee());
+    e.name = 'CrazyLeleo Abelhudo'; e.r = 1.6; e.yOff = -3;
+    AudioSys.sfx('splash'); AudioSys.sfx('bossIntro'); addShake(0.9); zoomPunch(0.8);
+    burst(e.pos.x, 0.4, e.pos.z, ['#ffffff', '#90e0ef', '#ffd166', '#252525'], 50, 9, 0.32, 0.9, -9, 9);
+    hazardRing(e.pos.x, e.pos.z, 7, 8, 10, '#caf0f8', 'surface');
+  }
+  e.yOff = lerp(-3, LELEO_HOVER, Math.min(1, (t - 5.0) / 0.8));
+  if (t >= 5.8) {
+    d.invuln = false; d.intro = false; e.state = 'rest'; e.t = 0.8; d.i = -1; pool.camFocus = null;
+    showBanner('CRAZYLELEO ABELHUDO!', 'Ferroadas, chuva de pólen e um enxame de abelhas!', 3);
+  }
 }
-function aiIara(e, dt) {
+const LELEO_HOVER = 1.1;
+const LELEO_SET = ['sting', 'pollen', 'volley', 'sting', 'swarm', 'pollen', 'volley'];
+function leleoSwarm(e, n) {
+  const alive = enemies.filter((o) => !o.dead).length + pendingSpawns.length;
+  for (let i = 0; i < Math.min(n, 9 - alive); i++) {
+    const a = rand(0, TAU), x = clamp(e.pos.x + Math.sin(a) * 2.5, -W + 1.5, W - 1.5), z = clamp(e.pos.z + Math.cos(a) * 2.5, -D + 1.5, D - 1.5);
+    queueSpawn('abelhinha', x, z, 0.35 + i * 0.12);
+  }
+}
+function leleoPollen(e, enraged) {
+  // golden pollen clumps rain on the surface: some on the player, the rest scattered around
+  const n = enraged ? 8 : 5;
+  for (let i = 0; i < n; i++) {
+    const lead = i < 2, x = clamp(lead ? player.pos.x + player.vel.x * 0.5 * i : rand(-W + 2, W - 2), -W + 1, W - 1), z = clamp(lead ? player.pos.z + player.vel.z * 0.5 * i : rand(-D + 2, D - 2), -D + 1, D - 1);
+    const delay = 1.0 + i * 0.12, r = 1.9;
+    teleCircle(x, z, r, delay, '#ffd166');
+    for (let k = 0; k < 5; k++) later(delay * (0.25 + k * 0.15), () => particle(x + rand(-r, r) * 0.6, 7, z + rand(-r, r) * 0.6, 0, -6, 0, pick(['#ffd166', '#ffbe0b', '#fff3b0']), 0.22, 1.1, -10, 0));
+    later(delay, () => {
+      burst(x, 0.4, z, ['#ffd166', '#ffbe0b', '#fff3b0'], 16, 4, 0.22, 0.6, -6, 3);
+      AudioSys.sfx('honey');
+      if (Math.hypot(player.pos.x - x, player.pos.z - z) < r + player.r * 0.5) hurtPlayer(12, x, z, 'surface');
+    });
+  }
+}
+function aiLeleo(e, dt) {
   const d = e.data, tp = toP(e);
-  if (e.state === 'transform') {
-    e.vel.set(0, 0, 0); const k = 1 - Math.max(0, e.t) / 2.4;
-    if (k < 0.35) e.yOff = Math.sin(k / 0.35 * Math.PI) * 2.4;
-    else if (!d.swapped) {
-      d.swapped = true; e.yOff = 0; d.form = 'fish';
-      swapEnemyModel(e, buildPiranhona());
-      e.name = 'Iara Piranhona'; e.r = 1.9; e.swimY = -1.7; e.layer = 'deep'; d.layerSpeed = 1.2;
-      AudioSys.sfx('splash'); AudioSys.sfx('chomp'); addShake(0.8);
-      withLayer('surface', () => { burst(e.pos.x, 0.4, e.pos.z, ['#ffffff', '#90e0ef', '#ff3c8e'], 40, 8, 0.3, 0.8, -9, 8); hazardRing(e.pos.x, e.pos.z, 7, 8, 10, '#caf0f8', 'surface'); });
-      withLayer('deep', () => burst(e.pos.x, 1.5, e.pos.z, '#e0fbff', 30, 4, 0.18, 1, 2, 2));
-    }
-    if (e.t <= 0) {
-      d.invuln = false; e.state = 'hunt'; e.t = 1.2; d.stalk = 0; d.cycle = 0;
-      showBanner('IARA PIRANHONA!', 'Ela caça no fundo e salta para morder quem está na superfície.', 3);
-    }
-    return;
-  }
-  if (d.form !== 'fish') {
-    if (e.hp <= e.maxHp * 0.7) {
-      d.invuln = true; e.state = 'transform'; e.t = 2.4; e.windup = true;
-      for (const pr of projs) if (pr.owner === 'e') pr.dead = true;
-      showBanner('Tchibum!', 'A moça do biquíni mergulhou… tem algo enorme lá no fundo!', 2.4); AudioSys.sfx('kiss');
-      return;
-    }
-    switch (e.state) {
-      case 'chase':
-        e.face = tp.a; d.side ??= 1; if (Math.random() < 0.004) d.side *= -1;
-        if (tp.d < 6) chase(e, tp.a + Math.PI, 0.7); else if (tp.d > 10) chase(e, tp.a, 0.7); else chase(e, tp.a + d.side * Math.PI / 2, 0.5);
-        if (e.t <= 0) {
-          const next = ['kiss', 'lotion', 'kiss', 'splash', 'summon'][(d.i = (d.i ?? -1) + 1) % 5];
-          if (next === 'kiss') { e.state = 'kissWind'; e.t = 0.55; AudioSys.sfx('kiss'); }
-          else if (next === 'lotion') { e.state = 'lotion'; e.t = 0.45; d.n = 3; }
-          else if (next === 'splash') { e.state = 'splashWind'; e.t = 0.7; teleCircle(e.pos.x, e.pos.z, 3.4, 0.7, '#4cc9f0'); }
-          else { e.state = 'summonWind'; e.t = 0.6; }
-        }
-        break;
-      case 'kissWind': e.vel.set(0, 0, 0); e.windup = true; e.face = tp.a;
-        if (e.t <= 0) {
-          for (let k = -3; k <= 3; k++) { const a = tp.a + k * 0.17; spawnProj({ owner: 'e', x: e.pos.x + Math.sin(a), z: e.pos.z + Math.cos(a), y: 1.1, vx: Math.sin(a) * 9, vz: Math.cos(a) * 9, r: 0.28, dmg: 9, life: 2.4, kind: 'heart' }); }
-          e.state = 'rest'; e.t = 0.6;
-        }
-        break;
-      case 'lotion': e.vel.set(0, 0, 0); e.windup = true;
-        if (e.t <= 0) {
-          const tx = clamp(player.pos.x + player.vel.x * 0.4 + rand(-1.5, 1.5), -W + 1, W - 1), tz = clamp(player.pos.z + player.vel.z * 0.4 + rand(-1.5, 1.5), -D + 1, D - 1);
-          teleCircle(tx, tz, 2, 0.8, '#ffbe0b');
-          const bottle = new THREE.Group(); part('cyl', '#ff9f1c', 0.14, 0.42, 0.14, 0, 0, 0, bottle); part('cyl', '#f8f9fa', 0.08, 0.1, 0.08, 0, 0.26, 0, bottle);
-          lob({ fromX: e.pos.x, fromZ: e.pos.z, toX: tx, toZ: tz, dur: 0.8, h: 4, y0: 1.4, mesh: bottle, onLand: (x, z) => {
-            burst(x, 0.3, z, ['#fff3b0', '#ffbe0b', '#ffffff'], 14, 4, 0.2, 0.5); AudioSys.sfx('splash');
-            if (Math.hypot(player.pos.x - x, player.pos.z - z) < 2 + player.r * 0.5) hurtPlayer(14, x, z, 'surface');
-          } });
-          if (--d.n > 0) e.t = 0.35; else { e.state = 'rest'; e.t = 0.7; }
-        }
-        break;
-      case 'splashWind': e.vel.set(0, 0, 0); e.windup = true;
-        if (e.t <= 0) {
-          AudioSys.sfx('splash'); burst(e.pos.x, 0.3, e.pos.z, ['#ffffff', '#90e0ef'], 26, 6, 0.25, 0.6, -9, 6);
-          if (tp.d < 3.4 + player.r) hurtPlayer(15, e.pos.x, e.pos.z, 'surface');
-          hazardRing(e.pos.x, e.pos.z, 10, 8, 11, '#90e0ef', 'surface'); e.state = 'rest'; e.t = 0.8;
-        }
-        break;
-      case 'summonWind': e.vel.set(0, 0, 0); e.windup = true; if (e.t <= 0) { iaraSummon(e); e.state = 'rest'; e.t = 0.6; } break;
-      default: e.vel.multiplyScalar(0.85); if (e.t <= 0) { e.state = 'chase'; e.t = rand(1.1, 1.7); }
-    }
-    return;
-  }
-  aiPiranhona(e, d, tp, dt);
-}
-// Spinning whirlpool arms on the surface with dark water in the middle, where her jaws come up.
-function whirlpoolFx(x, z, dur) {
-  withLayer('surface', () => {
-    const g = new THREE.Group(); g.position.set(x, 0.06, z);
-    const geos = [];
-    for (let i = 0; i < 3; i++) {
-      const geo = new THREE.RingGeometry(1.6, 7.2, 32, 1, i * TAU / 3, 1.5).rotateX(-Math.PI / 2); geos.push(geo);
-      g.add(new THREE.Mesh(geo, basicMat('#e0fbff', 0.32)));
-    }
-    const core = new THREE.Mesh(circGeo, basicMat('#0b3d5c', 0.55)); core.scale.setScalar(2.2); core.position.y = 0.01; g.add(core);
-    addFx(g, dur, (o) => { const k = o.t / o.dur; g.rotation.y -= 0.09; g.scale.setScalar(0.4 + Math.min(1, k * 4) * 0.6); for (const m of g.children) m.material.opacity = (m === core ? 0.55 : 0.32) * Math.min(1, (1 - k) * 5); }, () => geos.forEach((geo) => geo.dispose()));
-  });
-}
-function startBreach(e, x, z, warn) {
-  const d = e.data; d.tx = x; d.tz = z; e.state = 'breachWind'; e.t = warn; d.locked = false;
-}
-// Piranhona: hunts on the floor, stalks under swimmers and breaches through the surface to bite them.
-function aiPiranhona(e, d, tp, dt) {
-  const enraged = e.hp < e.maxHp * 0.4;
-  if (enraged && !d.enraged) { d.enraged = true; showBanner('Piranhona furiosa!', 'Saltos em sequência e um redemoinho no meio da piscina.', 2.4); addShake(0.6); }
+  if (d.intro !== false) { d.invuln = true; d.intro = true; leleoIntro(e, d, dt); return; }
+  const enraged = e.hp < e.maxHp * 0.45;
+  if (enraged && !d.enraged) { d.enraged = true; showBanner('Leleo de ressaca!', 'Mais ferroadas, mais pólen e o enxame inteiro!', 2.4); addShake(0.6); hic(e); }
+  // hovering, drunk: the bob never stops
+  if (e.state !== 'stab') e.yOff = damp(e.yOff, LELEO_HOVER + Math.sin(e.anim * 2.4) * 0.25, 6, dt);
+  d.deepT = player.layer === 'deep' ? (d.deepT || 0) + dt : 0;
   switch (e.state) {
-    case 'hunt':
+    case 'chase': {
+      // weaves around the player at mid range instead of walking straight
+      const wobble = Math.sin(e.anim * 1.3 + e.seed) * 0.9;
       e.face = tp.a;
-      if (e.layer !== 'deep') { e.layer = 'deep'; d.layerSpeed = 2.5; }
-      if (player.layer === 'deep') {
-        chase(e, tp.a, enraged ? 1.2 : 1); d.stalk = 0;
-        if (e.t <= 0 && tp.d < 11) {
-          d.cycle++;
-          if (enraged && d.cycle % 4 === 0) { e.state = 'whirl'; e.t = 3.2; d.ang = Math.atan2(e.pos.x, e.pos.z + 1); d.tick = 0; AudioSys.sfx('dive'); whirlpoolFx(0, -1, 3.2); }
-          else if (d.cycle % 3 === 0) { e.state = 'bubbleWind'; e.t = 0.6; d.n = enraged ? 3 : 2; }
-          else { e.state = 'biteAim'; e.t = enraged ? 0.45 : 0.6; d.dir = tp.a; teleRect(e.pos.x, e.pos.z, d.dir, 10, 2.6, e.t, '#ff3b30'); AudioSys.sfx('chomp'); }
-        }
-      } else {
-        // the player is swimming: her shadow follows them under the water before the breach
-        chase(e, tp.a, tp.d > 2 ? 1.6 : 0.3);
-        d.stalk = (d.stalk || 0) + dt;
-        if (d.stalk > (enraged ? 0.9 : 1.6)) { d.stalk = 0; startBreach(e, player.pos.x, player.pos.z, 1.05); }
-      }
-      break;
-    case 'biteAim': e.vel.set(0, 0, 0); e.windup = true; e.face = d.dir; if (e.t <= 0) { e.state = 'bite'; e.t = 0.55; e.hitDone = false; } break;
-    case 'bite':
-      e.vel.set(Math.sin(d.dir) * (enraged ? 28 : 24), 0, Math.cos(d.dir) * (enraged ? 28 : 24)); e.face = d.dir; touchHurt(e, 22);
-      if ((e.hitWall && e.t < 0.45) || e.t <= 0) { e.state = 'rest'; e.t = enraged ? 0.5 : 0.85; }
-      break;
-    case 'bubbleWind': e.vel.set(0, 0, 0); e.windup = true;
+      if (tp.d < 5) chase(e, tp.a + Math.PI + wobble, 0.8); else if (tp.d > 9) chase(e, tp.a + wobble * 0.5, 0.9); else chase(e, tp.a + Math.PI / 2 + wobble, 0.6);
+      if (Math.random() < dt * 0.25) hic(e);
+      if (d.deepT > (enraged ? 1 : 1.6)) { d.deepT = 0; e.state = 'stabAim'; e.t = 1.0; d.locked = false; AudioSys.sfx('honey'); break; }
       if (e.t <= 0) {
-        for (let k = 0; k < 14; k++) { const a = k / 14 * TAU + d.n * 0.2; spawnProj({ owner: 'e', x: e.pos.x, z: e.pos.z, y: 1.2, vx: Math.sin(a) * 7.5, vz: Math.cos(a) * 7.5, r: 0.32, dmg: 9, life: 2.6, kind: 'bubble' }); }
-        AudioSys.sfx('bubble'); if (--d.n > 0) e.t = 0.4; else { e.state = 'rest'; e.t = 0.7; }
-      }
-      break;
-    case 'breachWind': {
-      // boiling water and a shadow under the target, then a bite straight up through the surface
-      if (!d.locked && e.t > 0.55) { d.tx = player.pos.x; d.tz = player.pos.z; }
-      else if (!d.locked) { d.locked = true; withLayer('surface', () => teleCircle(d.tx, d.tz, 3.2, 0.55, '#ff3b30')); AudioSys.sfx('chomp'); }
-      e.vel.set((d.tx - e.pos.x) * 7, 0, (d.tz - e.pos.z) * 7); e.windup = d.locked;
-      if (Math.random() < 0.8) withLayer('surface', () => particle(e.pos.x + rand(-1.6, 1.6), 0.1, e.pos.z + rand(-1.6, 1.6), 0, rand(1, 2.5), 0, '#ffffff', 0.18, 0.4, -6));
-      if (e.t <= 0) {
-        e.pos.x = d.tx; e.pos.z = d.tz; e.vel.set(0, 0, 0);
-        e.layer = 'surface'; d.layerSpeed = 7; e.state = 'breach'; d.airT = e.t = 0.8; d.bit = false;
-        AudioSys.sfx('splash'); withLayer('surface', () => burst(e.pos.x, 0.3, e.pos.z, ['#ffffff', '#90e0ef'], 30, 7, 0.3, 0.7, -9, 8));
+        const next = LELEO_SET[(d.i = (d.i ?? -1) + 1) % LELEO_SET.length];
+        if (next === 'sting') { e.state = 'stingAim'; e.t = enraged ? 0.55 : 0.75; d.dir = tp.a; d.n = enraged ? 2 : 1; teleRect(e.pos.x, e.pos.z, d.dir, 11, 2.4, e.t, '#ff3b30'); AudioSys.sfx('honey'); }
+        else if (next === 'pollen') { e.state = 'swig'; e.t = 0.7; AudioSys.sfx('can'); }
+        else if (next === 'volley') { e.state = 'volley'; e.t = 0.6; d.n = enraged ? 3 : 2; }
+        else { e.state = 'swarmWind'; e.t = 0.8; AudioSys.sfx('spawn'); }
       }
       break;
     }
-    case 'breach': {
-      const k = 1 - Math.max(0, e.t) / d.airT;
-      e.vel.set(0, 0, 0); e.yOff = Math.sin(k * Math.PI) * 3.6 + 1.2 * Math.sin(Math.min(1, k * 3) * Math.PI / 2) * (1 - k);
-      e.rig.body.rotation.x = lerp(-0.9, 0.7, k);
-      if (!d.bit && k > 0.12) {
-        d.bit = true; AudioSys.sfx('chomp'); addShake(0.6);
-        if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < 3.2 + player.r) hurtPlayer(26, e.pos.x, e.pos.z, 'surface');
+    case 'stingAim': e.vel.set(0, 0, 0); e.windup = true; e.face = d.dir + Math.PI; if (e.t <= 0) { e.state = 'sting'; e.t = 0.5; e.hitDone = false; AudioSys.sfx('dash'); } break;
+    case 'sting':
+      // he turns around and charges stinger first
+      e.vel.set(Math.sin(d.dir) * 24, 0, Math.cos(d.dir) * 24); e.face = d.dir + Math.PI; touchHurt(e, 20);
+      if (Math.random() < 0.7) particle(e.pos.x, 0.2, e.pos.z, 0, 1.4, 0, '#ffffff', 0.25, 0.35, -3);
+      if ((e.hitWall && e.t < 0.4) || e.t <= 0) {
+        if (--d.n > 0) { d.dir = toP(e).a; e.state = 'stingAim'; e.t = 0.45; teleRect(e.pos.x, e.pos.z, d.dir, 11, 2.4, 0.45, '#ff3b30'); }
+        else { e.state = 'rest'; e.t = enraged ? 0.6 : 0.9; }
       }
+      break;
+    case 'swig': e.vel.set(0, 0, 0); e.windup = true; if (e.t <= 0) { hic(e); leleoPollen(e, enraged); e.state = 'rest'; e.t = 0.9; } break;
+    case 'volley': e.vel.set(0, 0, 0); e.windup = true; e.face = tp.a;
       if (e.t <= 0) {
-        e.yOff = 0; addShake(0.5); AudioSys.sfx('splash');
-        hazardRing(e.pos.x, e.pos.z, 8, 9, 12, '#caf0f8', 'surface');
-        burst(e.pos.x, 0.3, e.pos.z, ['#ffffff', '#90e0ef', '#4cc9f0'], 34, 8, 0.3, 0.7, -9, 7);
-        e.state = 'flop'; e.t = enraged ? 1.1 : 1.8;
+        const n = enraged ? 7 : 5;
+        for (let k = 0; k < n; k++) { const a = tp.a + (k - (n - 1) / 2) * 0.2; spawnProj({ owner: 'e', x: e.pos.x + Math.sin(a) * 1.4, z: e.pos.z + Math.cos(a) * 1.4, y: 1.4, vx: Math.sin(a) * 12, vz: Math.cos(a) * 12, r: 0.3, dmg: 10, life: 2.2, kind: 'stinger' }); }
+        AudioSys.sfx('eshoot');
+        if (--d.n > 0) e.t = 0.4; else { e.state = 'rest'; e.t = 0.7; }
       }
+      break;
+    case 'swarmWind': e.vel.set(0, 0, 0); e.windup = true;
+      if (Math.random() < 0.6) particle(e.pos.x + rand(-1.5, 1.5), 2.5 + rand(0, 2), e.pos.z + rand(-1.5, 1.5), 0, 1, 0, '#f7c948', 0.14, 0.4, 0);
+      if (e.t <= 0) { leleoSwarm(e, enraged ? 5 : 3); e.state = 'rest'; e.t = 0.6; }
+      break;
+    case 'stabAim': {
+      // the player is hiding at the bottom: he hovers over them and stabs the stinger through the water
+      e.windup = true;
+      if (!d.locked && e.t > 0.45) { d.tx = player.pos.x; d.tz = player.pos.z; }
+      else if (!d.locked) { d.locked = true; withLayer('deep', () => teleCircle(d.tx, d.tz, 2.6, 0.45, '#ff3b30')); }
+      e.vel.set((d.tx - e.pos.x) * 6, 0, (d.tz - e.pos.z) * 6); e.face = tp.a;
+      if (e.t <= 0) { e.pos.x = d.tx; e.pos.z = d.tz; e.vel.set(0, 0, 0); e.state = 'stab'; e.t = 0.7; d.hit = false; AudioSys.sfx('splash'); burst(e.pos.x, 0.3, e.pos.z, ['#ffffff', '#90e0ef'], 24, 6, 0.26, 0.6, -9, 6); }
       break;
     }
-    case 'flop':
-      // stranded at the surface for a moment: the window to hit her from above
-      e.vel.set(0, 0, 0); e.yOff = Math.abs(Math.sin(e.anim * 9)) * 0.3;
-      if (e.t <= 0) {
-        e.yOff = 0; e.layer = 'deep'; d.layerSpeed = 2.5; AudioSys.sfx('dive');
-        if (enraged && !d.double && player.layer === 'surface') { d.double = true; startBreach(e, player.pos.x, player.pos.z, 0.8); }
-        else { d.double = false; e.state = 'rest'; e.t = 0.6; }
+    case 'stab': {
+      const k = 1 - Math.max(0, e.t) / 0.7;
+      e.vel.set(0, 0, 0); e.yOff = LELEO_HOVER - Math.sin(Math.min(1, k * 1.6) * Math.PI) * 3.2;
+      if (!d.hit && k > 0.25) {
+        d.hit = true; addShake(0.5); AudioSys.sfx('chomp');
+        withLayer('deep', () => { burst(d.tx, 1, d.tz, '#e0fbff', 20, 5, 0.2, 0.7, 2, 2); shockRing(d.tx, d.tz, 3, 0.4, '#ffd166'); });
+        if (Math.hypot(player.pos.x - d.tx, player.pos.z - d.tz) < 2.6 + player.r) hurtPlayer(20, d.tx, d.tz, 'deep');
       }
-      break;
-    case 'whirl': {
-      // she circles the middle of the pool and drags everyone, on both layers, into the jaws in the centre
-      const cx = 0, cz = -1;
-      d.ang += dt * 3.4; e.pos.x = cx + Math.sin(d.ang) * 4.6; e.pos.z = cz + Math.cos(d.ang) * 4.6; e.vel.set(0, 0, 0);
-      e.face = d.ang + Math.PI / 2;
-      const dx = cx - player.pos.x, dz = cz - player.pos.z, l = Math.hypot(dx, dz) || 1;
-      if (player.dashT <= 0 && l > 0.5) { player.pos.x += dx / l * 3.3 * dt; player.pos.z += dz / l * 3.3 * dt; }
-      d.tick -= dt;
-      if (d.tick <= 0) {
-        d.tick = 0.5;
-        withLayer('surface', () => shockRing(cx, cz, 7, 0.5, '#caf0f8'));
-        if (l < 2.3) hurtPlayer(10, cx, cz, player.layer);
-      }
-      if (Math.random() < 0.9) { const a = rand(0, TAU), r = rand(1, 7); withLayer('surface', () => particle(cx + Math.sin(a) * r, 0.1, cz + Math.cos(a) * r, Math.cos(a) * 6, 0.3, -Math.sin(a) * 6, '#ffffff', 0.14, 0.45, 0, 0)); }
-      if (e.t <= 0) startBreach(e, cx, cz, 0.6);
+      if (e.t <= 0) { e.state = 'rest'; e.t = 0.8; }
       break;
     }
-    default: e.vel.multiplyScalar(0.85); if (e.t <= 0) { e.state = 'hunt'; e.t = rand(0.8, 1.4); }
+    default: e.vel.multiplyScalar(0.85); if (e.t <= 0) { e.state = 'chase'; e.t = enraged ? rand(0.9, 1.4) : rand(1.3, 1.9); }
   }
+}
+// The fight starts: the scenery Leleo on the deck becomes the real boss in the same spot.
+function spawnLeleoBoss() {
+  if (pool.leleoProp) { pool.leleoProp.parent?.remove(pool.leleoProp); disposeOwn(pool.leleoProp); pool.leleoProp = null; }
+  const e = withLayer('surface', () => spawnEnemy('leleoBebado', 0, leleoDeckZ()));
+  e.pop = 0; e.yOff = 0.66; e.data.intro = true; e.data.invuln = true;
+  return e;
+}
+// The swarm: small bees that hover over the water and dive at the player like the ducks.
+function buildMinionBee() { const root = buildBee(); root.scale.setScalar(2.2); return { root }; }
+function animMinionBee(e, dt) {
+  e.yOff = damp(e.yOff, 0.7 + Math.sin(e.anim * 6 + e.seed) * 0.18, 8, dt);
+  e.root.rotation.z = Math.sin(e.anim * 30) * 0.08;
 }
 
 Object.assign(ENEMY_DEFS, {
@@ -925,7 +924,8 @@ Object.assign(ENEMY_DEFS, {
   aguaViva: { name: 'Água-viva de Sacolinha', hp: 24, r: 0.6, speed: 2.3, cost: 2, layer: 'deep', build: buildBagJelly, ai: aiJelly, anim: animJelly },
   mergulhador: { name: 'Mergulhador de Snorkel', hp: 30, r: 0.55, speed: 4.4, cost: 2, layer: 'deep', build: buildSnorkelDiver, ai: aiDiver, anim: animDiver },
   djPolvo: { name: 'DJ Polvo', hp: 720, r: 2.3, speed: 0, heavy: true, elite: true, layer: 'both', swimY: -0.15, build: buildDjPolvo, ai: aiPolvo, anim: animPolvo },
-  iara: { name: 'Iara, a Moça do Biquíni', hp: 3000, r: 1.15, speed: 3, heavy: true, boss: true, layer: 'surface', swimY: -0.05, build: buildIaraGirl, ai: aiIara, anim: animIara },
+  abelhinha: { name: 'Abelha do Leleo', hp: 12, r: 0.45, speed: 5.4, cost: 1, layer: 'surface', swimY: 0, flying: true, cry: 'honey', build: buildMinionBee, ai: aiPigeon, anim: animMinionBee },
+  leleoBebado: { name: 'CrazyLeleo Bêbado', hp: 3000, r: 1.0, speed: 3.2, heavy: true, boss: true, flying: true, layer: 'surface', swimY: 0, build: buildLeleoDrunk, ai: aiLeleo, anim: animLeleo },
 });
 
 // ================= phase flow =================
@@ -983,7 +983,7 @@ function beginPoolEnding() {
   player.layer = 'surface';
   game.state = 'ending'; game.endingT = 0; game.endingKind = 'pool';
   $('bossBar').classList.add('hidden');
-  showBanner('A festa é sua!', `${heroDisplayName(player.hero)} venceu a Iara Piranhona e salvou a Pool Party do Japa 🎉`, 4.5);
+  showBanner('A festa é sua!', `${heroDisplayName(player.hero)} derrubou o CrazyLeleo Abelhudo e salvou a Pool Party do Japa 🎉`, 4.5);
 }
 function updatePoolEnding(dt) {
   game.endingT += dt;

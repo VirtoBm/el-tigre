@@ -972,6 +972,12 @@ function projMesh(kind, r) {
       const tip = new THREE.Mesh(SG.cone, mat); tip.scale.set(0.78, 0.85, 0.45); tip.rotation.x = Math.PI; tip.position.y = -0.38; m.add(tip);
       break;
     }
+    case 'stinger': {
+      m = new THREE.Group();
+      const tip = new THREE.Mesh(SG.cone, M('#252525')); tip.scale.set(0.35, 1.3, 0.35); tip.rotation.x = Math.PI / 2; tip.position.z = 0.4; m.add(tip);
+      const base = new THREE.Mesh(SG.sph, M('#f7c948', { emissive: '#ffbe0b', emissiveIntensity: 0.35 })); base.scale.set(0.4, 0.4, 0.55); m.add(base);
+      break;
+    }
     case 'bigball': m = new THREE.Mesh(ballGeo, ballMat); break;
     default: m = new THREE.Mesh(projGeo.pebble, M('#fff'));
   }
@@ -1017,6 +1023,7 @@ function updateProjs(dt) {
         }
       }
       if (pr.kind === 'bigball') { pr.y = pr.r + Math.abs(Math.sin(pr.t * 4)) * 1.2; pr.mesh.rotation.x += dt * 6; pr.mesh.rotation.z += dt * 3; }
+      else if (pr.kind === 'stinger') pr.mesh.rotation.y = Math.atan2(pr.vx, pr.vz);
       else pr.mesh.rotation.y += dt * 12;
       if (pr.kind === 'tennisball' && pr.burning && Math.random() < 0.85) particle(pr.x, pr.y, pr.z, rand(-0.5, 0.5), 1.2, rand(-0.5, 0.5), pick(['#ff7b32', '#ffd166', '#d62828']), 0.12, 0.35, -2);
       pr.mesh.position.set(pr.x, pr.y + layerOffset(pr.layer), pr.z);

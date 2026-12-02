@@ -6,7 +6,7 @@ const PHASE1_PLAN = ['combat', 'combat', 'combat', 'elite', 'combat', 'shop', 'c
 const POOL_PLAN = ['pool', 'pool', 'poolMid', 'pool', 'poolRest', 'pool', 'poolBoss'];
 const RUN_PLAN = [...PHASE1_PLAN, ...POOL_PLAN];
 const POOL_START = PHASE1_PLAN.length;
-const ROOM_ICONS = { combat: '⚔️', elite: '💀', shop: '🏪', rest: '⛲', boss: '🐕', army: '🪖', pool: '🏊', poolMid: '🐙', poolRest: '🍧', poolBoss: '👙' };
+const ROOM_ICONS = { combat: '⚔️', elite: '💀', shop: '🏪', rest: '⛲', boss: '🐕', army: '🪖', pool: '🏊', poolMid: '🐙', poolRest: '🍧', poolBoss: '🐝' };
 
 // Enemy health grows gently along the run; elites and bosses have hand-tuned pools.
 function enemyHpScale(room, def) {

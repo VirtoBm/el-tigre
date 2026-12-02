@@ -39,7 +39,7 @@ const REWARD_INFO = {
   army: () => ({ icon: '🚪', name: 'Portão da escola', color: '#ffd166' }),
   school: () => ({ icon: '🏫', name: 'Escola de Montería', color: '#4cc9f0' }),
   poolRest: () => ({ icon: '🍧', name: 'Quiosque do Açaí', color: '#c77dff' }),
-  poolBoss: () => ({ icon: '👙', name: 'A parte funda', color: '#ff3c8e' }),
+  poolBoss: () => ({ icon: '🐝', name: 'A parte funda', color: '#ffbe0b' }),
 };
 function rewardInfo(r) { return REWARD_INFO[r.kind](r); }
 function heroDisplayName(hero) { return HEROES[hero]?.name || 'Jorgito'; }
@@ -134,7 +134,7 @@ function updateHUD(dt) {
   } else if (game.begun && game.type === 'elite') wave = '💀 Derrote o chefe da turma';
   else if (game.begun && game.type === 'boss') wave = '🐕 Derrote El Reyna';
   else if (game.begun && game.type === 'poolMid') wave = '🐙 Derrote o DJ Polvo';
-  else if (game.begun && game.type === 'poolBoss') wave = '👙 Derrote a Iara';
+  else if (game.begun && game.type === 'poolBoss') wave = '🐝 Derrote o CrazyLeleo';
   setText($('waveInfo'), wave);
   $('waveInfo').classList.toggle('clear', game.cleared && !!wave);
   $('waveInfo').style.display = wave ? '' : 'none';
@@ -261,7 +261,7 @@ function makeExits() {
 const ROOM_TITLES = { combat: 'Praça arborizada', elite: 'Bosque de Montería', shop: 'Tienda de Doña Rosa', rest: 'Fonte dos Desejos', boss: 'Portão da escola', army: 'A escola está logo ali!',
   pool: 'Piscina do Japa', poolMid: 'Palco do DJ Polvo', poolRest: 'Quiosque do Açaí', poolBoss: 'A parte funda' };
 const ROOM_SUBS = { combat: 'Entre as árvores, siga para o norte', elite: 'Uma turma perigosa bloqueia o caminho', shop: 'Gaste seus pesos, mijo', rest: 'Respire um pouco', boss: 'O portão se abre depois de El Reyna', army: 'A Tia está com você — atravesse o portão',
-  pool: 'Mergulhe: tem inimigo na superfície e no fundo', poolMid: 'Grave na superfície, tentáculos no fundo', poolRest: 'Recupere o fôlego e gaste seus pesos', poolBoss: 'Tem uma moça de biquíni tomando sol no meio da piscina…' };
+  pool: 'Mergulhe: tem inimigo na superfície e no fundo', poolMid: 'Grave na superfície, tentáculos no fundo', poolRest: 'Recupere o fôlego e gaste seus pesos', poolBoss: 'Tem alguém cambaleando no deque…' };
 function enterRoom(def) {
   clearRoomObjects();
   game.type = def.type; game.reward = def.reward || null; game.cleared = false; game.begun = false; game.startT = 1.1; game.wave = 0; game.waves = []; game.breather = 0;
@@ -303,8 +303,8 @@ function beginRoom() {
     for (let i = 0; i < 3; i++) { const s = randomSpawnSpot(6); queueSpawn(i ? 'patinho' : 'aguaViva', s.x, s.z, 1.2 + i * 0.15); }
     showBanner('DJ Polvo', 'O grave varre a superfície e os tentáculos varrem o fundo!', 2.6);
   } else if (game.type === 'poolBoss') {
-    queueSpawn('iara', 0, -4.5, 1.6);
-    showBanner('Iara, a Moça do Biquíni', 'Ela parece tranquila… por enquanto.', 2.6);
+    spawnLeleoBoss();
+    showBanner('CrazyLeleo Bêbado', 'Ele tomou todas no deque… cuidado com esse deque!', 2.4);
   }
   else if (game.type === 'elite') {
     queueSpawn('fumadorChefe', 0, -5, 1.4);
@@ -628,7 +628,7 @@ function onBossDefeated() {
   AudioSys.sfx('win');
   const final = game.type === 'poolBoss';
   roomCleared();
-  if (final) showBanner('Iara Piranhona derrotada!', 'A Pool Party do Japa está salva!', 3.2);
+  if (final) showBanner('CrazyLeleo derrotado!', 'Curou o porre — a Pool Party do Japa está salva!', 3.2);
   else showBanner('El Reyna derrotado!', 'O caminho da escola está aberto — a Tia vem junto', 3.2);
 }
 function beginSchoolEnding() {
@@ -678,7 +678,7 @@ function endRun(won) {
     ['Bênçãos', Object.keys(player.boons).length], ['Vasos e caixotes quebrados', player.broken || 0], ['Pesos juntados', `$ ${game.pesosRun}`], ['Bolinhas de gude', `🔮 +${game.canicasRun}`],
   ];
   Menu.open(`<h1>${won ? '🏆 Rei da Pool Party!' : '🍽️ A mãe chamou pra jantar!'}</h1>
-    <h3>${won ? `El Reyna ficou para trás, a Tia deu um beijo e, depois da aula, ${heroName} venceu a Iara Piranhona na Pool Party do Japa!` : `${heroName} voltou pra casa... mas amanhã tem mais recreio. As bolinhas de gude ficam guardadas no cofrinho.`}</h3>
+    <h3>${won ? `El Reyna ficou para trás, a Tia deu um beijo e, depois da aula, ${heroName} derrubou o CrazyLeleo Abelhudo na Pool Party do Japa!` : `${heroName} voltou pra casa... mas amanhã tem mais recreio. As bolinhas de gude ficam guardadas no cofrinho.`}</h3>
     <div class="stats">${stats.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>
     <div class="btns h"><button class="btn" data-nav="again">Jogar de novo ▶</button><button class="btn alt" data-nav="hub">Voltar ao pátio</button></div>${navHelp(true, false)}`,
   { actions: { again: () => startRun(), hub: () => openHub(true) }, lock: 0.6, horizontal: true });
@@ -760,7 +760,9 @@ function updateCamera(dt) {
     const ax = live ? Math.sin(player.face) * 1.6 + player.vel.x * 0.12 : 0, az = live ? Math.cos(player.face) * 1.2 + player.vel.z * 0.1 : 0;
     // Camera travel grows with the arena so bigger rooms can be explored edge to edge.
     const cx = Math.max(0, W - 10.5 - camExtraHalfW()), czMin = -D + 3.5, czMax = Math.max(czMin, D - 5.5);
-    const tx = clamp(player.pos.x * 0.85 + ax, -cx, cx), tz = game.state === 'ending' ? player.pos.z * 0.9 - 1.2 : clamp(player.pos.z * 0.9 - 1.2 + az, czMin, czMax);
+    let tx = clamp(player.pos.x * 0.85 + ax, -cx, cx), tz = game.state === 'ending' ? player.pos.z * 0.9 - 1.2 : clamp(player.pos.z * 0.9 - 1.2 + az, czMin, czMax);
+    // A boss entrance can hold the camera on itself (CrazyLeleo on the deck).
+    if (pool.camFocus && live) { tx = clamp(pool.camFocus.x, -cx, cx); tz = pool.camFocus.z; }
     camTarget.x = damp(camTarget.x, tx, 4.5, dt); camTarget.z = damp(camTarget.z, tz, 4.5, dt);
     camera.position.copy(camTarget).add(camOffset(CAM_OFF));
   }
