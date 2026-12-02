@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const load = (file, names) => vm.runInNewContext(`${readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')}\n({ ${names} })`);
-const balance = load('00-balance.js', 'RUN_PLAN, PHASE1_PLAN, POOL_PLAN, POOL_START, ROOM_ICONS, enemyHpScale, incomingDamageScale, nextWaveReady, roomFinished, buildWaves, coinDrop');
+const balance = load('00-balance.js', 'RUN_PLAN, PHASE1_PLAN, POOL_PLAN, POOL_START, ROOM_ICONS, enemyHpScale, incomingDamageScale, nextWaveReady, roomFinished, buildWaves, coinDrop, PHASES, PHASE_BY_ID, phaseStatus, difficultyRoom');
 const settings = load('00-settings.js', 'SETTINGS_DEFAULTS, sanitizeSettings, volumeCurve');
 
 const seeded = (seed = 7) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -129,4 +129,28 @@ test('breakables drop pesos and only sometimes food', () => {
     assert.ok(lo.coins >= 1 && hi.coins >= lo.coins);
     assert.equal(lo.heal, 8); assert.equal(hi.heal, 0);
   }
+});
+
+test('the Sala das Fases lists El Tigre, the Pool Party and five upcoming phases', () => {
+  assert.deepEqual([...balance.PHASES.map((p) => p.id)], ['tigre', 'japa', 'breve1', 'breve2', 'breve3', 'breve4', 'breve5']);
+  const { tigre, japa } = balance.PHASE_BY_ID;
+  assert.deepEqual([...[tigre.start, tigre.end]], [0, balance.POOL_START - 1]);
+  assert.deepEqual([japa.start, japa.end], [balance.POOL_START, balance.RUN_PLAN.length - 1]);
+  assert.equal(balance.RUN_PLAN[tigre.end], 'army');
+  assert.equal(balance.RUN_PLAN[japa.end], 'poolBoss');
+});
+
+test('the Pool Party only opens after clearing El Tigre; upcoming phases never open', () => {
+  const { tigre, japa, breve1 } = balance.PHASE_BY_ID;
+  assert.equal(balance.phaseStatus(tigre, {}), 'open');
+  assert.equal(balance.phaseStatus(japa, {}), 'locked');
+  assert.equal(balance.phaseStatus(japa, { tigre: true }), 'open');
+  assert.equal(balance.phaseStatus(breve1, { tigre: true, japa: true }), 'soon');
+});
+
+test('difficulty restarts inside the Pool Party instead of following the absolute room', () => {
+  assert.equal(balance.difficultyRoom(0), 0);
+  assert.equal(balance.difficultyRoom(balance.POOL_START - 1), balance.POOL_START - 1);
+  assert.ok(balance.difficultyRoom(balance.POOL_START) < balance.difficultyRoom(balance.POOL_START - 1));
+  assert.ok(balance.difficultyRoom(balance.RUN_PLAN.length - 1) <= balance.POOL_START - 1);
 });

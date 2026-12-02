@@ -6,6 +6,22 @@ const PHASE1_PLAN = ['combat', 'combat', 'combat', 'elite', 'combat', 'shop', 'c
 const POOL_PLAN = ['pool', 'pool', 'poolMid', 'pool', 'poolRest', 'pool', 'poolBoss'];
 const RUN_PLAN = [...PHASE1_PLAN, ...POOL_PLAN];
 const POOL_START = PHASE1_PLAN.length;
+// Phases picked on the holograms of the hub's Sala das Fases. Each plays its own slice of RUN_PLAN;
+// a phase with `requires` opens once that phase has been cleared, `soon` ones are placeholders.
+const PHASES = [
+  { id: 'tigre', name: 'El Tigre na Praça', where: 'Montería, Colômbia', icon: '🐯', color: '#ffb703', boss: 'El Reyna', start: 0, end: POOL_START - 1 },
+  { id: 'japa', name: 'Pool Party do Japa', where: 'A piscina do Japa', icon: '🏊', color: '#4cc9f0', boss: 'CrazyLeleo Bêbado', start: POOL_START, end: RUN_PLAN.length - 1, requires: 'tigre' },
+  ...[1, 2, 3, 4, 5].map((n) => ({ id: `breve${n}`, name: 'Em breve', icon: '❔', color: '#8d99ae', soon: true })),
+];
+const PHASE_BY_ID = Object.fromEntries(PHASES.map((p) => [p.id, p]));
+function phaseStatus(phase, cleared = {}) {
+  if (phase.soon) return 'soon';
+  return !phase.requires || cleared[phase.requires] ? 'open' : 'locked';
+}
+// Difficulty follows the room inside its phase: the Pool Party is played from the hub without the plaza's
+// blessings, so its first pool plays like the plaza's fourth stretch and its boss like the plaza's ninth.
+const POOL_DIFFICULTY_OFFSET = 3;
+function difficultyRoom(room) { return room >= POOL_START ? room - POOL_START + POOL_DIFFICULTY_OFFSET : room; }
 const ROOM_ICONS = { combat: '⚔️', elite: '💀', shop: '🏪', rest: '⛲', boss: '🐕', army: '🪖', pool: '🏊', poolMid: '🐙', poolRest: '🍧', poolBoss: '🐝' };
 
 // Enemy health grows gently along the run; elites and bosses have hand-tuned pools.

@@ -1,9 +1,12 @@
 // ================= game flow =================
 // Stage label: phase 1 crosses the plaza to the school, phase 2 is the Pool Party do Japa.
+function currentPhase() { return PHASE_BY_ID[game.phase] || PHASES[0]; }
+function phaseRooms(ph = currentPhase()) { return ph.end - ph.start + 1; }
 function stageLabel() {
-  return game.room >= POOL_START ? `Piscina ${game.room - POOL_START + 1}/${RUN_PLAN.length - POOL_START}` : `Trecho ${game.room + 1}/${POOL_START}`;
+  const ph = currentPhase();
+  return `${ph.id === 'japa' ? 'Piscina' : 'Trecho'} ${game.room - ph.start + 1}/${phaseRooms(ph)}`;
 }
-const game = { state: 'title', room: 0, recentLayouts: [], layout: 'praca', type: 'combat', exits: [], cleared: false, begun: false, startT: 0, waves: [], wave: 0, breather: 0, reward: null, theme: THEMES[THEMES.length - 1], bossE: null, time: 0, runTime: 0, pickups: [], coins: [], interact: [], timers: [], elitesDone: 0, canicasRun: 0, pesosRun: 0, endingT: 0, slowmo: 0, heartT: 0, pausedFrom: null };
+const game = { state: 'title', phase: 'tigre', room: 0, recentLayouts: [], layout: 'praca', type: 'combat', exits: [], cleared: false, begun: false, startT: 0, waves: [], wave: 0, breather: 0, reward: null, theme: THEMES[THEMES.length - 1], bossE: null, time: 0, runTime: 0, pickups: [], coins: [], interact: [], timers: [], elitesDone: 0, canicasRun: 0, pesosRun: 0, endingT: 0, slowmo: 0, heartT: 0, pausedFrom: null };
 let controllerStatus = 'Nenhum controle conectado.';
 let inputDevice = touch.on ? 'touch' : 'kb';
 window.addEventListener('gamepadstatus', (event) => {
@@ -76,7 +79,8 @@ function refreshBoonList() {
   el.innerHTML = html;
 }
 function buildRunTrack() {
-  $('runTrack').innerHTML = RUN_PLAN.map((type, i) => `${i ? `<div class="link" data-i="${i}"></div>` : ''}<div class="node" data-i="${i}" title="${type}">${ROOM_ICONS[type]}</div>`).join('');
+  const ph = currentPhase();
+  $('runTrack').innerHTML = RUN_PLAN.map((type, i) => (i < ph.start || i > ph.end ? '' : `${i > ph.start ? `<div class="link" data-i="${i}"></div>` : ''}<div class="node" data-i="${i}" title="${type}">${ROOM_ICONS[type]}</div>`)).join('');
 }
 function refreshRunTrack() {
   for (const el of $('runTrack').children) {
@@ -216,8 +220,10 @@ function clearRoomObjects() {
   game.interact.length = 0; game.timers.length = 0; game.bossE = null;
   clearFx(); clearLabels(); setPoolMode(false);
 }
-function startRun() {
+function startRun(phaseId = game.phase) {
   AudioSys.init();
+  const ph = PHASE_BY_ID[phaseId] && phaseStatus(PHASE_BY_ID[phaseId], meta.cleared) === 'open' ? PHASE_BY_ID[phaseId] : PHASES[0];
+  game.phase = ph.id;
   meta.runs++; saveMeta();
   clearTia();
   Menu.close();
@@ -225,8 +231,9 @@ function startRun() {
   clearRoomObjects();
   setupPlayer(meta.weapon);
   game.recentLayouts = []; player.broken = 0;
-  game.room = 0; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.pesosRun = 0; game.state = 'play'; game.slowmo = 0; game.endingKind = '';
+  game.room = ph.start; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.pesosRun = 0; game.state = 'play'; game.slowmo = 0; game.endingKind = '';
   lastBoonCount = 0; hpChipK = 1; refreshBoonList(); buildRunTrack();
+  if (ph.id === 'japa') { startPoolRun(); return; }
   enterRoom({ type: 'combat', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
   const characterHint = player.weapon === 'raquete' ? `<br><b>Raquete:</b> ${glyph('attack')} perto de uma bola lançada rebate em chamas` : player.weapon === 'frango' ? '<br><b>Coxa:</b> o impacto envenena e o inimigo para para comer' : player.weapon === 'bola' ? `<br><b>Bola:</b> ${glyph('attack')} de novo chama a bola de volta` : player.weapon === 'vara' ? '<br><b>Vara:</b> a linha estala em linha reta e acerta todos no caminho' : '';
   if (inputDevice === 'touch') showHint('<b>Stick esquerdo</b> move · <b>stick direito</b> mira e ataca (segure) · ⭐ especial · 💨 esquiva · 🌀 trompo', 9);
@@ -658,30 +665,41 @@ function updateSchoolEnding(dt) {
     tia.root.rotation.y = Math.PI;
   }
   if (Math.random() < 0.3) particle(player.pos.x + rand(-3, 3), 4, player.pos.z + rand(-3, 3), 0, -1, 0, pick(['#ffd166', '#ff70a6', '#4cc9f0', '#ffffff']), 0.15, 1.5, -2);
-  // After school, everyone goes to Japa's pool party: the run continues in phase 2.
-  if (game.endingT > 5) startPoolPhase();
+  // Reaching the school clears the phase (and opens the Pool Party in the Sala das Fases).
+  if (game.endingT > 5) endRun(true);
 }
 function endRun(won) {
+  if (game.state === 'win' || game.state === 'dead') return;
   cleanupJapaPower();
-  const earned = (game.room + 1) * 2 + (won ? 40 : 0);
+  const ph = currentPhase(), reached = game.room - ph.start + 1;
+  const earned = reached * 2 + (won ? 40 : 0);
   meta.canicas += earned; game.canicasRun += earned;
   const newBest = game.room + 1 > meta.best;
   meta.best = Math.max(meta.best, game.room + 1); if (won) meta.wins++;
+  const firstClear = won && !meta.cleared[ph.id];
+  if (won) meta.cleared[ph.id] = true;
+  const unlocked = firstClear ? PHASES.filter((p) => p.requires === ph.id && phaseStatus(p, meta.cleared) === 'open') : [];
   saveMeta();
   game.state = won ? 'win' : 'dead';
   $('lowHp').classList.remove('on');
   const heroName = heroDisplayName(player.hero);
   const mins = Math.floor(game.runTime / 60), secs = String(Math.floor(game.runTime % 60)).padStart(2, '0');
   const stats = [
-    ['Trecho alcançado', `${game.room + 1}/${RUN_PLAN.length}${newBest ? ' ⭐' : ''}`],
+    ['Trecho alcançado', `${reached}/${phaseRooms(ph)}${newBest ? ' ⭐' : ''}`],
     ['Inimigos derrotados', player.kills], ['Tempo', `${mins}:${secs}`],
     ['Bênçãos', Object.keys(player.boons).length], ['Vasos e caixotes quebrados', player.broken || 0], ['Pesos juntados', `$ ${game.pesosRun}`], ['Bolinhas de gude', `🔮 +${game.canicasRun}`],
   ];
-  Menu.open(`<h1>${won ? '🏆 Rei da Pool Party!' : '🍽️ A mãe chamou pra jantar!'}</h1>
-    <h3>${won ? `El Reyna ficou para trás, a Tia deu um beijo e, depois da aula, ${heroName} derrubou o CrazyLeleo Abelhudo na Pool Party do Japa!` : `${heroName} voltou pra casa... mas amanhã tem mais recreio. As bolinhas de gude ficam guardadas no cofrinho.`}</h3>
+  const title = !won ? '🍽️ A mãe chamou pra jantar!' : ph.id === 'japa' ? '🏆 Rei da Pool Party!' : '🏆 El Tigre chegou na escola!';
+  const story = !won ? `${heroName} voltou pra casa... mas amanhã tem mais recreio. As bolinhas de gude ficam guardadas no cofrinho.`
+    : ph.id === 'japa' ? `${heroName} derrubou o CrazyLeleo Abelhudo e salvou a Pool Party do Japa!`
+    : `El Reyna ficou para trás e a Tia deu um beijo em ${heroName} no portão da escola!`;
+  const unlockHtml = unlocked.map((p) => `<div class="unlock">🔓 Nova fase liberada na Sala das Fases: <b>${p.icon} ${p.name}</b></div>`).join('');
+  Menu.open(`<h1>${title}</h1>
+    <h3>${story}</h3>${unlockHtml}
     <div class="stats">${stats.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>
     <div class="btns h"><button class="btn" data-nav="again">Jogar de novo ▶</button><button class="btn alt" data-nav="hub">Voltar ao pátio</button></div>${navHelp(true, false)}`,
-  { actions: { again: () => startRun(), hub: () => openHub(true) }, lock: 0.6, horizontal: true });
+  { actions: { again: () => startRun(ph.id), hub: () => openHub(true) }, lock: 0.6, horizontal: true });
+  if (unlocked.length) AudioSys.sfx('boon');
   AudioSys.setMuffle(false);
 }
 function openPause() {
@@ -695,7 +713,7 @@ function openPause() {
       const boons = Object.keys(player.boons).map((id) => { const b = BOON_BY_ID[id], pt = PATRONS[b.p]; const v = player.boons[id].power; return `<div class="mu" style="border-color:${pt.color}"><b>${pt.icon} ${b.name}</b> <span class="lv">Nv ${player.boons[id].lvl}</span><br>${b.desc(v)}</div>`; }).join('') || '<div class="mu">Nenhuma bênção ainda — pegue recompensas de patronos nas saídas.</div>';
       const affinity = weaponAffinity(player.hero, player.weapon);
       const comboLine = affinity ? `<div class="combo-affinity ${affinity.active ? 'active' : ''}">${affinity.active ? `Afinidade ativa: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos` : `Afinidade: ${WEAPONS[affinity.weapon].name} (+${Math.round(affinity.bonus * 100)}% nos ataques básicos)`}</div>` : '';
-      body = `<h3>${HERO_POWER_ICON[player.hero]} ${heroDisplayName(player.hero)} · ${WEAPONS[player.weapon].icon} ${WEAPONS[player.weapon].name}${player.weaponLvl ? ' — Fita Nv ' + player.weaponLvl : ''} · Trecho ${game.room + 1}/${RUN_PLAN.length}</h3>${comboLine}<div class="meta">${boons}</div>`;
+      body = `<h3>${HERO_POWER_ICON[player.hero]} ${heroDisplayName(player.hero)} · ${WEAPONS[player.weapon].icon} ${WEAPONS[player.weapon].name}${player.weaponLvl ? ' — Fita Nv ' + player.weaponLvl : ''} · ${stageLabel()}</h3>${comboLine}<div class="meta">${boons}</div>`;
     } else body = '<h3>Pátio de Treino</h3>';
     Menu.open(`<h1>⏸ Pausa</h1>${body}
       <div class="btns"><button class="btn" data-nav="resume">Continuar</button><button class="btn alt" data-nav="settings">Configurações</button><button class="btn alt" data-nav="controls">Controles</button>

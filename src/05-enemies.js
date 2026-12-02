@@ -134,7 +134,7 @@ function spawnEnemy(type, x, z) {
   root.position.set(x, 0, z); scene.add(root);
   const mats = ownMaterials(root).filter((m) => m.emissive);
   const layer = pool.active ? def.layer || 'surface' : null;
-  const hpScale = game.state === 'hub' ? 1 : enemyHpScale(game.room, def);
+  const hpScale = game.state === 'hub' ? 1 : enemyHpScale(difficultyRoom(game.room), def);
   const e = {
     type, def, rig, root, mats, pos: new THREE.Vector3(x, 0, z), vel: new THREE.Vector3(), kb: new THREE.Vector3(), r: def.r,
     hp: Math.round(def.hp * hpScale), maxHp: 0, state: 'chase', t: rand(0.2, 0.8), cd: rand(0.6, 1.6), face: Math.atan2(player.pos.x - x, player.pos.z - z),
@@ -188,7 +188,7 @@ function killEnemyFx(e) {
   }
 }
 function toP(e) { const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z; return { dx, dz, d: Math.hypot(dx, dz), a: Math.atan2(dx, dz) }; }
-function chase(e, a, mult = 1) { const sp = e.def.speed * e.sm * mult * (1 + game.room * 0.018); e.vel.set(Math.sin(a) * sp, 0, Math.cos(a) * sp); }
+function chase(e, a, mult = 1) { const sp = e.def.speed * e.sm * mult * (1 + difficultyRoom(game.room) * 0.018); e.vel.set(Math.sin(a) * sp, 0, Math.cos(a) * sp); }
 function touchHurt(e, dmg) {
   if (e.hitDone) return;
   if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < e.r + player.r + 0.15 && hurtPlayer(dmg, e.pos.x, e.pos.z, pool.active ? e.layer : undefined)) e.hitDone = true;
@@ -271,7 +271,7 @@ function fadeAboveLayer(e) {
 }
 function updateEnemy(e, dt) {
   const st = e.st;
-  const pace = enemyPace(game.room);
+  const pace = enemyPace(difficultyRoom(game.room));
   e.anim += dt; e.t -= dt * pace; e.cd -= dt * pace; e.windup = false;
   if (e.pop > 0) { e.pop -= dt; e.root.scale.setScalar(e.baseScale * (1 - Math.max(0, e.pop) / 0.25 * 0.7)); }
   if (e.data.expel) { updateExpelledEnemy(e, dt); return; }

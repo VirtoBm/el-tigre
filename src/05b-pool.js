@@ -925,7 +925,7 @@ Object.assign(ENEMY_DEFS, {
   mergulhador: { name: 'Mergulhador de Snorkel', hp: 30, r: 0.55, speed: 4.4, cost: 2, layer: 'deep', build: buildSnorkelDiver, ai: aiDiver, anim: animDiver },
   djPolvo: { name: 'DJ Polvo', hp: 720, r: 2.3, speed: 0, heavy: true, elite: true, layer: 'both', swimY: -0.15, build: buildDjPolvo, ai: aiPolvo, anim: animPolvo },
   abelhinha: { name: 'Abelha do Leleo', hp: 12, r: 0.45, speed: 5.4, cost: 1, layer: 'surface', swimY: 0, flying: true, cry: 'honey', build: buildMinionBee, ai: aiPigeon, anim: animMinionBee },
-  leleoBebado: { name: 'CrazyLeleo Bêbado', hp: 3000, r: 1.0, speed: 3.2, heavy: true, boss: true, flying: true, layer: 'surface', swimY: 0, build: buildLeleoDrunk, ai: aiLeleo, anim: animLeleo },
+  leleoBebado: { name: 'CrazyLeleo Bêbado', hp: 2600, r: 1.0, speed: 3.2, heavy: true, boss: true, flying: true, layer: 'surface', swimY: 0, build: buildLeleoDrunk, ai: aiLeleo, anim: animLeleo },
 });
 
 // ================= phase flow =================
@@ -964,18 +964,12 @@ function setupPoolRest() {
   it.action = () => { it.done = true; removeLabel(label); healPlayer(player.maxHp * 0.5); AudioSys.sfx('heal'); burst(player.pos.x, 1, player.pos.z, ['#c77dff', '#ffffff', '#ffd166'], 24, 4, 0.2, 0.8); toast('🍧 Açaí com leite ninho! Energia de volta.'); };
   game.interact.push(it);
 }
-function startPoolPhase() {
-  game.state = 'transition'; fade(true);
-  setTimeout(() => {
-    clearTia();
-    game.room = POOL_START;
-    healPlayer(player.maxHp * 0.3);
-    enterRoom({ type: 'pool', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
-    fade(false); game.state = 'play';
-    showBanner('FASE 2 · POOL PARTY DO JAPA', 'Depois da aula, todo mundo pra piscina!', 3.4);
-    const dive = inputDevice === 'touch' ? 'O botão <b>🤿 MERGULHAR</b>' : inputDevice === 'pad' ? '<b>LT</b>/<b>RT</b>' : '<b>F</b>';
-    showHint(`${dive} mergulha e sobe · você só acerta (e só é acertado por) quem está na mesma camada · no fundo o <b>ar</b> acaba: suba ou pegue as bolhas dos ralos`, 13);
-  }, 650);
+// The Pool Party is its own phase, started from the Sala das Fases (startRun('japa') lands here).
+function startPoolRun() {
+  enterRoom({ type: 'pool', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
+  showBanner('FASE 2 · POOL PARTY DO JAPA', 'Depois da aula, todo mundo pra piscina!', 3.4);
+  const dive = inputDevice === 'touch' ? 'O botão <b>🤿 MERGULHAR</b>' : inputDevice === 'pad' ? '<b>LT</b>/<b>RT</b>' : '<b>F</b>';
+  showHint(`${dive} mergulha e sobe · você só acerta (e só é acertado por) quem está na mesma camada · no fundo o <b>ar</b> acaba: suba ou pegue as bolhas dos ralos`, 13);
 }
 function beginPoolEnding() {
   cleanupHeroPower();

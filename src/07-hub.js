@@ -1,7 +1,7 @@
 // ================= hub: Pátio de Treino (training yard inspired by Hades) =================
 // The player walks around a 3D yard: heroes stand on pedestals (west), weapons on stands (east),
 // the Cofrinho da Vó upgrades sit on tables (south), the wardrobe sells/equips skins and a dummy
-// lets you test the loadout. The carpet leads north to the gate that starts the run.
+// lets you test the loadout. The carpet leads north to the Sala das Fases, where each phase is started.
 const HUB_CAM_OFF = new THREE.Vector3(0, 35, 24.5);
 const HUB_THEME = { name: 'Pátio de Treino', tiles: ['#d9ab7b', '#c69466'], accent: '#a8473a', walls: ['#f6e7c8', '#f2c14e', '#e9a07a', '#fff1d0', '#a7c957', '#f4978e'] };
 const HUB_SPAWN = { x: 0, z: 2.4 };
@@ -9,7 +9,7 @@ const HUB_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao',
 const HUB_UPGRADE_X = [-8.6, -5.8, -3.0, 3.0, 5.8, 8.6];
 const HUB_DUMMY = { x: 7.6, z: -7.2 };
 const HUB_RADIO = { x: -4.7, z: 2.4 };
-const hub = { stations: [], pickables: [], heroStatues: {}, weaponStands: {}, upgradeItems: {}, wardrobe: null, nearest: null, pendingStation: null, pendingT: 0, dummyRespawn: 1.4, hudKey: '', hudT: 0, touchId: null };
+const hub = { mode: 'patio', pads: [], stations: [], pickables: [], heroStatues: {}, weaponStands: {}, upgradeItems: {}, wardrobe: null, nearest: null, pendingStation: null, pendingT: 0, dummyRespawn: 1.4, hudKey: '', hudT: 0, touchId: null };
 const _hubRay = new THREE.Raycaster(), _hubNdc = new THREE.Vector2(), _hubGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hubPoint = new THREE.Vector3();
 
 // Decorative hub props skip the shadow pass to keep the yard as cheap to render as a combat room.
@@ -375,8 +375,132 @@ function addGateStation() {
   buildExit(gate); game.exits = [gate]; game.cleared = true;
   addStation({
     kind: 'gate', id: 'gate', x: 0, z: -D + 0.5, lx: 0, lz: -D + 0.3, ax: 0, az: -D + 0.4, r: 0, labelY: 3.7, pick: gate.obj.grp,
-    html: () => '<span class="ic">🚪</span><b>JOGAR ▶</b><br><small>Siga o tapete até o portão da praça</small>',
+    html: () => '<span class="ic">🌀</span><b>SALA DAS FASES ▶</b><br><small>Siga o tapete até o portão</small>',
   });
+}
+
+// ---------- Sala das Fases (Crash-style warp room with phase holograms) ----------
+// The pátio's north gate leads here. Each pad projects a hologram of its phase (the boss you will meet);
+// locked phases glow red with a padlock and the "Em breve" ones show a grey question mark.
+const WARP_THEME = { tiles: ['#3b3558', '#332e4d'], accent: '#4a4373' };
+const WARP_R = 9.6, WARP_CZ = 2.2;
+function holoMat(color, opacity) {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  m.userData.baseOpacity = opacity; return m;
+}
+function hologramize(root, mat) { root.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.userData.ownMat = true; } }); return root; }
+function phaseHologramModel(phase) {
+  if (phase.id === 'tigre') { const d = buildDog('#a97643', '#6e3c28', 1.95, '#ffd166'); d.root.scale.setScalar(0.72); return d.root; }
+  if (phase.id === 'japa') { const b = buildLeleoBee(); b.root.scale.setScalar(0.62); return b.root; }
+  const g = new THREE.Group();
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 8, 18, Math.PI * 1.25)); arc.rotation.z = -Math.PI / 2; arc.position.y = 1.55; g.add(arc);
+  const stem = new THREE.Mesh(SG.cyl); stem.scale.set(0.13, 0.36, 0.13); stem.position.y = 0.96; g.add(stem);
+  const dot = new THREE.Mesh(SG.sph); dot.scale.setScalar(0.16); dot.position.y = 0.5; g.add(dot);
+  return g;
+}
+function phasePadHtml(phase, status, near) {
+  if (status === 'soon') return near ? '<span class="ic">❔</span><b>Em breve</b><div class="st-desc">Uma nova fase está chegando…</div>' : '❔ Em breve';
+  if (status === 'locked') {
+    const need = PHASE_BY_ID[phase.requires];
+    return near ? `<span class="ic">🔒</span><b>${phase.name}</b><div class="st-desc">Zere <b>${need.icon} ${need.name}</b> para liberar esta fase.</div>` : `🔒 ${phase.name}`;
+  }
+  const done = meta.cleared[phase.id] ? ' <span class="pill">ZERADA ✓</span>' : '';
+  if (!near) return `${phase.icon} ${phase.name}${done}`;
+  return `<span class="ic">${phase.icon}</span><b>${phase.name}</b>${done}<div class="st-desc">${phase.where} · ${phase.end - phase.start + 1} salas · chefe: ${phase.boss}</div>${keyHint('jogar')}`;
+}
+function usePhasePad(phase, status) {
+  if (status === 'open') { leaveHubToRun(phase.id); return; }
+  AudioSys.sfx('deny');
+  if (status === 'locked') toast(`🔒 Zere ${PHASE_BY_ID[phase.requires].name} para liberar ${phase.name}.`, 2.2);
+  else toast('❔ Essa fase ainda está sendo construída. Em breve!', 2);
+}
+function buildPhasePad(phase, i, n) {
+  const a = -1.36 + i / (n - 1) * 2.72, x = Math.sin(a) * WARP_R, z = WARP_CZ - Math.cos(a) * WARP_R;
+  const status = phaseStatus(phase, meta.cleared);
+  const col = status === 'soon' ? '#8d99ae' : status === 'locked' ? '#ff5d5d' : phase.color;
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(-x, WARP_CZ - z); world.group.add(g);
+  mk(CYL(1.25, 1.4, 0.45, 20), '#25263a', 0, 0.225, 0, g);
+  mk(CYL(1.28, 1.28, 0.06, 20), '#6c7293', 0, 0.48, 0, g);
+  const ring = new THREE.Mesh(ringGeo, holoMat(col, 0.85)); ring.userData.ownMat = true; ring.scale.setScalar(1.05); ring.position.y = 0.53; g.add(ring);
+  const disc = new THREE.Mesh(circGeo, holoMat(col, 0.2)); disc.userData.ownMat = true; disc.position.y = 0.52; g.add(disc);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 3.6, 20, 1, true), holoMat(col, status === 'soon' ? 0.05 : 0.1)); beam.userData.ownMat = true; beam.position.y = 2.3; g.add(beam);
+  const holder = new THREE.Group(); holder.position.y = 0.95; g.add(holder);
+  const mat = holoMat(col, status === 'soon' ? 0.32 : 0.6);
+  holder.add(hologramize(phaseHologramModel(phase), mat));
+  if (status === 'locked') {
+    const lock = new THREE.Group(); lock.position.set(0, 1.5, 1.15); g.add(lock);
+    part('box', M('#ffd166', { metalness: 0.6, roughness: 0.35 }), 0.5, 0.42, 0.18, 0, 0, 0, lock);
+    const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.05, 6, 14, Math.PI), M('#d9d9d9', { metalness: 0.8, roughness: 0.3 })); shackle.position.y = 0.2; lock.add(shackle);
+    part('box', '#3b2a1a', 0.07, 0.14, 0.02, 0, -0.04, 0.1, lock);
+    hub.pads.push({ lock });
+  }
+  addCircle(x, z, 1.35);
+  const pad = { phase, status, x, z, col, holder, ring, beam, mat, i };
+  hub.pads.push(pad);
+  const st = addStation({ kind: 'phase', id: phase.id, x, z, ax: x - Math.sin(a) * 2.3, az: z + Math.cos(a) * 2.3, r: 2.6, labelY: 4.4, pick: g, html: (near) => phasePadHtml(phase, status, near), action: () => usePhasePad(phase, status) });
+  st.label.el.classList.add('phase-' + status); st.phase = phase; st.status = status;
+}
+function warpWalls() {
+  const g = world.group, wall = '#3d3561', trim = '#272140', glow = M('#4cc9f0', { emissive: '#4cc9f0', emissiveIntensity: 0.9 });
+  const northZ = -D - 1.9, sideX = W + 1.9, h = 5.2;
+  mk(BOX(2 * W + 4.4, h, 1.2), wall, 0, h / 2, northZ, g);
+  for (const s of [-1, 1]) mk(BOX(1.2, h, 2 * D + 4.4), wall, s * sideX, h / 2, 0.4, g);
+  mk(BOX(2 * W + 4.6, 0.14, 0.2), glow, 0, h - 0.4, northZ + 0.62, g, false);
+  for (const s of [-1, 1]) mk(BOX(0.2, 0.14, 2 * D + 4.4), glow, s * (sideX - 0.62), h - 0.4, 0.4, g, false);
+  for (let x = -W; x <= W; x += 4) mk(BOX(0.7, h, 0.35), trim, x, h / 2, northZ + 0.7, g);
+  for (const s of [-1, 1]) for (let z = -D + 2; z <= D; z += 4.4) mk(BOX(0.35, h, 0.7), trim, s * (sideX - 0.7), h / 2, z, g);
+}
+function buildWarpCenter() {
+  const g = world.group;
+  mk(CYL(3.3, 3.5, 0.16, 36), '#25263a', 0, 0.08, WARP_CZ, g, false);
+  const rings = [];
+  for (const [r, op] of [[3.1, 0.7], [2.2, 0.35], [1.2, 0.5]]) { const ring = new THREE.Mesh(ringGeo, holoMat('#4cc9f0', op)); ring.userData.ownMat = true; ring.scale.setScalar(r); ring.position.set(0, 0.18, WARP_CZ); g.add(ring); rings.push(ring); }
+  // a big spinning hologram ring floats over the middle of the room
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.06, 8, 48), holoMat('#c77dff', 0.6)); halo.userData.ownMat = true; halo.position.set(0, 3.6, WARP_CZ); g.add(halo);
+  world.animated.push((t) => { rings.forEach((r, k) => { r.rotation.y = t * (k % 2 ? -0.4 : 0.6); }); halo.rotation.x = t * 0.7; halo.rotation.y = t * 0.45; });
+}
+function buildWarpDoor() {
+  const g = new THREE.Group(); g.position.set(0, 0, D + 0.9); world.group.add(g);
+  for (const s of [-1, 1]) mk(BOX(0.6, 3.6, 0.6), '#272140', s * 1.9, 1.8, 0, g);
+  mk(BOX(4.4, 0.5, 0.7), '#272140', 0, 3.75, 0, g);
+  mk(BOX(3.2, 3.4, 0.1), '#d9ab7b', 0, 1.7, 0.2, g, false);
+  const arrow = M('#ffd166', { emissive: '#ffb703', emissiveIntensity: 0.55 });
+  for (const s of [-1, 1]) mk(BOX(0.8, 0.04, 0.16), arrow, s * 0.27, 0.07, -1.6, g, false).rotation.y = -s * 0.7;
+  addStation({ kind: 'door', id: 'patio', x: 0, z: D - 0.6, lx: 0, lz: D + 0.6, ax: 0, az: D - 0.3, r: 0, labelY: 4.4, pick: g, html: () => '🏠 Voltar ao pátio' });
+}
+function buildWarpRoom() {
+  buildGround(WARP_THEME);
+  warpWalls(); buildWarpCenter(); buildWarpDoor();
+  PHASES.forEach((phase, i) => buildPhasePad(phase, i, PHASES.length));
+  world.animated.push((t, dt) => {
+    for (const pad of hub.pads) {
+      if (pad.lock) { pad.lock.rotation.y = Math.sin(t * 1.5) * 0.4; continue; }
+      const near = hub.nearest?.phase === pad.phase;
+      pad.holder.rotation.y = t * (pad.status === 'open' ? 0.9 : 0.4) + pad.i;
+      pad.holder.position.y = 0.95 + Math.sin(t * 1.6 + pad.i) * 0.12;
+      // holographic flicker, brighter when the hero stands at the pad
+      const flick = (0.85 + Math.sin(t * 23 + pad.i * 3) * 0.15) * (Math.random() < 0.015 ? 0.35 : 1);
+      pad.mat.opacity = pad.mat.userData.baseOpacity * flick * (near ? 1.35 : 1);
+      pad.ring.scale.setScalar(1.05 + (near ? Math.sin(t * 6) * 0.06 : 0));
+      pad.beam.material.opacity = pad.beam.material.userData.baseOpacity * (near ? 2.2 : 1);
+      if (pad.status === 'open' && Math.random() < dt * (near ? 14 : 5)) particle(pad.x + rand(-0.8, 0.8), 0.6, pad.z + rand(-0.8, 0.8), 0, rand(1.2, 2.2), 0, pad.col, 0.07, 1.4, 0.4, 0.5);
+    }
+  });
+}
+// Moves between the pátio and the Sala das Fases (both are hub rooms; the run only starts from a pad).
+function switchHubRoom(mode) {
+  if (game.state !== 'hub') return;
+  game.state = 'transition'; player.autoMove = null; hub.pendingStation = null;
+  fade(true); AudioSys.init(); AudioSys.sfx('door');
+  setTimeout(() => {
+    clearRoomObjects(); hub.mode = mode; buildHub();
+    const warp = mode === 'warp';
+    player.pos.set(0, 0, warp ? D - 2.4 : -D + 2.6); player.vel.set(0, 0, 0); player.face = warp ? Math.PI : 0;
+    player.root.position.copy(player.pos); player.root.rotation.y = player.face;
+    camTarget.set(0, 0, warp ? -0.6 : -4.5);
+    game.state = 'hub'; fade(false); hub.hudKey = '';
+    if (warp) showBanner('Sala das Fases', 'Escolha uma fase pelos hologramas', 2.2);
+  }, 380);
 }
 
 // Lightweight colonial courtyard walls (the hub camera sees the whole yard, so full facades would be costly).
@@ -406,7 +530,8 @@ function hubWalls() {
 function buildHub() {
   setRoomSize(16, 12);
   clearWorld();
-  Object.assign(hub, { stations: [], pickables: [], heroStatues: {}, weaponStands: {}, upgradeItems: {}, wardrobe: null, nearest: null, pendingStation: null, dummyRespawn: 1.4, hudKey: '' });
+  Object.assign(hub, { pads: [], stations: [], pickables: [], heroStatues: {}, weaponStands: {}, upgradeItems: {}, wardrobe: null, nearest: null, pendingStation: null, dummyRespawn: 1.4, hudKey: '' });
+  if (hub.mode === 'warp') { buildWarpRoom(); return; }
   buildGround(HUB_THEME);
   hubWalls();
 
@@ -441,18 +566,24 @@ function openHub(fromRun = false) {
   clearRoomObjects();
   setupPlayer(meta.weapon);
   game.room = 0; game.type = 'hub'; game.exits = []; game.cleared = true;
-  buildHub();
+  hub.mode = 'patio'; buildHub();
   player.pos.set(HUB_SPAWN.x, 0, HUB_SPAWN.z); player.vel.set(0, 0, 0); player.face = Math.PI;
   player.root.position.copy(player.pos); player.root.rotation.y = Math.PI;
   camTarget.set(0, 0, -1.5);
   $('hubHud').classList.remove('hidden');
   if (fromRun) showBanner('Pátio de Treino', 'Melhore o cofrinho e tente de novo!', 2.4);
 }
-function leaveHubToRun() {
+function leaveHubToRun(phaseId) {
   if (game.state !== 'hub') return;
   game.state = 'transition'; player.autoMove = null; hub.pendingStation = null;
   fade(true); AudioSys.init(); AudioSys.sfx('door');
-  setTimeout(() => { startRun(); fade(false); }, 450);
+  setTimeout(() => { startRun(phaseId); fade(false); }, 450);
+}
+// Start on a gamepad in the Sala das Fases: the pad in front of the hero, else the first open phase not yet cleared.
+function quickStartPhase() {
+  const near = hub.nearest?.phase && hub.nearest.status === 'open' ? hub.nearest.phase : null;
+  const open = PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open');
+  leaveHubToRun((near || open.find((p) => !meta.cleared[p.id]) || open.at(-1)).id);
 }
 
 // ---------- input & per-frame update ----------
@@ -485,14 +616,14 @@ function updateHub(dt) {
   if (pressed.M0) { const st = stationFromRay(_ray); if (st) { mouse.left = false; goToStation(st); } }
   updatePlayer(dt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt);
   if (game.state !== 'hub') return;
-  updateHubDummy(dt);
+  if (hub.mode === 'patio') updateHubDummy(dt);
   let best = null, bestD = Infinity;
   for (const st of hub.stations) {
     const d = Math.hypot(player.pos.x - st.x, player.pos.z - st.z);
     if (d < st.r && d < bestD) { best = st; bestD = d; }
   }
   // Only stations around the hero keep their label: the yard stays readable (the gate is always marked).
-  for (const st of hub.stations) st.label.visible = st.kind === 'gate' || st === best || Math.hypot(player.pos.x - st.x, player.pos.z - st.z) < 6.5;
+  for (const st of hub.stations) st.label.visible = st.kind === 'gate' || st.kind === 'phase' || st.kind === 'door' || st === best || Math.hypot(player.pos.x - st.x, player.pos.z - st.z) < 6.5;
   if (best !== hub.nearest) {
     const prev = hub.nearest; hub.nearest = best;
     if (prev) { prev.near = false; prev.render(); }
@@ -508,7 +639,10 @@ function updateHub(dt) {
     }
   }
   if (hub.nearest && (pressed.KeyE || pressed.Enter || pressed.NumpadEnter || gamepad.pressed[0])) interactStation(hub.nearest);
-  if ((player.pos.z < -D + 1.05 && Math.abs(player.pos.x) < 1.8) || (gamepad.connected && gamepad.pressed[9])) leaveHubToRun();
+  if (hub.mode === 'warp') {
+    if (player.pos.z > D - 0.95 && Math.abs(player.pos.x) < 2) switchHubRoom('patio');
+    else if (gamepad.connected && gamepad.pressed[9]) quickStartPhase();
+  } else if ((player.pos.z < -D + 1.05 && Math.abs(player.pos.x) < 1.8) || (gamepad.connected && gamepad.pressed[9])) switchHubRoom('warp');
 }
 function updateHubHud(dt) {
   if (game.state !== 'hub') return;
@@ -517,20 +651,22 @@ function updateHubHud(dt) {
   const p = player, w = WEAPONS[meta.weapon], affinity = weaponAffinity(meta.hero, meta.weapon), heroName = heroDisplayName(meta.hero);
   const skin = currentSkin(), skinOn = skin && meta.equippedSkins[meta.hero] === skin.id;
   const special = p.heroT > 0 ? 'Poder em ação!' : p.safeT >= 15 ? `⭐ Poder PRONTO — ${inputDevice === 'pad' ? 'B' : 'botão direito / K'}` : '⭐ O poder do personagem só carrega em combate (15s sem dano)';
-  const key = [meta.canicas, meta.hero, meta.weapon, skinOn, special, meta.runs, meta.wins, meta.best, controllerStatus, inputDevice].join('|');
+  const key = [hub.mode, meta.canicas, meta.hero, meta.weapon, skinOn, special, meta.runs, meta.wins, meta.best, controllerStatus, inputDevice].join('|');
   if (key === hub.hudKey) return;
   hub.hudKey = key;
+  setText($('hubBrand').querySelector('.hub-title'), hub.mode === 'warp' ? 'Sala das Fases' : 'Pátio de Treino');
   const combo = affinity.active
     ? `<div class="combo-affinity active">Combo ativo: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos</div>`
     : `<div class="combo-affinity">Afinidade de ${heroName}: ${WEAPONS[affinity.weapon].icon} ${WEAPONS[affinity.weapon].name} (+${Math.round(affinity.bonus * 100)}%)</div>`;
   $('hubInfo').innerHTML = `<div class="hub-chip">🔮 <b>${meta.canicas}</b> bolinhas de gude</div>
     <div class="hub-loadout"><div>${HERO_POWER_ICON[meta.hero]} <b>${heroName}</b>${skinOn ? ` · ${skin.icon} ${skin.name}` : ''}</div><div>${w.icon} ${w.name}</div>${combo}<div class="hub-special">${special}</div></div>`;
-  $('hubStats').innerHTML = `<span id="controller-status">${controllerStatus}</span><br>Partidas: <b>${meta.runs}</b> · Vitórias: <b>${meta.wins}</b> · Melhor trecho: <b>${meta.best}</b>`;
+  $('hubStats').innerHTML = `<span id="controller-status">${controllerStatus}</span><br>Partidas: <b>${meta.runs}</b> · Vitórias: <b>${meta.wins}</b> · Fases zeradas: <b>${PHASES.filter((p) => meta.cleared[p.id]).length}/${PHASES.filter((p) => !p.soon).length}</b>`;
+  const goal = hub.mode === 'warp' ? 'Escolha uma fase pelos <b>hologramas</b> · a porta ao sul volta ao pátio' : 'Siga o <b>tapete vermelho</b> até a <b>Sala das Fases</b> ao norte';
   $('hubHint').innerHTML = inputDevice === 'touch'
-    ? 'Stick esquerdo ou toque no chão para andar · toque numa estação para usá-la · stick direito ataca o boneco<br>Siga o <b>tapete vermelho</b> até o portão ao norte para começar'
+    ? `Stick esquerdo ou toque no chão para andar · toque numa estação para usá-la · stick direito ataca o boneco<br>${goal}`
     : inputDevice === 'pad'
-    ? `${glyph('move')} andar · ${glyph('use')} usar estação · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · <span class="kb pad">Select</span> menu · <span class="kb pad">Start</span> jogar`
-    : `${glyph('move')} andar · ${glyph('use')} usar estação · clique numa estação para ir até ela · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · ${glyph('pause')} menu<br>Siga o <b>tapete vermelho</b> até o portão ao norte para começar`;
+    ? `${glyph('move')} andar · ${glyph('use')} usar estação · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · <span class="kb pad">Select</span> menu · <span class="kb pad">Start</span> ${hub.mode === 'warp' ? 'jogar' : 'Sala das Fases'}`
+    : `${glyph('move')} andar · ${glyph('use')} usar estação · clique numa estação para ir até ela · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · ${glyph('pause')} menu<br>${goal}`;
 }
 
 // ---------- boot ----------
@@ -545,4 +681,4 @@ $('logo-template').remove();
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 requestAnimationFrame(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, startPoolPhase, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns };
