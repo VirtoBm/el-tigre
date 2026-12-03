@@ -285,6 +285,9 @@ const AudioSys = {
       case 'surface': this.noise(0.25, 0.22, 1600, 'bandpass', 0.8, 0, null, 2.2); this.tone(330, 0.18, 'sine', 0.08, 1.6); break;
       case 'bubble': [700, 950, 1250].forEach((f, i) => this.tone(f, 0.08, 'sine', 0.09, 1.5, now + i * 0.05)); break;
       case 'bass': this.tone(55, 0.5, 'sine', 0.55, 0.6); this.tone(110, 0.35, 'square', 0.07, 0.5); break;
+      case 'warp': [523, 659, 784, 1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.07, 1.02, now + i * 0.09)); this.tone(180, 1.3, 'sine', 0.1, 4.5); this.noise(1.2, 0.06, 900, 'bandpass', 1.2, 0, null, 5); break;
+      case 'warpZip': this.tone(660, 0.35, 'square', 0.06, 3.5); this.noise(0.4, 0.22, 2400, 'highpass', 1, 0, null, 3); this.tone(1760, 0.5, 'sine', 0.07, 1.5, now + 0.08); break;
+      case 'materialize': [2093, 1568, 1318, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, 0.98, now + i * 0.06)); this.noise(0.45, 0.12, 1800, 'bandpass', 1, 0, null, 0.3); this.tone(392, 0.4, 'sine', 0.12, 1.5, now + 0.2); break;
       case 'zap': this.noise(0.18, 0.2, 4200, 'highpass', 1.2); this.tone(1800, 0.15, 'sawtooth', 0.06, 0.4); break;
       case 'chomp': this.tone(140, 0.18, 'square', 0.22, 0.4); this.noise(0.12, 0.3, 700, 'bandpass', 1.4); break;
       case 'kiss': this.tone(900, 0.1, 'sine', 0.1, 1.8); this.tone(1300, 0.12, 'sine', 0.08, 0.8, now + 0.08); break;

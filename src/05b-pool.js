@@ -971,21 +971,79 @@ function startPoolRun() {
   const dive = inputDevice === 'touch' ? 'O botão <b>🤿 MERGULHAR</b>' : inputDevice === 'pad' ? '<b>LT</b>/<b>RT</b>' : '<b>F</b>';
   showHint(`${dive} mergulha e sobe · você só acerta (e só é acertado por) quem está na mesma camada · no fundo o <b>ar</b> acaba: suba ou pegue as bolhas dos ralos`, 13);
 }
+// Ending: a redhead in a bikini surfaces next to the hero; they hold hands and walk out of the pool together.
+function buildRedhead() {
+  const skin = '#f6d5c2', bikini = '#2ec4b6';
+  const k = buildKid({ skin, shirt: skin, stripe: bikini, shorts: bikini, socks: skin, shoes: '#ff70a6', hair: '#c8461c', longMessyHair: true, roundEyes: true, slim: true });
+  for (const s of [-1, 1]) {
+    part('sph', bikini, 0.1, 0.09, 0.07, s * 0.1, 0.93, 0.22, k.body);
+    for (const [dx, dy] of [[0.17, -0.1], [0.23, -0.06], [0.2, -0.14]]) part('sph', '#d9825b', 0.018, 0.018, 0.01, s * dx, dy, 0.37, k.head);
+  }
+  part('sph', '#ff70a6', 0.07, 0.07, 0.05, 0.3, 0.2, 0.12, k.head); // flower in her hair
+  k.root.scale.setScalar(1.08);
+  return k;
+}
 function beginPoolEnding() {
   cleanupHeroPower();
   if (player.pad) WEAPONS[player.weapon].reset();
   player.layer = 'surface';
   game.state = 'ending'; game.endingT = 0; game.endingKind = 'pool';
   $('bossBar').classList.add('hidden');
-  showBanner('A festa é sua!', `${heroDisplayName(player.hero)} derrubou o CrazyLeleo Abelhudo e salvou a Pool Party do Japa 🎉`, 4.5);
+  const girl = buildRedhead(); girl.root.visible = false; world.group.add(girl.root);
+  const side = player.pos.x > W - 3 ? -1 : 1;
+  pool.ending = { girl, side, x: player.pos.x, z: player.pos.z, risen: false, phase: 0 };
+  showBanner('A festa é sua!', `${heroDisplayName(player.hero)} derrubou o CrazyLeleo Abelhudo e salvou a Pool Party do Japa 🎉`, 3.4);
 }
 function updatePoolEnding(dt) {
   game.endingT += dt;
-  const p = player;
+  const p = player, en = pool.ending, t = game.endingT, girl = en.girl, gap = 0.98;
   p.layerView = approach(p.layerView, 0, dt / 0.34); pool.view = p.layerView;
-  p.root.rotation.y += dt * 5;
-  p.root.position.set(p.pos.x, poolSwimY(p) + Math.abs(Math.sin(game.endingT * 5)) * 0.9, p.pos.z);
-  p.rig.arms[0].rotation.set(-2.8, 0, -0.3); p.rig.arms[1].rotation.set(-2.8, 0, 0.3);
-  if (Math.random() < 0.9) withLayer('surface', () => particle(p.pos.x + rand(-8, 8), 7, p.pos.z + rand(-5, 5), rand(-1, 1), 0, rand(-1, 1), pick(['#ff70a6', '#ffd166', '#4cc9f0', '#06d6a0', '#c77dff']), 0.16, 2.2, -3, 1));
-  if (game.endingT > 5.5) endRun(true);
+  const confetti = () => withLayer('surface', () => particle(p.pos.x + rand(-8, 8), 7, p.pos.z + rand(-5, 5), rand(-1, 1), 0, rand(-1, 1), pick(['#ff70a6', '#ffd166', '#4cc9f0', '#06d6a0', '#c77dff']), 0.16, 2.2, -3, 1));
+  if (Math.random() < 0.7) confetti();
+  if (t < 1.4) {
+    // victory twirl in the water
+    p.root.rotation.y += dt * 5;
+    p.root.position.set(p.pos.x, poolSwimY(p) + Math.abs(Math.sin(t * 5)) * 0.9, p.pos.z);
+    p.rig.arms[0].rotation.set(-2.8, 0, -0.3); p.rig.arms[1].rotation.set(-2.8, 0, 0.3);
+    if (t > 0.9 && !en.risen) {
+      en.risen = true; girl.root.visible = true; AudioSys.sfx('splash'); AudioSys.sfx('kiss');
+      withLayer('surface', () => burst(p.pos.x + en.side * 2.2, 0.3, p.pos.z + 0.6, ['#ffffff', '#90e0ef', '#ff70a6'], 24, 5, 0.22, 0.6, -9, 6));
+    }
+    if (en.risen) { const k = Math.min(1, (t - 0.9) / 0.5); girl.root.position.set(p.pos.x + en.side * 2.2, lerp(-1.8, -0.82, k), p.pos.z + 0.6); girl.root.rotation.y = -en.side * 0.9; }
+    return;
+  }
+  if (t < 2.4) {
+    // she swims over and takes the hero's hand
+    const k = Math.min(1, (t - 1.4) / 0.8), e = k * k * (3 - 2 * k);
+    p.root.rotation.y = damp(p.root.rotation.y % TAU, 0, 8, dt);
+    p.root.position.set(p.pos.x, poolSwimY(p), p.pos.z);
+    girl.root.position.set(p.pos.x + en.side * lerp(2.2, gap, e), -0.82 + Math.sin(t * 2.6) * 0.06, p.pos.z + lerp(0.6, 0, e));
+    girl.root.rotation.y = lerp(-en.side * 0.9, 0, e);
+    if (k > 0.6 && !en.held) {
+      en.held = true; AudioSys.sfx('heart');
+      for (let i = 0; i < 8; i++) withLayer('surface', () => particle(p.pos.x + en.side * gap / 2 + rand(-0.3, 0.3), 1.4, p.pos.z + 0.2, rand(-0.6, 0.6), rand(1.5, 2.5), 0, pick(['#ff4f91', '#ff70a6', '#ffb3c6']), 0.16, 1.2, -0.5, 1));
+    }
+    holdHands(p, girl, en.side, 0, 0);
+    return;
+  }
+  // walking out of the pool together, towards the camera and up onto the deck
+  const speed = 2.1;
+  p.pos.z += speed * dt; en.phase += speed * dt * 1.7 / heroScale(p.hero);
+  const edge = D + 0.1, out = clamp((p.pos.z - (edge - 0.9)) / 1.3, 0, 1), deckY = 0.3;
+  const waterY = -0.82 + Math.sin(t * 2.6) * 0.06, y = lerp(waterY, deckY, out * out * (3 - 2 * out)) + Math.abs(Math.sin(en.phase)) * 0.06 * out;
+  p.root.rotation.y = 0; p.root.position.set(p.pos.x, y, p.pos.z);
+  girl.root.rotation.y = 0; girl.root.position.set(p.pos.x + en.side * gap, y, p.pos.z);
+  holdHands(p, girl, en.side, 0.9, en.phase);
+  if (!en.splashOut && out > 0.4) { en.splashOut = true; AudioSys.sfx('surface'); withLayer('surface', () => burst(p.pos.x + en.side * gap / 2, 0.3, edge - 0.4, ['#ffffff', '#90e0ef'], 22, 4, 0.2, 0.5, -9, 5)); }
+  if (Math.random() < dt * 7) withLayer('surface', () => particle(p.pos.x + en.side * gap / 2 + rand(-0.4, 0.4), y + 2, p.pos.z, rand(-0.3, 0.3), rand(1, 1.8), 0, pick(['#ff4f91', '#ff70a6']), 0.15, 1.4, -0.3, 1));
+  if (t > 8.2) endRun(true);
+}
+// The hero's hand on her side reaches for hers; both walk in step.
+function holdHands(p, girl, side, walk, phase) {
+  animKid(p.rig, walk, phase); animKid(girl, walk, phase);
+  const pArm = side > 0 ? p.rig.arms[1] : p.rig.arms[0], gArm = side > 0 ? girl.arms[0] : girl.arms[1];
+  pArm.rotation.set(-0.12, 0, side * 0.42); gArm.rotation.set(-0.12, 0, -side * 0.42);
+  const free = side > 0 ? p.rig.arms[0] : p.rig.arms[1];
+  free.rotation.set(walk ? -2.6 + Math.sin(phase * 2) * 0.35 : -0.3, 0, -side * 0.3);
+  girl.head.rotation.z = side * 0.12; p.rig.head.rotation.z = -side * 0.08;
 }

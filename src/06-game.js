@@ -318,9 +318,7 @@ function beginRoom() {
     for (let i = 0; i < 4; i++) { const s = randomSpawnSpot(6); queueSpawn(i % 2 ? 'gato' : 'pombo', s.x, s.z, 1.1 + i * 0.12); }
     showBanner('Turma do cigarro aceso', 'Desvie da fumaça e dos cigarros arremessados', 2.2);
   } else if (game.type === 'boss') {
-    queueSpawn('elReyna', 0, -5, 1.6);
-    showBanner('El Reyna', 'Mordida na canela e corrida feroz!', 2.6);
-    AudioSys.sfx('growl');
+    spawnElReyna();
   }
 }
 function startWave() {
@@ -691,7 +689,7 @@ function endRun(won) {
   ];
   const title = !won ? '🍽️ A mãe chamou pra jantar!' : ph.id === 'japa' ? '🏆 Rei da Pool Party!' : '🏆 El Tigre chegou na escola!';
   const story = !won ? `${heroName} voltou pra casa... mas amanhã tem mais recreio. As bolinhas de gude ficam guardadas no cofrinho.`
-    : ph.id === 'japa' ? `${heroName} derrubou o CrazyLeleo Abelhudo e salvou a Pool Party do Japa!`
+    : ph.id === 'japa' ? `${heroName} derrubou o CrazyLeleo Abelhudo, salvou a Pool Party do Japa e saiu da piscina de mãos dadas com a ruiva de biquíni 💕`
     : `El Reyna ficou para trás e a Tia deu um beijo em ${heroName} no portão da escola!`;
   const unlockHtml = unlocked.map((p) => `<div class="unlock">🔓 Nova fase liberada na Sala das Fases: <b>${p.icon} ${p.name}</b></div>`).join('');
   Menu.open(`<h1>${title}</h1>
@@ -759,12 +757,13 @@ function camOffset(base) {
   return _camOff.copy(base).multiplyScalar(fit);
 }
 function camExtraHalfW() { return Math.max(0, camOffset(CAM_OFF).length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect - CAM_HALF_W_REF); }
+let camEndZoom = 1;
 function updateCamera(dt) {
   if (game.state === 'title') {
     const t = game.time * 0.12;
     camTarget.x = damp(camTarget.x, Math.sin(t) * 3, 2, dt); camTarget.z = damp(camTarget.z, -2 + Math.cos(t * 0.8) * 1.5, 2, dt);
     camera.position.copy(camTarget).add(camOffset(HUB_CAM_OFF));
-  } else if (game.state === 'hub' || (game.state === 'pause' && game.pausedFrom === 'hub')) {
+  } else if (game.state === 'hub' || game.state === 'warp' || (game.state === 'pause' && game.pausedFrom === 'hub')) {
     // In portrait the yard is wider than the view, so the camera follows the hero sideways.
     const wide = viewFit() > 1.2, lim = wide ? Math.max(2, W - 3) : 2;
     const tx = clamp(player.pos.x * (wide ? 0.9 : 0.2), -lim, lim), tz = clamp(player.pos.z * 0.3 - 2.2, -4.5, -0.6);
@@ -781,8 +780,12 @@ function updateCamera(dt) {
     let tx = clamp(player.pos.x * 0.85 + ax, -cx, cx), tz = game.state === 'ending' ? player.pos.z * 0.9 - 1.2 : clamp(player.pos.z * 0.9 - 1.2 + az, czMin, czMax);
     // A boss entrance can hold the camera on itself (CrazyLeleo on the deck).
     if (pool.camFocus && live) { tx = clamp(pool.camFocus.x, -cx, cx); tz = pool.camFocus.z; }
+    // The Pool Party ending pushes in on the hero walking out hand in hand.
+    const closeUp = game.state === 'ending' && game.endingKind === 'pool' && game.endingT > 1.2;
+    camEndZoom = damp(camEndZoom, closeUp ? 0.48 : 1, 1.6, dt);
+    if (closeUp) { tx = player.pos.x + 0.5; tz = player.pos.z - 0.4; }
     camTarget.x = damp(camTarget.x, tx, 4.5, dt); camTarget.z = damp(camTarget.z, tz, 4.5, dt);
-    camera.position.copy(camTarget).add(camOffset(CAM_OFF));
+    camera.position.copy(camTarget).add(camOffset(CAM_OFF).multiplyScalar(camEndZoom));
   }
   applyCameraFeedback(dt, game.time);
   camera.lookAt(camTarget);
@@ -845,6 +848,8 @@ function frame(now) {
     player.root.position.y = 0;
   } else if (game.state === 'ending') {
     updateSchoolEnding(dt);
+  } else if (game.state === 'warp') {
+    updateWarp(dt);
   } else if (game.state === 'hub') {
     if (pressed.Escape || pressed.KeyP || gamepad.pressed[8]) openPause();
     else updateHub(gdt);

@@ -315,7 +315,8 @@ function updateEnemy(e, dt) {
     const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz), min = e.r + player.r * 0.8;
     if (d < min && d > 0.001) { const push = (min - d) * (e.def.heavy ? 0.25 : 0.8); e.pos.x += dx / d * push; e.pos.z += dz / d * push; }
   }
-  e.hitWall = resolveCollision(e.pos, e.r, false, !!e.def.flying);
+  // Scripted entrances (El Reyna leaping over the school gate) pass through walls and props.
+  e.hitWall = e.data.ghost ? false : resolveCollision(e.pos, e.r, false, !!e.def.flying);
   const cur = e.root.rotation.y; e.root.rotation.y = cur + angDiff(cur, e.face) * Math.min(1, dt * 12);
   if (e.layer) e.layerView = approach(e.layerView, e.layer === 'deep' ? 1 : 0, dt * (e.data.layerSpeed || 2.2));
   e.root.position.set(e.pos.x, e.yOff + enemyLayerY(e), e.pos.z);
@@ -421,8 +422,8 @@ function animDog(e) {
   const mv = Math.min(1, Math.hypot(e.vel.x, e.vel.z) / 4), s = Math.sin(e.anim * (e.state === 'charge' ? 22 : 14)) * mv;
   e.rig.legs[0].rotation.x = s; e.rig.legs[3].rotation.x = s; e.rig.legs[1].rotation.x = -s; e.rig.legs[2].rotation.x = -s;
   e.rig.tail.rotation.z = Math.sin(e.anim * 18) * 0.6;
-  e.rig.body.rotation.x = e.state === 'aim' ? -0.15 : 0;
-  e.rig.head.rotation.x = e.windup ? Math.sin(e.anim * 30) * 0.15 : 0;
+  e.rig.body.rotation.x = e.state === 'intro' ? e.data.pitch || 0 : e.state === 'aim' ? -0.15 : 0;
+  e.rig.head.rotation.x = e.state === 'intro' && e.data.howl ? -0.95 + Math.sin(e.anim * 40) * 0.05 : e.windup ? Math.sin(e.anim * 30) * 0.15 : 0;
 }
 function animKidEnemy(e, dt) {
   const mv = Math.min(1, Math.hypot(e.vel.x, e.vel.z) / 3); e.data.ph = (e.data.ph || 0) + Math.hypot(e.vel.x, e.vel.z) * dt * 1.7 / e.baseScale;
@@ -696,8 +697,54 @@ function aiMaton(e) {
     default: e.vel.multiplyScalar(0.85); e.yOff = 0; if (e.t <= 0) { e.state = 'chase'; e.t = p2 ? rand(0.6, 1.1) : rand(1.1, 1.8); }
   }
 }
-function aiElReyna(e) {
+// Entrance: El Reyna runs in behind the school, leaps over the gate, lands with a quake and howls.
+// He can't be hurt until the howl ends; the camera holds on him meanwhile.
+function spawnElReyna() {
+  const e = spawnEnemy('elReyna', 0, -D - 9);
+  e.pop = 0; e.state = 'intro'; e.t = 0; Object.assign(e.data, { intro: 0, invuln: true, ghost: true });
+  pool.camFocus = { x: 0, z: -D + 4 };
+  return e;
+}
+function elReynaIntro(e, d, dt) {
+  const t = (d.intro += dt), landZ = -D + 4.5;
+  e.face = 0;
+  if (t < 0.9) {
+    // galloping towards the gate, still behind the school
+    e.vel.set(0, 0, 6.2); e.yOff = 0;
+    if (!d.b1 && t > 0.15) { d.b1 = true; AudioSys.sfx('bark', 0); }
+    return;
+  }
+  if (t < 1.95) {
+    // the leap: a high arc over the gate
+    const k = (t - 0.9) / 1.05;
+    if (!d.jumped) { d.jumped = true; d.fromZ = e.pos.z; AudioSys.sfx('dash'); AudioSys.sfx('growl', 0); }
+    e.vel.set(0, 0, (landZ - d.fromZ) / 1.05); e.yOff = Math.sin(k * Math.PI) * 7.2;
+    d.pitch = lerp(-0.55, 0.5, k);
+    if (Math.random() < 0.5) particle(e.pos.x + rand(-0.4, 0.4), e.yOff + 1, e.pos.z, 0, 0, 0, '#ffd166', 0.12, 0.4, 0, 0);
+    return;
+  }
+  if (!d.landed) {
+    d.landed = true; e.pos.z = landZ; e.vel.set(0, 0, 0); e.yOff = 0; d.pitch = 0.25;
+    AudioSys.sfx('boom'); addShake(0.9); zoomPunch(0.7); hitstop = Math.max(hitstop, 0.08);
+    burst(e.pos.x, 0.3, e.pos.z, ['#efe3c8', '#d9c7a3', '#ffffff'], 40, 8, 0.32, 0.8, -12, 5);
+    shockRing(e.pos.x, e.pos.z, 7, 0.5, '#ffd166'); shockRing(e.pos.x, e.pos.z, 4, 0.35, '#ffffff');
+  }
+  e.vel.set(0, 0, 0);
+  if (t < 2.35) { d.pitch = lerp(0.25, 0, (t - 1.95) / 0.4); return; }
+  if (t < 3.75) {
+    // the howl: head up, rings rolling out across the yard
+    if (!d.howl) { d.howl = true; d.ring = 0; d.pitch = -0.2; AudioSys.sfx('growl', 0); showBanner('El Reyna', 'Mordida na canela e corrida feroz!', 2.6); }
+    d.ring -= dt;
+    if (d.ring <= 0) { d.ring = 0.32; shockRing(e.pos.x, e.pos.z, 9, 0.6, '#ffb703'); addShake(0.18); }
+    return;
+  }
+  d.howl = false; d.pitch = 0; d.invuln = false; d.ghost = false; delete d.intro;
+  pool.camFocus = null;
+  e.state = 'chase'; e.t = 0.6;
+}
+function aiElReyna(e, dt) {
   const tp = toP(e), d = e.data;
+  if (e.state === 'intro') { elReynaIntro(e, d, dt); return; }
   d.attackIndex ??= 0;
   if (e.hp < e.maxHp * 0.78 && !d.supreme) {
     d.supreme = true; e.state = 'summon'; e.t = 1.2; e.vel.set(0, 0, 0);

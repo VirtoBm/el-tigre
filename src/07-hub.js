@@ -408,8 +408,8 @@ function phasePadHtml(phase, status, near) {
   if (!near) return `${phase.icon} ${phase.name}${done}`;
   return `<span class="ic">${phase.icon}</span><b>${phase.name}</b>${done}<div class="st-desc">${phase.where} · ${phase.end - phase.start + 1} salas · chefe: ${phase.boss}</div>${keyHint('jogar')}`;
 }
-function usePhasePad(phase, status) {
-  if (status === 'open') { leaveHubToRun(phase.id); return; }
+function usePhasePad(phase, status, pad) {
+  if (status === 'open') { startWarp(pad); return; }
   AudioSys.sfx('deny');
   if (status === 'locked') toast(`🔒 Zere ${PHASE_BY_ID[phase.requires].name} para liberar ${phase.name}.`, 2.2);
   else toast('❔ Essa fase ainda está sendo construída. Em breve!', 2);
@@ -437,7 +437,7 @@ function buildPhasePad(phase, i, n) {
   addCircle(x, z, 1.35);
   const pad = { phase, status, x, z, col, holder, ring, beam, mat, i };
   hub.pads.push(pad);
-  const st = addStation({ kind: 'phase', id: phase.id, x, z, ax: x - Math.sin(a) * 2.3, az: z + Math.cos(a) * 2.3, r: 2.6, labelY: 4.4, pick: g, html: (near) => phasePadHtml(phase, status, near), action: () => usePhasePad(phase, status) });
+  const st = addStation({ kind: 'phase', id: phase.id, x, z, ax: x - Math.sin(a) * 2.3, az: z + Math.cos(a) * 2.3, r: 2.6, labelY: 4.4, pick: g, html: (near) => phasePadHtml(phase, status, near), action: () => usePhasePad(phase, status, pad) });
   st.label.el.classList.add('phase-' + status); st.phase = phase; st.status = status;
 }
 function warpWalls() {
@@ -486,6 +486,80 @@ function buildWarpRoom() {
       if (pad.status === 'open' && Math.random() < dt * (near ? 14 : 5)) particle(pad.x + rand(-0.8, 0.8), 0.6, pad.z + rand(-0.8, 0.8), 0, rand(1.2, 2.2), 0, pad.col, 0.07, 1.4, 0.4, 0.5);
     }
   });
+}
+// ---------- teleport into a phase (Astro's Playroom style) ----------
+// The hero hops onto the pad, spins up inside the beam while rings of light rise, stretches into a streak
+// and zips up into the sky; a warp tunnel with the phase name covers the load, then they rematerialize.
+const WARP_T = { hop: 0.45, charge: 1.6, zip: 1.9, load: 2.25 };
+function startWarp(pad) {
+  if (game.state !== 'hub' || !pad) return;
+  game.state = 'warp'; player.autoMove = null; hub.pendingStation = null;
+  hub.warp = { pad, t: 0, ring: 0, from: { x: player.pos.x, z: player.pos.z }, zipped: false, loaded: false };
+  AudioSys.init(); AudioSys.sfx('warp');
+  const fx = $('warpFx'); fx.style.setProperty('--wc', pad.col);
+  fx.querySelector('.warp-name').innerHTML = `<span>${pad.phase.icon}</span>${pad.phase.name}`;
+}
+function updateWarp(dt) {
+  const w = hub.warp; if (!w) return;
+  const p = player, pad = w.pad, t = (w.t += dt), rig = p.rig;
+  const base = heroScale(p.hero), top = 0.5;
+  if (t < WARP_T.hop) {
+    // hop from where the hero stood onto the middle of the pad
+    const k = t / WARP_T.hop;
+    p.pos.x = lerp(w.from.x, pad.x, k); p.pos.z = lerp(w.from.z, pad.z, k);
+    p.root.position.set(p.pos.x, top * k + Math.sin(k * Math.PI) * 1.3, p.pos.z);
+    p.root.rotation.y = lerp(p.root.rotation.y, 0, Math.min(1, dt * 10));
+    rig.arms[0].rotation.set(-2.6, 0, -0.3); rig.arms[1].rotation.set(-2.6, 0, 0.3);
+    if (k > 0.9 && !w.landed) { w.landed = true; burst(pad.x, top + 0.1, pad.z, [pad.col, '#ffffff'], 16, 3, 0.14, 0.5, -4, 2); AudioSys.sfx('pickup'); }
+  } else if (t < WARP_T.charge) {
+    // spin up inside the beam, stretching while rings of light rise around the hero
+    const k = (t - WARP_T.hop) / (WARP_T.charge - WARP_T.hop), e = k * k;
+    p.root.position.set(pad.x, top + e * 1.4 + Math.sin(t * 9) * 0.04, pad.z);
+    p.root.rotation.y += dt * (5 + e * 34);
+    p.root.scale.set(base * (1 - e * 0.45), base * (1 + e * 0.6), base * (1 - e * 0.45));
+    rig.arms[0].rotation.set(-3, 0, -0.15); rig.arms[1].rotation.set(-3, 0, 0.15);
+    pad.beam.scale.set(1 + e * 0.4, 1 + e * 1.5, 1 + e * 0.4); pad.beam.position.y = 2.3 + e * 2.6;
+    pad.beam.material.opacity = 0.18 + e * 0.5;
+    w.ring -= dt;
+    if (w.ring <= 0) {
+      w.ring = 0.16 - k * 0.09;
+      const m = basicMat(k > 0.6 ? '#ffffff' : pad.col, 0.9), ring = new THREE.Mesh(ringGeo, m);
+      ring.position.set(pad.x, top + 0.1, pad.z);
+      addFx(ring, 0.65, (o) => { const q = o.t / o.dur; ring.position.y = top + 0.1 + q * 4.2; ring.scale.setScalar(1.35 - q * 0.75); m.opacity = 0.9 * (1 - q); });
+    }
+    for (let i = 0; i < 2; i++) { const a = rand(0, TAU), r = rand(0.6, 1.3); particle(pad.x + Math.cos(a) * r, top + rand(0, 2.5), pad.z + Math.sin(a) * r, -Math.cos(a) * 2.5, rand(1.5, 3.5), -Math.sin(a) * 2.5, pick([pad.col, '#ffffff', '#ffd166']), 0.09, 0.5, 0, 1); }
+  } else if (t < WARP_T.zip) {
+    // the streak shoots up into the sky
+    if (!w.zipped) {
+      w.zipped = true; AudioSys.sfx('warpZip'); addShake(0.3); zoomPunch(0.5);
+      burst(pad.x, top + 1.5, pad.z, [pad.col, '#ffffff', '#ffd166'], 34, 7, 0.16, 0.7, -2, 6);
+      shockRing(pad.x, pad.z, 5, 0.45, pad.col);
+      $('warpFx').classList.add('flash');
+    }
+    const k = (t - WARP_T.charge) / (WARP_T.zip - WARP_T.charge);
+    p.root.scale.set(base * 0.55 * (1 - k * 0.92), base * (1.6 + k * 3), base * 0.55 * (1 - k * 0.92));
+    p.root.position.y = top + 1.4 + k * k * 16;
+    pad.beam.material.opacity = 0.7 * (1 - k) + 0.1;
+  } else {
+    p.root.visible = false;
+    if (!w.tunnel) { w.tunnel = true; $('warpFx').classList.add('on'); }
+    if (t > WARP_T.load && !w.loaded) {
+      w.loaded = true; hub.warp = null;
+      p.root.visible = true; p.root.scale.setScalar(base);
+      const color = pad.col;
+      fade(false); startRun(pad.phase.id);
+      setTimeout(() => { $('warpFx').classList.remove('on', 'flash'); warpArrive(color); }, 420);
+    }
+  }
+}
+// Arrival: a beam drops from the sky onto the hero, who pops back from a thin streak of light.
+function warpArrive(color) {
+  const p = player; if (game.state !== 'play') return;
+  p.warpIn = 0.65; AudioSys.sfx('materialize');
+  const m = holoMat(color, 0.8), beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, 14, 20, 1, true), m);
+  beam.position.set(p.pos.x, 7, p.pos.z);
+  addFx(beam, 0.9, (o) => { const q = o.t / o.dur; beam.scale.set(1 - q * 0.85, 1, 1 - q * 0.85); m.opacity = 0.8 * (1 - q); }, () => beam.geometry.dispose());
+  later(0.3, () => { burst(p.pos.x, 1, p.pos.z, [color, '#ffffff', '#ffd166'], 28, 5, 0.13, 0.6, -6, 3); shockRing(p.pos.x, p.pos.z, 3.5, 0.4, color); });
 }
 // Moves between the pátio and the Sala das Fases (both are hub rooms; the run only starts from a pad).
 function switchHubRoom(mode) {
@@ -583,7 +657,8 @@ function leaveHubToRun(phaseId) {
 function quickStartPhase() {
   const near = hub.nearest?.phase && hub.nearest.status === 'open' ? hub.nearest.phase : null;
   const open = PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open');
-  leaveHubToRun((near || open.find((p) => !meta.cleared[p.id]) || open.at(-1)).id);
+  const phase = near || open.find((p) => !meta.cleared[p.id]) || open.at(-1);
+  startWarp(hub.pads.find((pad) => pad.phase === phase));
 }
 
 // ---------- input & per-frame update ----------

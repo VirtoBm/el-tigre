@@ -347,6 +347,14 @@ function updatePlayer(dt) {
   if (p.jumpT > 0) { p.jumpT -= dt; const k = 1 - Math.max(0, p.jumpT) / p.jumpDur; p.yOff = Math.sin(k * Math.PI) * 1.7; p.root.rotation.x = 0; p.rig.body.rotation.x = -k * TAU; } else { p.yOff = 0; p.rig.body.rotation.x = 0; }
   const floatOffset = p.hero === 'vitao' ? Math.sin(game.time * 2.2) * (Math.hypot(p.vel.x, p.vel.z) > 0.4 ? 0.12 : 0.045) : 0;
   p.root.position.set(p.pos.x, p.yOff + floatOffset + poolSwimY(p), p.pos.z);
+  // Arriving from the Sala das Fases: the hero pops back from a thin streak of light.
+  if (p.warpIn > 0) {
+    p.warpIn -= dt;
+    const k = 1 - Math.max(0, p.warpIn) / 0.65, base = heroScale(p.hero) * (p.hero === 'jorgito' && p.heroT > 0 ? 1.16 : 1);
+    const pop = k < 0.7 ? k / 0.7 : 1 + Math.sin((k - 0.7) / 0.3 * Math.PI) * 0.12;
+    p.root.scale.set(base * Math.max(0.05, pop), base * lerp(3, 1, Math.min(1, k / 0.7)) * (k < 0.7 ? 1 : pop), base * Math.max(0.05, pop));
+    if (p.warpIn <= 0) p.root.scale.setScalar(base);
+  }
 
   const spd = Math.hypot(p.vel.x, p.vel.z);
   p.walkPhase += spd * dt * 1.7;
