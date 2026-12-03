@@ -1,0 +1,82 @@
+name: iOS IPA
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'ios/**'
+      - 'build.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Test the game
+        run: |
+          npm ci
+          npm test
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          ./prepare.sh
+
+      # Unsigned build: AltStore / Sideloadly (or Xcode) sign it with the player's own Apple ID when installing.
+      - name: Build unsigned IPA
+        working-directory: ios
+        shell: bash
+        run: |
+          xcodebuild -project ElTigre.xcodeproj -scheme ElTigre -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION=1.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 80
+          test -d build/Build/Products/Release-iphoneos/ElTigre.app
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ElTigre.app Payload/
+          zip -qry "../ElTigreAdventures-1.0.${{ github.run_number }}.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElTigreAdventures-iOS-1.0.${{ github.run_number }}
+          path: ElTigreAdventures-*.ipa
+
+      - name: Publish release with the IPA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-1.0.${{ github.run_number }}
+          name: El Tigre Adventures — iOS 1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          files: ElTigreAdventures-*.ipa
+          body: |
+            **Como instalar no iPhone / iPad**
+            O `.ipa` não vem assinado (assinar exige conta paga da Apple). Ele é assinado com o seu próprio Apple ID na hora de instalar:
+            1. No computador, instale o [Sideloadly](https://sideloadly.io) ou o [AltStore](https://altstore.io) (Windows ou Mac).
+            2. Baixe `ElTigreAdventures-1.0.${{ github.run_number }}.ipa` abaixo (em *Assets*), ligue o iPhone no cabo e arraste o arquivo no Sideloadly/AltStore, entrando com seu Apple ID.
+            3. No iPhone: **Ajustes → Privacidade e Segurança → Modo de Desenvolvedor** (ligar e reiniciar) e **Ajustes → Geral → VPN e Gerenciamento de Dispositivos** → confiar no seu Apple ID.
+
+            Com Apple ID gratuito o app vale por **7 dias**; depois é só reinstalar/renovar (o AltStore renova sozinho) e o progresso fica. Sem computador, use a versão web: abra o site do jogo no Safari → Compartilhar → **Adicionar à Tela de Início**.
+
+            Commit: ${{ github.sha }}

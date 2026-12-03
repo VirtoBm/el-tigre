@@ -21,7 +21,8 @@ const AudioSys = {
   tracks: {}, combatOn: false, cur: null, recent: [], jumpAt: 0, radioOn: true, radio: null, radioLevel: 0,
   get muted() { return settings.muted; },
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    // iOS reports 'interrupted' (not 'suspended') after a call, Siri or the app going to the background.
+    if (this.ctx) { if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') this.ctx.resume().catch(() => {}); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     const ctx = this.ctx = new C();
     const comp = ctx.createDynamicsCompressor();

@@ -13,6 +13,17 @@ A cada push, o GitHub Actions (`.github/workflows/android.yml`) gera o jogo, emp
 - O projeto fica em `android/`. Para compilar localmente: `npm run build` na raiz e depois `cd android && ./gradlew assembleRelease` (precisa do Android SDK). O APK sai em `android/app/build/outputs/apk/release/`.
 - A assinatura usa a chave `android/keystore/eltigre.jks` (senha padrão no `app/build.gradle`, ou pelas variáveis `KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`). É uma chave para distribuição pessoal; para publicar na Play Store, gere uma chave privada e não a deixe no repositório.
 
+## iPhone / iPad (iOS)
+Há dois jeitos, ambos gerados automaticamente:
+
+**1. App pela tela de início (recomendado, sem computador).** O workflow `.github/workflows/pages.yml` publica o jogo no GitHub Pages como web app instalável (PWA) a cada push na `main`. No iPhone, abra o site no **Safari** → botão **Compartilhar** → **Adicionar à Tela de Início**. Ele ganha ícone próprio, abre em tela cheia sem a barra do Safari e funciona offline depois da primeira abertura. Atualizações chegam sozinhas: com internet, a versão nova baixa em segundo plano e entra na próxima vez que o app for aberto. O progresso fica salvo no próprio app da tela de início (separado do Safari). Para ativar uma vez: no GitHub, **Settings → Pages → Source: GitHub Actions**. O `npm run build` gera essa versão em `dist/web/`.
+
+**2. App nativo (`.ipa`).** O workflow `.github/workflows/ios.yml` empacota o jogo num app iOS (WKWebView em tela cheia, offline, na horizontal) num runner macOS e publica o `.ipa` em **Releases** (`ios-1.0.N`). O iOS não instala arquivos soltos como o Android instala o APK: o `.ipa` sai **sem assinatura** e é assinado com o seu Apple ID na hora de instalar, pelo [Sideloadly](https://sideloadly.io) ou [AltStore](https://altstore.io) num computador (Windows ou Mac) com o iPhone no cabo. No iPhone, ligue **Ajustes → Privacidade e Segurança → Modo de Desenvolvedor** e confie no seu Apple ID em **Ajustes → Geral → VPN e Gerenciamento de Dispositivos**. Com Apple ID gratuito a instalação vale **7 dias** (o AltStore renova sozinho; reinstalar mantém o progresso). Para não ter esse limite ou distribuir pelo TestFlight/App Store é preciso a conta paga do Apple Developer Program.
+
+- O som do app segue a chave de silencioso do iPhone. Ao sair do app, o jogo pausa e o som para.
+- O projeto fica em `ios/` (spec do [XcodeGen](https://github.com/yonaskolb/XcodeGen) em `ios/project.yml`). Para abrir no Xcode num Mac: `brew install xcodegen`, `ios/prepare.sh` e abra `ios/ElTigre.xcodeproj` (escolha seu time em *Signing & Capabilities* para rodar no aparelho).
+- Os ícones (iOS, web e tela de início) ficam em `assets/icons/`.
+
 ## Controles
 | Ação | Tecla |
 |---|---|

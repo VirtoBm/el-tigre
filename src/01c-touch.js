@@ -2,9 +2,10 @@
 // Twin-stick layout: move stick (bottom-left) and aim stick (bottom-right, holding it attacks) are always
 // visible at rest and jump under the thumb when touched; a column of buttons (dash, special, trompo,
 // interact) and pause sit on the right edge. The hub keeps the move stick and swaps aiming for a hold-to-attack button.
-const IS_ANDROID_APP = / ElTigreApp\//.test(navigator.userAgent);
+// Set by the Android (WebView) and iOS (WKWebView) app wrappers, which append " ElTigreApp/<version>" to the user agent.
+const IS_NATIVE_APP = / ElTigreApp\//.test(navigator.userAgent);
 const touch = {
-  on: IS_ANDROID_APP || !!(window.matchMedia && matchMedia('(pointer: coarse)').matches),
+  on: IS_NATIVE_APP || !!(window.matchMedia && matchMedia('(pointer: coarse)').matches),
   moveX: 0, moveY: 0, aim: { x: 0, y: 1, active: false }, special: false,
   ids: { move: null, aim: null }, ui: null, interactVisible: false,
 };
@@ -101,9 +102,9 @@ function touchRelease(key) {
 }
 function touchResetAll() { touchRelease('move'); touchRelease('aim'); touch.special = false; for (const b of ['dash', 'special', 'cast', 'interact', 'pause', 'attack', 'dive']) touch.ui[b].classList.remove('down'); }
 
-// Switch between touch and mouse/keyboard modes by what the player actually uses (the Android app is always touch).
-addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { touch.on = true; if (typeof inputDevice !== 'undefined') inputDevice = 'touch'; } else if (e.pointerType === 'mouse' && !IS_ANDROID_APP) touch.on = false; }, true);
-addEventListener('keydown', () => { if (!IS_ANDROID_APP) touch.on = false; });
+// Switch between touch and mouse/keyboard modes by what the player actually uses (the Android and iOS apps are always touch).
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { touch.on = true; if (typeof inputDevice !== 'undefined') inputDevice = 'touch'; } else if (e.pointerType === 'mouse' && !IS_NATIVE_APP) touch.on = false; }, true);
+addEventListener('keydown', () => { if (!IS_NATIVE_APP) touch.on = false; });
 
 function updateTouchUI() {
   const ui = touch.ui; if (!ui) return;
