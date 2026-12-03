@@ -1,6 +1,8 @@
-// Bundles src/*.js + Three.js into a single standalone, offline HTML file (el-tigre-adventures.html).
+// Bundles src/*.js + Three.js into a single standalone, offline HTML file (el-tigre-adventures.html),
+// plus dist/web/: the same page as an installable web app (PWA) for GitHub Pages — iPhone/iPad and Android.
 // Usage: npm install && npm run build
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -33,3 +35,42 @@ const html = readFileSync(join(src, 'template.html'), 'utf8')
   .replace('/*__GAME__*/', () => code);
 writeFileSync(join(root, 'el-tigre-adventures.html'), html);
 console.log('OK -> el-tigre-adventures.html', (html.length / 1024).toFixed(1) + ' KB');
+
+// ---- Web app (dist/web) ----
+// The page gets a manifest, home-screen icons and a service worker, so on iPhone/iPad it can be added to the home
+// screen from Safari (Share -> Add to Home Screen) and opens full screen, like an app, working offline after the
+// first visit. The worker's cache is named after the build hash: a new build replaces the old one on the next launch.
+const web = join(root, 'dist', 'web');
+mkdirSync(web, { recursive: true });
+const build_id = createHash('sha256').update(html).digest('hex').slice(0, 12);
+const ICONS = ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+for (const f of ICONS) copyFileSync(join(root, 'assets', 'icons', f), join(web, f));
+const pwaHead = `<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="El Tigre">
+<script>if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+`;
+writeFileSync(join(web, 'index.html'), html.replace('</head>', () => pwaHead + '</head>'));
+writeFileSync(join(web, 'manifest.webmanifest'), JSON.stringify({
+  name: 'El Tigre - Adventures', short_name: 'El Tigre', lang: 'pt-BR', start_url: './', scope: './',
+  display: 'fullscreen', orientation: 'landscape', background_color: '#2b1d14', theme_color: '#2b1d14',
+  icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }],
+}, null, 2));
+writeFileSync(join(web, 'sw.js'), `// El Tigre Adventures — offline cache (build ${build_id}).
+const CACHE = 'el-tigre-${build_id}';
+const FILES = ['./', 'manifest.webmanifest', ${ICONS.map((f) => `'${f}'`).join(', ')}];
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
+  .then((keys) => Promise.all(keys.filter((k) => k.startsWith('el-tigre-') && k !== CACHE).map((k) => caches.delete(k))))
+  .then(() => self.clients.claim())));
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const req = e.request.mode === 'navigate' ? './' : e.request;
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(e.request)));
+});
+`);
+console.log('OK -> dist/web (PWA, build ' + build_id + ')');

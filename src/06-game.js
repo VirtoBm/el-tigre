@@ -725,7 +725,7 @@ function openPause() {
 }
 function closePause() { Menu.close(); game.state = game.pausedFrom || 'play'; game.pausedFrom = null; }
 
-// Android app back button (called by the WebView wrapper): returns true when the game handled it.
+// Android app back button (called by the WebView wrapper; iOS has no back button): returns true when the game handled it.
 window.elTigreBack = () => {
   if (Menu.active) {
     if (Menu.onBack) { Menu.back(); return true; }
@@ -736,13 +736,13 @@ window.elTigreBack = () => {
   return game.state !== 'title';
 };
 
-// App goes to the background (Android wrapper or a hidden browser tab): pause the run and silence audio.
+// App goes to the background (Android/iOS wrapper or a hidden browser tab): pause the run and silence audio.
 window.elTigreSuspend = () => {
   if (game.state === 'play') openPause();
   if (AudioSys.ctx && AudioSys.ctx.state === 'running') AudioSys.ctx.suspend();
   touchResetAll(); for (const k in keys) keys[k] = false; mouse.left = mouse.right = false;
 };
-window.elTigreResume = () => { if (AudioSys.ctx && AudioSys.ctx.state === 'suspended') AudioSys.ctx.resume(); lastT = performance.now(); };
+window.elTigreResume = () => { if (AudioSys.ctx && (AudioSys.ctx.state === 'suspended' || AudioSys.ctx.state === 'interrupted')) AudioSys.ctx.resume().catch(() => {}); lastT = performance.now(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.elTigreSuspend(); else window.elTigreResume(); });
 
 // ---------- main loop ----------

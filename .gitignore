@@ -5,3 +5,9 @@ android/app/build/
 android/build/
 android/local.properties
 *.apk
+ios/ElTigre.xcodeproj/
+ios/Info.plist
+ios/www/
+ios/build/
+ios/ElTigre/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+*.ipa
