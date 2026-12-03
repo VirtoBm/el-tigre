@@ -13,6 +13,35 @@ A cada push, o GitHub Actions (`.github/workflows/android.yml`) gera o jogo, emp
 - O projeto fica em `android/`. Para compilar localmente: `npm run build` na raiz e depois `cd android && ./gradlew assembleRelease` (precisa do Android SDK). O APK sai em `android/app/build/outputs/apk/release/`.
 - A assinatura usa a chave `android/keystore/eltigre.jks` (senha padrão no `app/build.gradle`, ou pelas variáveis `KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`). É uma chave para distribuição pessoal; para publicar na Play Store, gere uma chave privada e não a deixe no repositório.
 
+## Meta Quest 3 — realidade mista (maquete)
+No Quest o jogo vira uma **maquete** sobre uma base de madeira: você a apoia na mesa (ou deixa flutuando no ar) e joga em realidade mista, vendo o seu quarto ao redor. A lógica do jogo é a mesma; só a "câmera" muda — a cabeça do jogador vira a câmera de um gigante olhando a praça de cima, e dá para andar em volta, se abaixar e olhar de perto.
+
+**Jeito mais rápido (sem instalar nada):** no Quest, abra o **Navegador** em <https://virtobm.github.io/el-tigre/> e toque em **🥽 Realidade mista** (canto inferior direito; também fica no menu de pausa). O botão só aparece em navegadores com WebXR AR, como o do Quest.
+
+**App (APK):** a cada push, o workflow `.github/workflows/quest.yml` publica o jogo no GitHub Pages e gera o APK do Quest na Release `quest-1.0.N` (`ElTigreQuest-1.0.N.apk`). O APK é um *PWA empacotado* com o Bubblewrap oficial da Meta (`@meta-quest/bubblewrap-core`, modo `immersive` do Horizon OS): ele abre o jogo hospedado direto na realidade mista, sem janela 2D, e funciona offline depois da primeira abertura (service worker). O Quest só dá WebXR com passthrough ao motor do navegador dele, por isso o app é esse empacotamento e não uma WebView como o APK do celular.
+- **Instalar:** ative o modo desenvolvedor (app Meta Horizon no celular → Dispositivos → Modo desenvolvedor), conecte o Quest no computador e instale com o **Meta Quest Developer Hub**, o **SideQuest** ou `adb install -r ElTigreQuest-1.0.N.apk`. Ele aparece em Biblioteca → **Fontes desconhecidas**.
+- **Uma vez só — ligar o GitHub Pages:** Settings → Pages → *Source*: **GitHub Actions**. O deploy roda em pushes na `main`.
+- **Uma vez só — Digital Asset Links:** o Horizon OS só abre o app em modo imersivo se o domínio confirmar que o APK é dele. O arquivo precisa estar na **raiz do domínio** (`https://virtobm.github.io/.well-known/assetlinks.json`), não dentro de `/el-tigre/`. Crie o repositório público `VirtoBm.github.io` com dois arquivos: `.nojekyll` (vazio) e `.well-known/assetlinks.json` (o conteúdo vem anexado em toda Release `quest-…`; ele usa a impressão SHA-256 da chave `android/keystore/eltigre.jks`). Com domínio próprio, defina `QUEST_ORIGIN`/`QUEST_PATH` (veja `quest/quest-config.mjs`) e publique o `assetlinks.json` que o site já inclui em `dist/site/.well-known/`.
+- **Compilar localmente:** `npm run build && node quest/build-site.mjs`, depois `npm install --no-save @meta-quest/bubblewrap-core@1.24.1 && node quest/make-apk-project.mjs 1`; o projeto Android sai em `dist/quest-android/` (`./gradlew assembleRelease`, depois `zipalign` e `apksigner` com a chave acima, como no workflow).
+
+**Posicionar a maquete:** ao entrar, aponte o controle direito: se o Quest achar uma superfície (mesa, chão — use o *Espaço/limites* do Quest configurado), a maquete se apoia nela; se não, ela fica flutuando à frente do controle. Analógico direito ← → gira, ↑ ↓ muda o tamanho; **gatilho** ou **A** confirma. Para mudar de lugar depois, clique no analógico direito (ou use **Mover a maquete** na pausa). O tamanho fica salvo.
+
+**Controles do Quest (Touch):**
+| Ação | Controle |
+|---|---|
+| Mover | Analógico esquerdo — "para cima" é sempre para longe de você, de qualquer lado da maquete |
+| Mirar | Analógico direito, ou **apontar o controle direito** para um ponto da maquete |
+| Ataque | Gatilho direito |
+| Especial da arma / poder | B |
+| Esquiva | Grip (esquerdo ou direito) |
+| Mergulhar / subir (Pool Party) | Gatilho esquerdo (fora da piscina também esquiva) |
+| Trompo | X |
+| Interagir / confirmar | A |
+| Menu / pausa | Y |
+| Mover a maquete | Clique no analógico direito |
+
+O HUD (vida, poder, ar, onda, chefe, avisos) flutua acima do lado de trás da maquete virado para você; menus, lojas e cartas de bênção abrem num painel à sua frente — navegue com o analógico e A/B, ou aponte o controle e puxe o gatilho. Os nomes das estações, saídas e os números de dano aparecem como placas na própria maquete. Na Pool Party a piscina é vista em corte: ao mergulhar a água fica transparente e as duas camadas ficam na altura real (superfície em cima, fundo embaixo). O código fica em `src/08-xr.js`.
+
 ## Controles
 | Ação | Tecla |
 |---|---|
@@ -81,7 +110,7 @@ Inimigos da superfície: **Patinho de Borracha** (enxame que dá bicadas), **Fla
 - As regras de balanceamento ficam em `src/00-balance.js` e são cobertas por testes (`npm test`).
 
 ## Editar e recompilar
-O código fica em `src/` (`template.html` + módulos `00`–`07`): `00-*` são regras puras testáveis (combate, pátio, balanceamento, configurações), `01-core` cuida de renderização e entrada, `01b-audio` do som, `02-world` do cenário, `03-models-fx` dos modelos e efeitos, `04-player`, `05-enemies`, `06-game` (fluxo, HUD e menus) e `07-hub` (pátio inicial e Sala das Fases). Para gerar o `el-tigre-adventures.html`:
+O código fica em `src/` (`template.html` + módulos `00`–`08`): `00-*` são regras puras testáveis (combate, pátio, balanceamento, configurações), `01-core` cuida de renderização e entrada, `01b-audio` do som, `02-world` do cenário, `03-models-fx` dos modelos e efeitos, `04-player`, `05-enemies`, `06-game` (fluxo, HUD e menus), `07-hub` (pátio inicial e Sala das Fases) e `08-xr` (realidade mista no Meta Quest). A versão web hospedada e o APK do Quest ficam em `web/` (manifesto, service worker, ícones) e `quest/` (montagem do site e do projeto Android). Para gerar o `el-tigre-adventures.html`:
 
 ```
 npm install

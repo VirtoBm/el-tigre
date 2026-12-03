@@ -477,6 +477,20 @@ function openSettings(back) {
   { actions: { back }, onBack: back });
 }
 function openControls(back) {
+  if (XR.on) return Menu.open(`<h1>🥽 Controles do Quest</h1>
+    <table class="ctable"><tr><th>Ação</th><th>Controle</th></tr>
+    <tr><td>Mover</td><td>Analógico esquerdo (relativo a onde você olha)</td></tr>
+    <tr><td>Mirar</td><td>Analógico direito ou apontar o controle direito para a maquete</td></tr>
+    <tr><td>Ataque</td><td>Gatilho direito</td></tr>
+    <tr><td>Especial da arma · Poder</td><td>B</td></tr>
+    <tr><td>Esquiva</td><td>Grip (qualquer lado) · gatilho esquerdo</td></tr>
+    <tr><td>Mergulhar / subir (Pool Party)</td><td>Gatilho esquerdo</td></tr>
+    <tr><td>Trompo</td><td>X</td></tr>
+    <tr><td>Interagir · confirmar</td><td>A</td></tr>
+    <tr><td>Menu / pausa</td><td>Y</td></tr>
+    <tr><td>Mover a maquete</td><td>Clique no analógico direito</td></tr></table>
+    <div class="btns"><button class="btn alt" data-nav="back">Voltar</button></div>${navHelp()}`,
+  { actions: { back }, onBack: back });
   Menu.open(`<h1>🎮 Controles</h1>
     <table class="ctable"><tr><th>Ação</th><th>Teclado e mouse</th><th>Controle</th></tr>
     <tr><td>Mover</td><td><kbd>WASD</kbd> / setas</td><td>Analógico esquerdo</td></tr>
@@ -715,8 +729,9 @@ function openPause() {
     } else body = '<h3>Pátio de Treino</h3>';
     Menu.open(`<h1>⏸ Pausa</h1>${body}
       <div class="btns"><button class="btn" data-nav="resume">Continuar</button><button class="btn alt" data-nav="settings">Configurações</button><button class="btn alt" data-nav="controls">Controles</button>
+      ${XR.on ? '<button class="btn alt" data-nav="xrMove">🪵 Mover a maquete</button><button class="btn alt" data-nav="xrExit">🥽 Sair da realidade mista</button>' : XR.supported ? '<button class="btn alt" data-nav="xrEnter">🥽 Jogar em realidade mista</button>' : ''}
       ${fromHub ? '<button class="btn alt" data-nav="title">Tela inicial</button>' : '<button class="btn danger" data-nav="quit">Desistir da partida</button>'}</div>${navHelp()}`,
-    { actions: { resume, settings: () => openSettings(back), controls: () => openControls(back), quit: confirmQuit, title: () => { Menu.close(); game.state = 'hub'; openTitle(); } }, onBack: resume });
+    { actions: { resume, settings: () => openSettings(back), controls: () => openControls(back), xrEnter: () => { resume(); xrTryStart(); }, xrExit: () => { resume(); window.elTigreXR.end(); }, xrMove: () => { xrBeginPlacement(); }, quit: confirmQuit, title: () => { Menu.close(); game.state = 'hub'; openTitle(); } }, onBack: resume });
   };
   const confirmQuit = () => Menu.open(`<h1>Desistir?</h1><h3>A partida termina agora. As bolinhas de gude ganhas ficam guardadas.</h3>
     <div class="btns h"><button class="btn alt" data-nav="no">Não, continuar</button><button class="btn danger" data-nav="yes">Sim, desistir</button></div>${navHelp(true)}`,
@@ -738,6 +753,7 @@ window.elTigreBack = () => {
 
 // App goes to the background (Android wrapper or a hidden browser tab): pause the run and silence audio.
 window.elTigreSuspend = () => {
+  if (XR.on) return; // in the headset the XR session's own visibility pauses the game
   if (game.state === 'play') openPause();
   if (AudioSys.ctx && AudioSys.ctx.state === 'running') AudioSys.ctx.suspend();
   touchResetAll(); for (const k in keys) keys[k] = false; mouse.left = mouse.right = false;
@@ -816,13 +832,13 @@ function updateGame(dt) {
   checkExits();
 }
 let lastT = performance.now();
+// Driven by renderer.setAnimationLoop: window frames normally, headset frames during the Quest XR session.
 function frame(now) {
-  requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   pollGamepad();
   if (gamepad.pressed.some(Boolean) || Math.hypot(gamepad.moveX, gamepad.moveY) > 0.5) inputDevice = 'pad';
   game.time += dt;
-  updateMouseWorld();
+  if (XR.on) xrBeforeUpdate(dt); else updateMouseWorld();
   if (pressed.KeyM) toast(AudioSys.toggleMute() ? '🔇 Som desligado' : '🔊 Som ligado', 1.2);
   // Time scale: hit-stop freezes for a few frames, slow-mo eases out after a room is cleared.
   let gdt = dt;
@@ -860,6 +876,6 @@ function frame(now) {
   if (game.state !== 'pause' && game.state !== 'modal') { updateParticles(gdt); updateFx(gdt); }
   updateTouchUI();
   updateCamera(dt); updateFloaters(dt); updateLabels(); updateHUD(dt); updateHubHud(dt);
-  renderer.render(scene, camera);
+  if (XR.on) xrRender(dt); else renderer.render(scene, camera);
   clearPressed();
 }

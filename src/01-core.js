@@ -23,6 +23,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('game').appendChild(renderer.domElement);
+// Meta Quest mixed reality (src/08-xr.js fills this in). Declared here so every module can check XR.on safely.
+const XR = { on: false, supported: false, poll: null, floatText: null };
+renderer.xr.enabled = true;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#f1c88f');
@@ -44,7 +47,7 @@ const rim = new THREE.DirectionalLight('#ffb3c6', 0.55);
 rim.position.set(18, 12, -14);
 scene.add(rim);
 
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 const _v3 = new THREE.Vector3();
 function toScreen(x, y, z) { _v3.set(x, y, z).project(camera); return { x: (_v3.x + 1) / 2 * innerWidth, y: (1 - _v3.y) / 2 * innerHeight, vis: _v3.z < 1 }; }
@@ -58,6 +61,7 @@ function gamepadAxis(v, deadzone = 0.18) {
   return Math.sign(v) * (Math.abs(v) - deadzone) / (1 - deadzone);
 }
 function pollGamepad() {
+  if (XR.on && XR.poll) { XR.poll(); return; } // Quest Touch controllers feed the same virtual gamepad
   const pads = navigator.getGamepads?.() || [];
   let pad = gamepad.index >= 0 ? pads[gamepad.index] : null;
   if (!pad?.connected) pad = [...pads].find((item) => item?.connected) || null;

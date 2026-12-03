@@ -8,7 +8,10 @@ let fxLayer = null;
 const POOL_TYPES = ['pool', 'poolMid', 'poolRest', 'poolBoss'];
 const DRY_SKY = '#f1c88f', POOL_SKY = '#bfe7f2';
 function isPoolRoom(type) { return POOL_TYPES.includes(type); }
-function layerOffset(layer) { return pool.active ? layerRenderOffset(pool.view, layer) : 0; }
+// On a screen the camera dives with the hero (the layers slide up); the Quest diorama is seen from the side,
+// so there the layers stay where they physically are: surface at the water line, floor at the bottom.
+function poolRenderView() { return XR.on ? 0 : pool.view; }
+function layerOffset(layer) { return pool.active ? layerRenderOffset(poolRenderView(), layer) : 0; }
 function onLayer(thing, layer = player.layer) { return !pool.active || layersMeet(thing.layer, layer); }
 function currentFxLayer() { return fxLayer ?? player.layer ?? null; }
 function withLayer(layer, fn) { const prev = fxLayer; fxLayer = layer ?? null; try { return fn(); } finally { fxLayer = prev; } }
@@ -16,7 +19,7 @@ function approach(v, target, step) { return v < target ? Math.min(target, v + st
 // Root height of an enemy: its layer (blended while it changes layer) plus how deep it floats at the surface.
 function enemyLayerY(e) {
   if (!pool.active || !e.layer) return 0;
-  return (pool.view - e.layerView) * POOL_DEPTH + (e.swimY ?? e.def.swimY ?? 0) * (1 - e.layerView);
+  return (poolRenderView() - e.layerView) * POOL_DEPTH + (e.swimY ?? e.def.swimY ?? 0) * (1 - e.layerView);
 }
 function setPoolMode(on) {
   pool.active = on; pool.view = 0; pool.diveCd = 0; pool.overlay = -1; pool.waterMat = null; pool.ripple = null;
@@ -968,7 +971,7 @@ function setupPoolRest() {
 function startPoolRun() {
   enterRoom({ type: 'pool', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
   showBanner('FASE 2 · POOL PARTY DO JAPA', 'Depois da aula, todo mundo pra piscina!', 3.4);
-  const dive = inputDevice === 'touch' ? 'O botão <b>🤿 MERGULHAR</b>' : inputDevice === 'pad' ? '<b>LT</b>/<b>RT</b>' : '<b>F</b>';
+  const dive = XR.on ? 'O <b>gatilho esquerdo</b>' : inputDevice === 'touch' ? 'O botão <b>🤿 MERGULHAR</b>' : inputDevice === 'pad' ? '<b>LT</b>/<b>RT</b>' : '<b>F</b>';
   showHint(`${dive} mergulha e sobe · você só acerta (e só é acertado por) quem está na mesma camada · no fundo o <b>ar</b> acaba: suba ou pegue as bolhas dos ralos`, 13);
 }
 // Ending: a redhead in a bikini surfaces next to the hero; they hold hands and walk out of the pool together.

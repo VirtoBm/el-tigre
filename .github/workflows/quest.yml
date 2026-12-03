@@ -1,0 +1,134 @@
+name: Meta Quest (web + APK)
+
+# Builds the hosted web version (GitHub Pages) and the Meta Quest APK, a Trusted Web Activity made with Meta's
+# Bubblewrap that opens the hosted game straight into WebXR mixed reality (the diorama on the table).
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'web/**'
+      - 'quest/**'
+      - 'build.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'android/keystore/**'
+      - '.github/workflows/quest.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: quest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'eltigre-adventures' }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'eltigre' }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'eltigre-adventures' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build the game
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Signing key fingerprint (for Digital Asset Links)
+        id: fp
+        run: |
+          FP=$(keytool -list -v -keystore android/keystore/eltigre.jks -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" | sed -n 's/^.*SHA256: //p' | head -1)
+          test -n "$FP"
+          echo "sha256=$FP" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble the web version (dist/site)
+        run: node quest/build-site.mjs "${{ steps.fp.outputs.sha256 }}"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/site
+
+      - name: Generate the Quest Android project (Meta Bubblewrap)
+        run: |
+          npm install --no-save @meta-quest/bubblewrap-core@1.24.1
+          node quest/make-apk-project.mjs ${{ github.run_number }}
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and sign the Quest APK
+        working-directory: dist/quest-android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          IN=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          "$BT/zipalign" -p -f 4 "$IN" aligned.apk
+          "$BT/apksigner" sign --ks ../../android/keystore/eltigre.jks --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "../../ElTigreQuest-1.0.${{ github.run_number }}.apk" aligned.apk
+          "$BT/apksigner" verify --print-certs "../../ElTigreQuest-1.0.${{ github.run_number }}.apk" | head -5
+          cp ../site/.well-known/assetlinks.json ../../assetlinks.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElTigreQuest-1.0.${{ github.run_number }}
+          path: |
+            ElTigreQuest-*.apk
+            assetlinks.json
+
+      - name: Publish release with the Quest APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: quest-1.0.${{ github.run_number }}
+          name: El Tigre Adventures — Meta Quest 1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          files: |
+            ElTigreQuest-*.apk
+            assetlinks.json
+          body: |
+            **Meta Quest 3 — realidade mista (maquete na mesa ou flutuando)**
+
+            Jeito mais rápido, sem instalar nada: no Quest, abra o **Navegador** em https://virtobm.github.io/el-tigre/ e toque em **🥽 Realidade mista**.
+
+            **Instalar o app (APK)**
+            1. Ative o **modo desenvolvedor** do Quest (app Meta Horizon no celular → Dispositivos → Modo desenvolvedor).
+            2. Conecte o Quest no computador por USB e instale `ElTigreQuest-1.0.${{ github.run_number }}.apk` com o **Meta Quest Developer Hub**, o **SideQuest** ou `adb install -r ElTigreQuest-1.0.${{ github.run_number }}.apk`.
+            3. No Quest: Biblioteca → **Fontes desconhecidas** → **El Tigre**.
+
+            O app abre o jogo hospedado no GitHub Pages direto na realidade mista; depois da primeira abertura ele funciona offline.
+            Para o app abrir sem a barra do navegador, o domínio precisa publicar o `assetlinks.json` (anexado) em `https://virtobm.github.io/.well-known/assetlinks.json` — veja a seção *Meta Quest* do README.
+
+            Commit: ${{ github.sha }}
+
+  deploy-pages:
+    # Pages must be enabled once in Settings → Pages → Source: GitHub Actions. Until then this job fails without
+    # blocking the APK above.
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

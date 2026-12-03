@@ -763,6 +763,7 @@ const labelsEl = $('labels'); const floaters = []; const worldLabels = [];
 function floatText(x, y, z, text, cls = '') {
   const numeric = /^\d+$/.test(text);
   if (numeric && !settings.damageNumbers && cls !== 'heal') return;
+  if (XR.on && XR.floatText) { XR.floatText(x, y, z, text, cls, numeric); return; }
   if (floaters.length > 45) { const f = floaters.shift(); f.el.remove(); }
   const el = document.createElement('div'); el.className = 'ft ' + cls; el.textContent = text; labelsEl.appendChild(el);
   if (numeric && !cls) el.style.fontSize = Math.round(clamp(15 + Math.sqrt(+text) * 1.6, 15, 30)) + 'px';

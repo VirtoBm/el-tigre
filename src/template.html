@@ -308,6 +308,11 @@ body.touch #banner p{font-size:12.5px}
 body.touch #toast{top:52px;font-size:12.5px;padding:6px 12px;max-width:min(460px,70vw)}
 body.touch .overlay{touch-action:pan-y}
 @media (pointer:coarse) and (max-height:520px){.hpbar,.powerbar{width:170px}.hpbar{height:20px}#portrait{width:44px;height:44px;font-size:24px}.vitals{min-width:0;gap:4px}#hudTL{left:calc(6px + var(--sal));top:6px;padding:4px 6px;gap:6px}.slot{width:32px;height:32px;font-size:17px}.card{min-height:0;width:min(200px,30vw);padding:8px}.card .big{font-size:30px}.card .d{font-size:12px}.overlay h1{font-size:32px}.overlay h3{margin:4px 0 10px;font-size:13px}}
+/* Meta Quest: enter the mixed reality diorama (shown only where immersive-ar exists). */
+#xrBtn{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));bottom:16px;z-index:70;display:flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;border:3px solid var(--line);background:linear-gradient(#3a7bd5,#1d4e89);color:#fff;font-family:var(--display);font-size:20px;letter-spacing:.5px;box-shadow:var(--shadow);cursor:pointer}
+#xrBtn:hover,#xrBtn:focus-visible{filter:brightness(1.15);outline:none}
+#xrBtn.big{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);font-size:34px;padding:22px 36px}
+body.xr-on #xrBtn{display:none}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}
 </style>
 </head>
