@@ -209,6 +209,7 @@ const AudioSys = {
   },
   // name: sound id; x: optional world x for stereo placement; opts.pitch overrides the random pitch variation.
   sfx(name, x, opts = {}) {
+    if (netSfx(name, x)) return;
     if (!this.ctx || settings.muted) return;
     const now = this.ctx.currentTime;
     const gap = opts.gap ?? 0.035;

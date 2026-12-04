@@ -464,7 +464,7 @@ function aiTiozao(e, dt) {
       if (e.t <= 0) {
         e.yOff = 0; AudioSys.sfx('splash'); AudioSys.sfx('boom'); addShake(0.5);
         burst(e.pos.x, 0.3, e.pos.z, ['#ffffff', '#90e0ef', '#4cc9f0'], 30, 7, 0.28, 0.7, -9, 7);
-        if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < 2.8 + player.r) hurtPlayer(17, e.pos.x, e.pos.z, 'surface');
+        hurtNear(e.pos.x, e.pos.z, 2.8, 17, e.pos.x, e.pos.z, 'surface');
         hazardRing(e.pos.x, e.pos.z, 6.5, 9, 9, '#caf0f8', 'surface');
         floatText(e.pos.x, 2.2, e.pos.z, 'BOMBA!', 'info');
         e.layer = 'deep'; d.layerSpeed = 1.6; d.deepT = 0; e.state = 'sink'; e.t = 0.8;
@@ -475,7 +475,7 @@ function aiTiozao(e, dt) {
     case 'slamWind': e.vel.set(0, 0, 0); e.windup = true;
       if (e.t <= 0) {
         shockRing(e.pos.x, e.pos.z, 2.6, 0.3, '#ff8c42'); AudioSys.sfx('boom'); addShake(0.25);
-        if (tp.d < 2.6 + player.r) hurtPlayer(15, e.pos.x, e.pos.z, e.layer);
+        hurtNear(e.pos.x, e.pos.z, 2.6, 15, e.pos.x, e.pos.z, e.layer);
         e.state = 'rest'; e.t = 0.8; e.cd = 2.2;
       }
       break;
@@ -520,7 +520,7 @@ function aiJelly(e, dt) {
     case 'pulseWind': e.vel.multiplyScalar(0.8); e.windup = true;
       if (e.t <= 0) {
         AudioSys.sfx('zap'); shockRing(e.pos.x, e.pos.z, 3.4, 0.25, '#caf0f8');
-        if (tp.d < 3.4 + player.r) hurtPlayer(11, e.pos.x, e.pos.z, e.layer);
+        hurtNear(e.pos.x, e.pos.z, 3.4, 11, e.pos.x, e.pos.z, e.layer);
         e.state = 'rest'; e.t = 0.7; e.cd = rand(2.4, 3.2);
       }
       break;
@@ -593,7 +593,7 @@ function animPolvo(e) {
   r.discs.forEach((d, i) => { d.rotation.y += i ? 0.12 : -0.12; });
   r.tentacles.forEach((t, i) => { t.rotation.y = Math.sin(e.anim * 1.6 + i) * 0.06; });
 }
-function discoBallMesh() { const m = new THREE.Mesh(SG.ico, M('#dfe6ec', { metalness: 0.9, roughness: 0.15 })); m.scale.setScalar(0.42); m.castShadow = true; return m; }
+function discoBallMesh() { const m = new THREE.Mesh(SG.ico, M('#dfe6ec', { metalness: 0.9, roughness: 0.15 })); m.scale.setScalar(0.42); m.castShadow = true; m.userData.dk = true; return m; }
 function tentacleSlam(e, i) {
   const spread = i ? 2.4 : 0;
   const tx = clamp(player.pos.x + rand(-spread, spread), -W + 1, W - 1), tz = clamp(player.pos.z + rand(-spread, spread), -D + 1, D - 1);
@@ -610,8 +610,10 @@ function tentacleSlam(e, i) {
       for (let s = 1; s < len; s += 1.6) burst(sx + Math.sin(dir) * s, 0.25, sz + Math.cos(dir) * s, ['#e0fbff', '#c77dff'], 3, 3, 0.15, 0.4);
     });
     AudioSys.sfx('boom'); addShake(0.3);
-    const dx = player.pos.x - sx, dz = player.pos.z - sz, fwd = dx * Math.sin(dir) + dz * Math.cos(dir), side = Math.abs(dx * Math.cos(dir) - dz * Math.sin(dir));
-    if (fwd > -0.5 && fwd < len && side < 1.1 + player.r) hurtPlayer(16, sx + Math.sin(dir) * fwd, sz + Math.cos(dir) * fwd, 'deep');
+    forPlayers(() => {
+      const dx = player.pos.x - sx, dz = player.pos.z - sz, fwd = dx * Math.sin(dir) + dz * Math.cos(dir), side = Math.abs(dx * Math.cos(dir) - dz * Math.sin(dir));
+      if (fwd > -0.5 && fwd < len && side < 1.1 + player.r) hurtPlayer(16, sx + Math.sin(dir) * fwd, sz + Math.cos(dir) * fwd, 'deep');
+    });
   });
 }
 function polvoAttack(e, kind) {
@@ -637,7 +639,7 @@ function polvoAttack(e, kind) {
         teleCircle(tx, tz, 1.8, 1.0, '#ffd166');
         lob({ fromX: e.pos.x, fromZ: e.pos.z + 1.5, toX: tx, toZ: tz, dur: 1.0, h: 5, y0: 2.6, mesh: discoBallMesh(), onLand: (x, z) => {
           burst(x, 0.4, z, ['#ff4fd8', '#4cc9f0', '#ffd166', '#ffffff'], 14, 4, 0.16, 0.5); AudioSys.sfx('can');
-          if (Math.hypot(player.pos.x - x, player.pos.z - z) < 1.8 + player.r) hurtPlayer(12, x, z, 'surface');
+          hurtNear(x, z, 1.8, 12, x, z, 'surface');
           for (let j = 0; j < 8; j++) { const a = j / 8 * TAU + k; spawnProj({ owner: 'e', x, z, y: 0.5, vx: Math.sin(a) * 7, vz: Math.cos(a) * 7, r: 0.2, dmg: 7, life: 1.6, kind: 'light', layer: 'surface' }); }
         } });
       });
@@ -696,6 +698,7 @@ function buildLeleoDeck() {
 }
 function breakLeleoDeck(x, z) {
   const g = pool.leleoDeck; if (!g) return;
+  netWorldEvent({ t: 'deck' });
   pool.leleoDeck = null; world.group.remove(g); disposeOwn(g);
   AudioSys.sfx('wood'); AudioSys.sfx('crash'); addShake(0.6);
   withLayer('surface', () => {
@@ -799,6 +802,7 @@ function leleoIntro(e, d, dt) {
   if (!d.risen) {
     d.risen = true; swapEnemyModel(e, buildLeleoBee());
     e.name = 'CrazyLeleo Abelhudo'; e.r = 1.6; e.yOff = -3;
+    netWorldEvent({ t: 'bee', id: e.nid });
     AudioSys.sfx('splash'); AudioSys.sfx('bossIntro'); addShake(0.9); zoomPunch(0.8);
     burst(e.pos.x, 0.4, e.pos.z, ['#ffffff', '#90e0ef', '#ffd166', '#252525'], 50, 9, 0.32, 0.9, -9, 9);
     hazardRing(e.pos.x, e.pos.z, 7, 8, 10, '#caf0f8', 'surface');
@@ -829,7 +833,7 @@ function leleoPollen(e, enraged) {
     later(delay, () => {
       burst(x, 0.4, z, ['#ffd166', '#ffbe0b', '#fff3b0'], 16, 4, 0.22, 0.6, -6, 3);
       AudioSys.sfx('honey');
-      if (Math.hypot(player.pos.x - x, player.pos.z - z) < r + player.r * 0.5) hurtPlayer(12, x, z, 'surface');
+      hurtNear(x, z, r, 12, x, z, 'surface', 0.5);
     });
   }
 }
@@ -896,7 +900,7 @@ function aiLeleo(e, dt) {
       if (!d.hit && k > 0.25) {
         d.hit = true; addShake(0.5); AudioSys.sfx('chomp');
         withLayer('deep', () => { burst(d.tx, 1, d.tz, '#e0fbff', 20, 5, 0.2, 0.7, 2, 2); shockRing(d.tx, d.tz, 3, 0.4, '#ffd166'); });
-        if (Math.hypot(player.pos.x - d.tx, player.pos.z - d.tz) < 2.6 + player.r) hurtPlayer(20, d.tx, d.tz, 'deep');
+        hurtNear(d.tx, d.tz, 2.6, 20, d.tx, d.tz, 'deep');
       }
       if (e.t <= 0) { e.state = 'rest'; e.t = 0.8; }
       break;
@@ -970,6 +974,9 @@ function setupPoolRest() {
 // The Pool Party is its own phase, started from the Sala das Fases (startRun('japa') lands here).
 function startPoolRun() {
   enterRoom({ type: 'pool', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
+  poolRunIntro();
+}
+function poolRunIntro() {
   showBanner('FASE 2 · POOL PARTY DO JAPA', 'Depois da aula, todo mundo pra piscina!', 3.4);
   const dive = XR.on ? 'O <b>gatilho esquerdo</b>' : inputDevice === 'touch' ? 'O botão <b>🤿 MERGULHAR</b>' : inputDevice === 'pad' ? '<b>LT</b>/<b>RT</b>' : '<b>F</b>';
   showHint(`${dive} mergulha e sobe · você só acerta (e só é acertado por) quem está na mesma camada · no fundo o <b>ar</b> acaba: suba ou pegue as bolhas dos ralos`, 13);
@@ -987,6 +994,7 @@ function buildRedhead() {
   return k;
 }
 function beginPoolEnding() {
+  netRevive();
   cleanupHeroPower();
   if (player.pad) WEAPONS[player.weapon].reset();
   player.layer = 'surface';

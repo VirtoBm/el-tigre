@@ -577,6 +577,7 @@ function weaponMesh(kind) {
     for (const x of [-0.08, 0.08]) part('sph', '#fff1df', 0.085, 0.085, 0.085, x, -0.03, 0.82, g);
     meat.material = M('#ee9eaa'); bone.material = M('#fff1df');
   }
+  g.userData.wk = kind;
   return g;
 }
 function buildSedan() {
@@ -672,6 +673,7 @@ function trompoMesh() {
   part('cyl', '#1d3fbb', 0.27, 0.05, 0.27, 0, 0.08, 0, g);
   part('cyl', '#aaa', 0.03, 0.15, 0.03, 0, -0.3, 0, g);
   part('sph', '#6b4226', 0.09, 0.08, 0.09, 0, 0.28, 0, g);
+  g.userData.tk = true;
   return g;
 }
 
@@ -690,6 +692,7 @@ function particle(x, y, z, vx, vy, vz, color, size, life, grav = -14, drag = 2) 
   _col.set(color); pMesh.setColorAt(pIdx, _col); pMesh.instanceColor.needsUpdate = true;
 }
 function burst(x, y, z, color, n = 10, spd = 5, size = 0.18, life = 0.5, grav = -14, up = 3) {
+  if (netFx('burst', arguments)) return;
   for (let i = 0; i < n; i++) {
     const a = Math.random() * TAU, s = spd * rand(0.3, 1);
     particle(x, y, z, Math.sin(a) * s, rand(0.3, 1) * up, Math.cos(a) * s, Array.isArray(color) ? pick(color) : color, size * rand(0.6, 1.25), life * rand(0.6, 1.2), grav);
@@ -716,6 +719,7 @@ const ringGeo = new THREE.RingGeometry(0.88, 1, 48).rotateX(-Math.PI / 2); ringG
 function addFx(mesh, dur, update, onEnd) { fxRoot.add(mesh); const o = { mesh, t: 0, dur, update, onEnd, layer: currentFxLayer(), baseY: mesh.position.y }; fxObjs.push(o); return o; }
 function basicMat(color, opacity) { return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }); }
 function teleCircle(x, z, r, dur, color = '#ff3b30') {
+  if (netFx('teleCircle', arguments)) return null;
   const g = new THREE.Group(); g.position.set(x, 0.05, z);
   const m1 = basicMat(color, 0.16), m2 = basicMat(color, 0.45);
   const outer = new THREE.Mesh(circGeo, m1); outer.scale.setScalar(r);
@@ -725,6 +729,7 @@ function teleCircle(x, z, r, dur, color = '#ff3b30') {
   return addFx(g, dur, (o) => { inner.scale.setScalar(Math.max(0.01, r * Math.min(1, o.t / o.dur))); });
 }
 function teleRect(x, z, ang, len, wid, dur, color = '#ff3b30') {
+  if (netFx('teleRect', arguments)) return null;
   const g = new THREE.Group(); g.position.set(x, 0.05, z); g.rotation.y = ang;
   const geo = new THREE.PlaneGeometry(wid, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   const m1 = basicMat(color, 0.16), m2 = basicMat(color, 0.4);
@@ -734,10 +739,12 @@ function teleRect(x, z, ang, len, wid, dur, color = '#ff3b30') {
   return addFx(g, dur, (o) => { inner.scale.z = Math.max(0.01, len * Math.min(1, o.t / o.dur)); }, () => geo.dispose());
 }
 function shockRing(x, z, maxR, dur, color = '#ffffff') {
+  if (netFx('shockRing', arguments)) return null;
   const m = basicMat(color, 0.8); const mesh = new THREE.Mesh(ringGeo, m); mesh.position.set(x, 0.08, z);
   return addFx(mesh, dur, (o) => { const k = o.t / o.dur; mesh.scale.setScalar(0.2 + maxR * k); m.opacity = 0.8 * (1 - k); });
 }
 function swingArc(x, z, face, range, arc, color = '#ffffff', dur = 0.18) {
+  if (netFx('swingArc', arguments)) return null;
   const geo = new THREE.RingGeometry(range * 0.35, range, 28, 1, -Math.PI / 2 - arc / 2, arc).rotateX(-Math.PI / 2);
   const m = basicMat(color, 0.7); m.side = THREE.DoubleSide;
   const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, 0.45, z); mesh.rotation.y = face;
@@ -761,6 +768,7 @@ function clearFx() { for (const o of fxObjs) { fxRoot.remove(o.mesh); o.mesh.tra
 // floating text & world labels
 const labelsEl = $('labels'); const floaters = []; const worldLabels = [];
 function floatText(x, y, z, text, cls = '') {
+  if (netFx('floatText', arguments)) return;
   const numeric = /^\d+$/.test(text);
   if (numeric && !settings.damageNumbers && cls !== 'heal') return;
   if (XR.on && XR.floatText) { XR.floatText(x, y, z, text, cls, numeric); return; }

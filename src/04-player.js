@@ -108,13 +108,15 @@ function weaponAffinity(hero, weapon) {
   const affinityWeapon = HERO_WEAPON_AFFINITY[hero];
   return affinityWeapon ? { weapon: affinityWeapon, active: affinityWeapon === weapon, bonus: WEAPON_AFFINITY_BONUS } : null;
 }
-const player = {
+// `player` is the hero simulated on this machine; netcode briefly points it at a remote hero (see forPlayers).
+let player = {
   rig: null, root: null, pos: new THREE.Vector3(), vel: new THREE.Vector3(), face: Math.PI, r: 0.5, yOff: 0,
   hp: 100, maxHp: 100, alive: true, invuln: 0, hurtBlink: 0, dashT: 0, dashDir: new THREE.Vector3(), dashCharges: 1, dashRegen: 0, dashHit: null,
   atkCd: 0, spCd: 0, spMax: 1, castCd: 0, castMax: 4.5, combo: 0, comboT: 0, aimLock: 0, swingT: 0, swingSide: 1, spinT: 0, jumpT: 0, jumpDur: 0.4, atkSlow: 0,
   walkPhase: 0, weapon: 'luvas', weaponLvl: 0, boons: {}, pesos: 0, revives: 0, kills: 0, ball: null, pad: null, wMesh: null,
   hero: 'jorgito', layer: null, layerView: 0, air: 1, safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, whipDur: 0.3, whipWindup: 0.25, bees: [], japaPool: null, sharkRig: null, poolVictims: [], jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null,
 };
+const LOCAL_PLAYER = player;
 const stat = {
   speed: () => (player.hero === 'vitao' ? 5.2 : 7.2) * (1 + P('pique')) * (player.hero === 'jorgito' && player.heroT > 0 ? 1.35 : 1) * (pool.active ? (player.layer === 'deep' ? 0.8 : 0.9) : 1),
   atkRate: () => 1 + P('tinto'),
@@ -209,14 +211,14 @@ function cleanupHeroPower() {
   if (p.rig) { p.rig.root.visible = true; p.rig.arms[1].rotation.set(0, 0, 0); p.rig.head.rotation.x = 0; }
 }
 
-function setupPlayer(weapon) {
+function setupPlayer(weapon, heroOverride = null) {
   cleanupHeroPower();
   if (player.root) { scene.remove(player.root); disposeOwn(player.root); }
   if (player.pad?.mesh) { player.pad.mesh.parent?.remove(player.pad.mesh); player.pad = null; }
   if (player.ball) { scene.remove(player.ball.mesh); player.ball = null; }
   for (const bee of player.bees) scene.remove(bee.mesh);
   player.bees = [];
-  player.hero = HEROES[meta.hero] ? meta.hero : 'jorgito';
+  player.hero = HEROES[heroOverride] ? heroOverride : HEROES[meta.hero] ? meta.hero : 'jorgito';
   player.skin = meta.equippedSkins?.[player.hero] || 'base';
   player.rig = buildKid(heroLook(player.hero, player.skin));
   player.root = player.rig.root; player.root.scale.setScalar(heroScale(player.hero)); scene.add(player.root);
@@ -304,13 +306,14 @@ function updatePlayer(dt) {
   if (p.hero === 'jorgito') { p.root.scale.setScalar(p.heroT > 0 ? 1.16 : 1); p.rig.tigerMask.visible = p.heroT > 0; }
   if (p.comboT <= 0) p.combo = 0;
   if (p.dashCharges < stat.dashMax()) { p.dashRegen -= dt; if (p.dashRegen <= 0) { p.dashCharges++; p.dashRegen = 0.45; } }
-  const locked = specialLocksMovement(p.specialKind, p.heroT);
-  const inp = locked ? { x: 0, z: 0 } : moveInput();
+  const locked = specialLocksMovement(p.specialKind, p.heroT), blocked = netInputBlocked();
+  const inp = locked || blocked ? { x: 0, z: 0 } : moveInput();
   if (pool.active) updatePoolPlayer(dt, locked);
   inputBuffer.dash -= dt; inputBuffer.cast -= dt;
   // In the pool LT/RT dive instead of dashing (LB/RB still dash).
   if (pressed.Space || pressed.ShiftLeft || pressed.ShiftRight || gamepad.pressed[4] || gamepad.pressed[5] || (!pool.active && (gamepad.pressed[6] || gamepad.pressed[7]))) inputBuffer.dash = 0.16;
   if (pressed.KeyQ || pressed.KeyL || gamepad.pressed[3]) inputBuffer.cast = 0.2;
+  if (blocked) inputBuffer.dash = inputBuffer.cast = 0;
   if (!locked && inputBuffer.dash > 0 && p.dashCharges > 0 && p.dashT <= 0) { inputBuffer.dash = 0; startDash(inp); }
   if (p.dashT > 0) {
     p.dashT -= dt; p.vel.set(p.dashDir.x * 27, 0, p.dashDir.z * 27);
@@ -327,10 +330,10 @@ function updatePlayer(dt) {
     p.vel.x = damp(p.vel.x, inp.x * sp, 16, dt); p.vel.z = damp(p.vel.z, inp.z * sp, 16, dt);
   }
   const Wp = WEAPONS[p.weapon];
-  if ((mouse.left || keys.KeyJ || gamepad.buttons[2] || touch.aim.active) && p.atkCd <= 0 && p.dashT <= 0) {
+  if (!blocked && (mouse.left || keys.KeyJ || gamepad.buttons[2] || touch.aim.active) && p.atkCd <= 0 && p.dashT <= 0) {
     p.face = aimAngle(); p.aimLock = 0.3; p.atkCd = Wp.attack() / stat.atkRate();
   }
-  if ((mouse.right || keys.KeyK || gamepad.buttons[1] || touch.special) && p.dashT <= 0) {
+  if (!blocked && (mouse.right || keys.KeyK || gamepad.buttons[1] || touch.special) && p.dashT <= 0) {
     p.face = aimAngle(); p.aimLock = 0.4;
     if (p.safeT >= 15) activateHeroPower();
     else if (p.spCd <= 0) p.spCd = p.spMax = Wp.special();
@@ -895,7 +898,7 @@ function meleeArc(range, arc, dmg, source, knock, anglePadding = 0.2) {
   for (const pr of projs) {
     if (pr.owner !== 'e' || pr.dead || pr.kind === 'bigball' || !onLayer(pr)) continue;
     const dx = pr.x - p.pos.x, dz = pr.z - p.pos.z, d = Math.hypot(dx, dz);
-    if (d < range && (arc >= TAU - 0.01 || Math.abs(angDiff(p.face, Math.atan2(dx, dz))) < arc / 2)) { pr.dead = true; burst(pr.x, pr.y, pr.z, '#ffffff', 5, 3, 0.12, 0.3); }
+    if (d < range && (arc >= TAU - 0.01 || Math.abs(angDiff(p.face, Math.atan2(dx, dz))) < arc / 2)) { pr.dead = true; netCutProj(pr); burst(pr.x, pr.y, pr.z, '#ffffff', 5, 3, 0.12, 0.3); }
   }
   hitBreakablesArc(p.pos.x, p.pos.z, p.face, range, arc);
   if (hits) { hitstop = Math.max(hitstop, 0.045); addShake(0.14); camKick(Math.sin(p.face), Math.cos(p.face), 0.18); }
@@ -906,13 +909,14 @@ function explode(x, z, r, dmg, source, color = '#ff9f1c', owner = 'p') {
   burst(x, 0.4, z, [color, '#ffd166', '#ffffff', '#6c757d'], 16 + r * 4, r * 3, 0.3, 0.55, -10, 5);
   shockRing(x, z, r, 0.25, color); addShake(0.2 + r * 0.05); AudioSys.sfx('boom');
   if (owner === 'p') { hitBreakablesCircle(x, z, r); for (const e of enemies) if (!e.dead && !e.spawning && Math.hypot(e.pos.x - x, e.pos.z - z) < r + e.r) playerHit(e, dmg, source, { knock: 5, kx: e.pos.x - x, kz: e.pos.z - z }); }
-  else if (Math.hypot(player.pos.x - x, player.pos.z - z) < r + player.r) hurtPlayer(dmg, x, z);
+  else forPlayers(() => { if (Math.hypot(player.pos.x - x, player.pos.z - z) < r + player.r) hurtPlayer(dmg, x, z); });
 }
 
 // `layer` is the layer the attack happens on (pool rooms): it misses a player on the other one.
 // Drowning ignores invulnerability frames and knockback.
 function hurtPlayer(dmg, sx, sz, layer, o = {}) {
   const p = player;
+  if (p.remote) return netHurtRemote(p, dmg, sx, sz, layer);
   if (layer !== undefined && pool.active && !layersMeet(layer, p.layer)) return false;
   if (!p.alive || (!o.drown && (p.invuln > 0 || p.jumpT > 0)) || game.state !== 'play') return false;
   dmg = o.drown ? dmg : Math.max(1, Math.round(dmg * stat.dmgTaken() * incomingDamageScale(difficultyRoom(game.room))));
@@ -990,11 +994,11 @@ function projMesh(kind, r) {
     default: m = new THREE.Mesh(projGeo.pebble, M('#fff'));
   }
   if (kind !== 'cigarette') m.scale.setScalar(r * (kind === 'chicken' ? 1.28 : 1));
-  m.castShadow = true; scene.add(m); return m;
+  m.castShadow = true; m.userData.pk = [kind, r]; scene.add(m); return m;
 }
 function spawnProj(o) {
   const pr = Object.assign({ y: 0.8, life: 1, pierce: 0, bounce: 0, hit: new Set(), hitAt: new Map(), knock: 2, t: 0, dead: false, layer: currentFxLayer() }, o);
-  pr.mesh = projMesh(pr.kind, pr.r); pr.mesh.position.set(pr.x, pr.y, pr.z); projs.push(pr); return pr;
+  pr.mesh = projMesh(pr.kind, pr.r); pr.mesh.position.set(pr.x, pr.y, pr.z); projs.push(pr); netMirrorProj(pr); return pr;
 }
 function updateProjs(dt) {
   for (let i = projs.length - 1; i >= 0; i--) {
@@ -1004,7 +1008,7 @@ function updateProjs(dt) {
       if (pr.life <= 0) pr.dead = true;
       if (pr.kind === 'cigarette' && Math.random() < 0.75) particle(pr.x, pr.y + 0.08, pr.z, rand(-0.3, 0.3), 0.6, rand(-0.3, 0.3), '#b9b4ac', 0.07, 0.3, -0.5);
       // Player shots smash pots and crates on the way.
-      if (pr.owner === 'p' && !pr.dead && hitBreakablesCircle(pr.x, pr.z, pr.r + 0.1) && pr.kind !== 'tennisball' && pr.pierce-- <= 0) pr.dead = true;
+      if (pr.owner === 'p' && !pr.ghost && !pr.dead && hitBreakablesCircle(pr.x, pr.z, pr.r + 0.1) && pr.kind !== 'tennisball' && pr.pierce-- <= 0) pr.dead = true;
       const pp = { x: pr.x, z: pr.z }; const n = projectileCollide(pp, Math.min(pr.r, 0.4));
       if (n) {
         const ricochet = ricochetVelocity(pr.vx, pr.vz, n.x, n.z, pr.bounce);
@@ -1012,7 +1016,7 @@ function updateProjs(dt) {
         if (ricochet.type === 'bounce') { pr.vx = ricochet.vx; pr.vz = ricochet.vz; pr.bounce = ricochet.remaining; pr.hit.clear(); }
         else if (ricochet.type === 'exhausted') { pr.dead = true; burst(pr.x, pr.y, pr.z, pr.burning ? '#ff7b32' : '#e9dcc3', 6, 3, 0.14, 0.35); }
       }
-      if (!pr.dead) {
+      if (!pr.dead && !pr.ghost) {
         if (pr.owner === 'p') {
           for (const e of enemies) {
             if (e.dead || e.spawning || pr.hit.has(e) || !onLayer(e, pr.layer) || pr.t - (pr.hitAt.get(e) ?? -Infinity) < 0.28) continue;
@@ -1025,10 +1029,11 @@ function updateProjs(dt) {
               if (pr.pierce-- <= 0 && pr.kind !== 'tennisball') { pr.dead = true; break; }
             }
           }
-        } else if (player.alive) {
+        } else forPlayers(() => {
+          if (!player.alive || pr.dead) return;
           const dx = player.pos.x - pr.x, dz = player.pos.z - pr.z, rr = player.r * 0.85 + pr.r;
-          if (dx * dx + dz * dz < rr * rr && hurtPlayer(pr.dmg, pr.x, pr.z, pool.active ? pr.layer : undefined) && pr.kind !== 'bigball') pr.dead = true;
-        }
+          if (dx * dx + dz * dz < rr * rr && hurtPlayer(pr.dmg, pr.x, pr.z, pool.active ? pr.layer : undefined) && pr.kind !== 'bigball') { pr.dead = true; netCutProj(pr); }
+        });
       }
       if (pr.kind === 'bigball') { pr.y = pr.r + Math.abs(Math.sin(pr.t * 4)) * 1.2; pr.mesh.rotation.x += dt * 6; pr.mesh.rotation.z += dt * 3; }
       else if (pr.kind === 'stinger') pr.mesh.rotation.y = Math.atan2(pr.vx, pr.vz);
@@ -1052,7 +1057,7 @@ function updateProjs(dt) {
   fxLayer = null;
 }
 function lob(o) {
-  const l = Object.assign({ t: 0, h: 3, y0: 1, layer: currentFxLayer() }, o); if (l.mesh && !l.mesh.parent) scene.add(l.mesh); lobs.push(l); return l;
+  const l = Object.assign({ t: 0, h: 3, y0: 1, layer: currentFxLayer() }, o); if (l.mesh && !l.mesh.parent) scene.add(l.mesh); lobs.push(l); netMirrorLob(l); return l;
 }
 function updateLobs(dt) {
   for (let i = lobs.length - 1; i >= 0; i--) {
@@ -1199,7 +1204,7 @@ function fishingWhip(special) {
     }
     for (const pr of projs) {
       if (pr.owner !== 'e' || pr.dead || pr.kind === 'bigball' || !onLayer(pr)) continue;
-      if (segmentDistance(pr.x, pr.z, p.pos.x, p.pos.z, ex, ez) < o.width + pr.r) { pr.dead = true; burst(pr.x, pr.y, pr.z, '#ffffff', 5, 3, 0.12, 0.3); }
+      if (segmentDistance(pr.x, pr.z, p.pos.x, p.pos.z, ex, ez) < o.width + pr.r) { pr.dead = true; netCutProj(pr); burst(pr.x, pr.y, pr.z, '#ffffff', 5, 3, 0.12, 0.3); }
     }
     if (fresh.length) { hitstop = Math.max(hitstop, 0.03); addShake(0.1); }
   }, () => { if (bobber) bobber.visible = true; });

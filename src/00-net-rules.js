@@ -1,0 +1,81 @@
+// Pure multiplayer rules (no DOM / three.js / network) so the lobby and co-op scaling can be unit tested.
+
+// A room holds up to 8 players: one per hero and one per weapon, so nobody shares either.
+const NET_MAX_PLAYERS = 8;
+const NET_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber'];
+const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango'];
+// Room codes skip look-alike characters (0/O, 1/I/L) so they can be read aloud or typed from a phone.
+const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ROOM_CODE_LEN = 5;
+function makeRoomCode(rng = Math.random) {
+  let code = '';
+  for (let i = 0; i < ROOM_CODE_LEN; i++) code += ROOM_CODE_CHARS[Math.floor(rng() * ROOM_CODE_CHARS.length)];
+  return code;
+}
+// Accepts what people actually type: lower case, spaces and dashes; anything outside the alphabet is dropped.
+function normalizeRoomCode(raw) {
+  return [...String(raw || '').toUpperCase()].filter((c) => ROOM_CODE_CHARS.includes(c)).join('').slice(0, ROOM_CODE_LEN);
+}
+function validRoomCode(code) { return typeof code === 'string' && code.length === ROOM_CODE_LEN && [...code].every((c) => ROOM_CODE_CHARS.includes(c)); }
+
+// Who already holds a hero or weapon (other than `selfId`)? Returns that player or null.
+function pickOwner(roster, kind, value, selfId) {
+  return roster.find((p) => p.id !== selfId && p[kind] === value) || null;
+}
+function firstFree(roster, kind, order, selfId, preferred) {
+  if (preferred && order.includes(preferred) && !pickOwner(roster, kind, preferred, selfId)) return preferred;
+  return order.find((v) => !pickOwner(roster, kind, v, selfId)) || null;
+}
+// A new player joins with their favourite hero/weapon when free, otherwise the first free ones.
+function joinRoster(roster, player, max = NET_MAX_PLAYERS) {
+  if (roster.length >= max) return { ok: false, reason: 'full' };
+  const hero = firstFree(roster, 'hero', NET_HERO_ORDER, player.id, player.hero);
+  const weapon = firstFree(roster, 'weapon', NET_WEAPON_ORDER, player.id, player.weapon);
+  if (!hero || !weapon) return { ok: false, reason: 'full' };
+  const entry = { ...player, hero, weapon };
+  roster.push(entry);
+  return { ok: true, entry };
+}
+// Changing hero or weapon in the lobby: refused when another player holds it.
+function applyPick(roster, id, change) {
+  const me = roster.find((p) => p.id === id);
+  if (!me) return { ok: false, reason: 'missing' };
+  for (const kind of ['hero', 'weapon']) {
+    const value = change[kind]; if (value === undefined) continue;
+    const order = kind === 'hero' ? NET_HERO_ORDER : NET_WEAPON_ORDER;
+    if (!order.includes(value)) return { ok: false, reason: 'invalid', kind };
+    const owner = pickOwner(roster, kind, value, id);
+    if (owner) return { ok: false, reason: 'taken', kind, owner: owner.name };
+  }
+  if (change.hero !== undefined) me.hero = change.hero;
+  if (change.weapon !== undefined) me.weapon = change.weapon;
+  if (change.skin !== undefined) me.skin = change.skin;
+  return { ok: true, entry: me };
+}
+function rosterValid(roster) {
+  const heroes = new Set(roster.map((p) => p.hero)), weapons = new Set(roster.map((p) => p.weapon));
+  return roster.length <= NET_MAX_PLAYERS && heroes.size === roster.length && weapons.size === roster.length;
+}
+
+// Co-op scaling: more heroes in the fight means tougher and slightly more numerous enemies.
+function coopHpScale(players) { return 1 + Math.max(0, players - 1) * 0.45; }
+function coopWaveScale(players) { return 1 + Math.max(0, players - 1) * 0.22; }
+
+// Room exits in co-op: the party leaves when every standing player is on the same exit, or after a short
+// countdown once most of them are waiting there (so one idle player can't hold everyone forever).
+const EXIT_WAIT = 10;
+function exitVote(standing, exits, D, waited = 0) {
+  const counts = exits.map(() => 0);
+  for (const p of standing) {
+    if (p.z > -D + 1.0) continue;
+    const i = exits.findIndex((ex) => Math.abs(p.x - ex.x) < 1.7);
+    if (i >= 0) counts[i]++;
+  }
+  const total = standing.length;
+  let best = -1;
+  counts.forEach((c, i) => { if (c > 0 && (best < 0 || c > counts[best])) best = i; });
+  if (best < 0 || total === 0) return { counts, go: -1, majority: -1 };
+  if (counts[best] === total) return { counts, go: best, majority: best };
+  const majority = counts[best] * 2 >= total ? best : -1;
+  return { counts, go: majority >= 0 && waited >= EXIT_WAIT ? best : -1, majority };
+}

@@ -524,6 +524,8 @@ function breakBreakable(b) {
   burst(b.x, 0.5, b.z, shards, 18, 4.5, 0.17, 0.7, -16, 4);
   burst(b.x, 0.2, b.z, '#efe3c8', 6, 2, 0.25, 0.4, -4, 1);
   AudioSys.sfx(b.kind === 'caixote' ? 'wood' : 'crash', b.x); addShake(0.08);
+  netBreakableBroken(b);
+  if (net.applying) return; // broken by a teammate: the loot is theirs
   const drop = breakableDrop(b.kind);
   if (game.state === 'play') { spawnCoins(b.x, b.z, drop.coins); if (drop.heal) spawnFood(b.x, b.z, drop.heal); }
   player.broken = (player.broken || 0) + 1;

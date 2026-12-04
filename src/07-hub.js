@@ -493,6 +493,12 @@ function buildWarpRoom() {
 const WARP_T = { hop: 0.45, charge: 1.6, zip: 1.9, load: 2.25 };
 function startWarp(pad) {
   if (game.state !== 'hub' || !pad) return;
+  // Inside a multiplayer room the phase pads start the co-op run (host) instead of a solo one.
+  if (net.active) {
+    if (net.host && netMe()) { net.phase = pad.phase.id; netStartRun(); }
+    else { AudioSys.sfx('deny'); toast('👥 Você está numa sala: quem começa a partida é o anfitrião.', 2.6); openLobby(true); }
+    return;
+  }
   game.state = 'warp'; player.autoMove = null; hub.pendingStation = null;
   hub.warp = { pad, t: 0, ring: 0, from: { x: player.pos.x, z: player.pos.z }, zipped: false, loaded: false };
   AudioSys.init(); AudioSys.sfx('warp');
@@ -721,6 +727,8 @@ function updateHub(dt) {
 }
 function updateHubHud(dt) {
   if (game.state !== 'hub') return;
+  const mpLabel = net.active ? `👥 Sala ${net.code || '…'} (${net.roster.length})` : '👥 Multiplayer';
+  if ($('mpBtn')._v !== mpLabel) { $('mpBtn')._v = mpLabel; $('mpBtn').textContent = mpLabel; $('mpBtn').classList.toggle('on', net.active); }
   hub.hudT -= dt; if (hub.hudT > 0) return;
   hub.hudT = 0.2;
   const p = player, w = WEAPONS[meta.weapon], affinity = weaponAffinity(meta.hero, meta.weapon), heroName = heroDisplayName(meta.hero);
@@ -753,7 +761,9 @@ function logoCopy(prefix) {
 $('hubBrand').querySelector('.hub-logo').innerHTML = logoCopy('hublogo');
 $('titleScreen').querySelector('.logo').innerHTML = logoCopy('titlelogo');
 $('logo-template').remove();
+$('mpBtn').addEventListener('click', (event) => { event.stopPropagation(); AudioSys.init(); if (game.state === 'hub' && !Menu.active) openMultiplayer(); });
+$('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns };

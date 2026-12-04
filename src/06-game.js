@@ -51,6 +51,8 @@ function heroDisplayName(hero) { return HEROES[hero]?.name || 'Jorgito'; }
 let toastTimer = 0, bannerTimer = 0, hintTimer = 0;
 function toast(msg, dur = 2.6) { if (touch.on) dur *= 0.75; const el = $('toast'); el.innerHTML = msg; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), dur * 1000); }
 function showBanner(title, sub = '', dur = 2.4) {
+  if (net.applying) return;
+  if (net.host) netFx('banner', arguments);
   if (touch.on) dur *= 0.75;
   const el = $('banner'); el.querySelector('h2').textContent = title; el.querySelector('p').textContent = sub;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); el.style.opacity = 1;
@@ -139,6 +141,10 @@ function updateHUD(dt) {
   else if (game.begun && game.type === 'boss') wave = '🐕 Derrote El Reyna';
   else if (game.begun && game.type === 'poolMid') wave = '🐙 Derrote o DJ Polvo';
   else if (game.begun && game.type === 'poolBoss') wave = '🐝 Derrote o CrazyLeleo';
+  if (net.inRun) {
+    if (!p.alive) wave = '💀 Você caiu — volta na próxima sala' + (wave ? ' · ' + wave : '');
+    else if (game.cleared && net.exitInfo && game.state === 'play') wave = `👥 ${net.exitInfo.c}/${net.exitInfo.n} na saída` + (net.exitInfo.w >= 0 ? ` · saindo em ${net.exitInfo.w}s` : ' · esperem todos na mesma porta');
+  }
   setText($('waveInfo'), wave);
   $('waveInfo').classList.toggle('clear', game.cleared && !!wave);
   $('waveInfo').style.display = wave ? '' : 'none';
@@ -217,24 +223,31 @@ function clearRoomObjects() {
   for (const h of hazards) { fxRoot.remove(h.mesh); h.m.dispose(); } hazards.length = 0;
   for (const pk of game.pickups) scene.remove(pk.g); game.pickups.length = 0;
   for (const c of game.coins) { player.pesos += c.value; scene.remove(c.mesh); } game.coins.length = 0;
-  game.interact.length = 0; game.timers.length = 0; game.bossE = null;
+  game.interact.length = 0; game.timers.length = 0; game.bossE = null; net.byNid.clear();
   clearFx(); clearLabels(); setPoolMode(false);
 }
 function startRun(phaseId = game.phase) {
   AudioSys.init();
-  const ph = PHASE_BY_ID[phaseId] && phaseStatus(PHASE_BY_ID[phaseId], meta.cleared) === 'open' ? PHASE_BY_ID[phaseId] : PHASES[0];
+  // In co-op the host's choice wins, even for a phase this player has not opened yet.
+  const ph = PHASE_BY_ID[phaseId] && (net.inRun || phaseStatus(PHASE_BY_ID[phaseId], meta.cleared) === 'open') ? PHASE_BY_ID[phaseId] : PHASES[0];
   game.phase = ph.id;
   meta.runs++; saveMeta();
   clearTia();
   Menu.close();
   $('hubHud').classList.add('hidden'); $('hud').classList.remove('hidden');
   clearRoomObjects();
-  setupPlayer(meta.weapon);
+  const pickMp = net.inRun ? netMe() : null;
+  setupPlayer(pickMp ? pickMp.weapon : meta.weapon, pickMp ? pickMp.hero : null);
   game.recentLayouts = []; player.broken = 0;
   game.room = ph.start; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.pesosRun = 0; game.state = 'play'; game.slowmo = 0; game.endingKind = '';
   lastBoonCount = 0; hpChipK = 1; refreshBoonList(); buildRunTrack();
+  // Guests wait for the host to send the first room.
+  if (net.client && net.inRun) { game.state = 'transition'; net.waitingRoom = true; fade(true); if (ph.id !== 'japa') runHint(); return; }
   if (ph.id === 'japa') { startPoolRun(); return; }
   enterRoom({ type: 'combat', reward: { kind: 'boon', patron: pick(Object.keys(PATRONS)) } });
+  runHint();
+}
+function runHint() {
   const characterHint = player.weapon === 'raquete' ? `<br><b>Raquete:</b> ${glyph('attack')} perto de uma bola lançada rebate em chamas` : player.weapon === 'frango' ? '<br><b>Coxa:</b> o impacto envenena e o inimigo para para comer' : player.weapon === 'bola' ? `<br><b>Bola:</b> ${glyph('attack')} de novo chama a bola de volta` : player.weapon === 'vara' ? '<br><b>Vara:</b> a linha estala em linha reta e acerta todos no caminho' : '';
   if (inputDevice === 'touch') showHint('<b>Stick esquerdo</b> move · <b>stick direito</b> mira e ataca (segure) · ⭐ especial · 💨 esquiva · 🌀 trompo', 9);
   else showHint(`${glyph('move')} mover · ${glyph('aim')} mirar · ${glyph('attack')} atacar · ${glyph('special')} especial · ${glyph('dash')} esquiva · ${glyph('cast')} trompo · ${glyph('pause')} pausa${characterHint}`, 9);
@@ -269,25 +282,33 @@ const ROOM_TITLES = { combat: 'Praça arborizada', elite: 'Bosque de Montería',
   pool: 'Piscina do Japa', poolMid: 'Palco do DJ Polvo', poolRest: 'Quiosque do Açaí', poolBoss: 'A parte funda' };
 const ROOM_SUBS = { combat: 'Entre as árvores, siga para o norte', elite: 'Uma turma perigosa bloqueia o caminho', shop: 'Gaste seus pesos, mijo', rest: 'Respire um pouco', boss: 'O portão se abre depois de El Reyna', army: 'A Tia está com você — atravesse o portão',
   pool: 'Mergulhe: tem inimigo na superfície e no fundo', poolMid: 'Grave na superfície, tentáculos no fundo', poolRest: 'Recupere o fôlego e gaste seus pesos', poolBoss: 'Tem alguém cambaleando no deque…' };
-function enterRoom(def) {
+function enterRoom(def) { netQuietly(() => enterRoomNow(def)); }
+function enterRoomNow(def) {
   clearRoomObjects();
+  netRevive();
+  const sync = def.net || null; // a guest builds the room the host described
   game.type = def.type; game.reward = def.reward || null; game.cleared = false; game.begun = false; game.startT = 1.1; game.wave = 0; game.waves = []; game.breather = 0;
   game.theme = THEMES[THEMES.length - 1];
   // Pick the arena shape first: its size decides where the exits and spawns go.
-  const layoutId = pickLayout(def.type, game.room, game.recentLayouts);
+  const layoutId = sync ? sync.layout : pickLayout(def.type, game.room, game.recentLayouts);
   if (def.type === 'combat') { game.recentLayouts.push(layoutId); if (game.recentLayouts.length > 3) game.recentLayouts.shift(); }
   game.layout = layoutId; setRoomSize(ROOM_LAYOUTS[layoutId].W, ROOM_LAYOUTS[layoutId].D);
   if (isPoolRoom(def.type)) setRoomSize(16, 12); // the pool basin is always 32 x 24
-  game.exits = def.type === 'army' ? [{ x: 0, next: null, reward: { kind: 'school' }, color: '#4cc9f0' }] : makeExits();
-  if (isPoolRoom(def.type)) { setPoolMode(true); buildPoolRoom(def.type, game.exits); }
-  else buildRoom(def.type, game.theme, game.exits, layoutId);
+  game.exits = sync ? sync.exits.map((ex) => ({ ...ex, color: rewardInfo(ex.reward).color }))
+    : def.type === 'army' ? [{ x: 0, next: null, reward: { kind: 'school' }, color: '#4cc9f0' }] : makeExits();
+  const seed = sync ? sync.seed : net.inRun ? Math.floor(Math.random() * 2147483647) : null;
+  netSeeded(seed, () => {
+    if (isPoolRoom(def.type)) { setPoolMode(true); buildPoolRoom(def.type, game.exits); }
+    else buildRoom(def.type, game.theme, game.exits, layoutId);
+  });
+  if (net.host && net.inRun) netBroadcast(netRoomMessage(def, layoutId, seed));
   for (const ex of game.exits) {
     const info = rewardInfo(ex.reward), badge = ex.next === 'elite' ? '💀' : ex.next === 'poolMid' ? '🐙' : '';
     const elite = ex.next === 'elite' ? '<div style="color:#ff6b6b">💀 Desafio de Elite</div>' : ex.next === 'poolMid' ? '<div style="color:#ff4fd8">🐙 DJ Polvo na pista</div>' : '';
     ex.label = makeLabel(`<span class="ic">${info.icon}</span>${info.name}${elite}`, ex.x, 5.6, -D - 1.1, { compact: `<span class="ic">${info.icon}${badge}</span>`, near: 7, z: -D + 1 });
   }
   const p = player;
-  p.pos.set(0, 0, D - 1.5); p.vel.set(0, 0, 0); p.face = Math.PI; p.root.rotation.y = Math.PI; p.dashCharges = stat.dashMax();
+  p.pos.set(netSpawnX(), 0, D - 1.5); p.vel.set(0, 0, 0); p.face = Math.PI; p.root.rotation.y = Math.PI; p.dashCharges = stat.dashMax();
   if (p.ball) p.ball.state = 'held';
   camTarget.set(0, 0, 8);
   const title = def.type === 'combat' ? (game.room === 0 ? 'Entrada da praça' : ROOM_LAYOUTS[layoutId].name) : def.type === 'pool' && game.room === POOL_START ? 'Pool Party do Japa' : ROOM_TITLES[def.type];
@@ -298,12 +319,13 @@ function enterRoom(def) {
   AudioSys.setMood('calm');
   if (def.type === 'shop') { setupShop(); game.cleared = true; game.begun = true; }
   if (def.type === 'rest') { setupRest(); game.cleared = true; game.begun = true; }
-  if (def.type === 'combat' || def.type === 'army') game.waves = buildWaves(game.room, Math.random, (W * D) / (16 * 12));
-  if (def.type === 'pool') game.waves = makePoolWaves(game.room - POOL_START);
+  if (!net.client && (def.type === 'combat' || def.type === 'army')) game.waves = buildWaves(game.room, Math.random, (W * D) / (16 * 12) * (net.inRun ? coopWaveScale(netPartySize()) : 1));
+  if (!net.client && def.type === 'pool') game.waves = makePoolWaves(game.room - POOL_START);
   if (def.type === 'poolRest') { setupPoolRest(); game.cleared = true; game.begun = true; }
 }
 function beginRoom() {
   game.begun = true;
+  netWorldEvent({ t: 'begin' });
   if (game.type === 'combat' || game.type === 'army' || game.type === 'pool') startWave();
   else if (game.type === 'poolMid') {
     queueSpawn('djPolvo', 0, -5.6, 1.4);
@@ -329,6 +351,10 @@ function startWave() {
   game.breather = 0.8;
 }
 function roomCleared() {
+  netWorldEvent({ t: 'clear', boss: !!net.bossClear });
+  netQuietly(roomClearedNow);
+}
+function roomClearedNow() {
   game.cleared = true; AudioSys.sfx('door');
   if (game.type === 'army') { beginSchoolEnding(); return; }
   if (game.type === 'poolBoss') { beginPoolEnding(); return; }
@@ -418,6 +444,8 @@ const Menu = {
   back() { if (this.onBack) { AudioSys.sfx('back', null, { pitch: 1 }); this.onBack(); } },
   update(dt) {
     if (!this.active) return;
+    // While a text box has focus (multiplayer nickname / room code) the keys belong to it.
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     this.lockT -= dt; this.repeatT -= dt;
     const it = this.items[this.idx];
     let dy = 0, dx = 0;
@@ -527,7 +555,7 @@ let modalChoices = null, modalDone = null;
 function openBoonModal(patron, onDone) {
   const ch = boonChoices(patron);
   if (!ch.length) { player.pesos += 80; toast('💰 Nada de novo... +80 pesos'); return; }
-  modalChoices = ch; modalDone = onDone || null; game.state = 'modal';
+  modalChoices = ch; modalDone = onDone || null; if (!net.inRun) game.state = 'modal';
   const pt = PATRONS[patron];
   const html = `<h1 style="color:${pt.color}">${pt.icon} ${pt.name}</h1><h3>${pt.line}</h3>
     <div class="cards">${ch.map((c, i) => {
@@ -637,6 +665,7 @@ function goToExit(ex) {
 
 // ---------- end states ----------
 function playerDie() {
+  if (net.inRun) { netPlayerDown(); return; }
   if (player.pad) WEAPONS[player.weapon].reset();
   player.alive = false; aimReticle.visible = false; game.state = 'dying'; AudioSys.sfx('lose'); AudioSys.setMood('calm'); AudioSys.setMuffle(true);
   burst(player.pos.x, 1, player.pos.z, ['#ffffff', '#ffd23f', '#1d3fbb'], 30, 4, 0.25, 0.8);
@@ -646,11 +675,12 @@ function playerDie() {
 function onBossDefeated() {
   AudioSys.sfx('win');
   const final = game.type === 'poolBoss';
-  roomCleared();
+  net.bossClear = true; try { roomCleared(); } finally { net.bossClear = false; }
   if (final) showBanner('CrazyLeleo derrotado!', 'Curou o porre — a Pool Party do Japa está salva!', 3.2);
   else showBanner('El Reyna derrotado!', 'O caminho da escola está aberto — a Tia vem junto', 3.2);
 }
 function beginSchoolEnding() {
+  netRevive();
   cleanupJapaPower();
   if (player.pad) WEAPONS[player.weapon].reset();
   game.state = 'ending'; aimReticle.visible = false;
@@ -706,17 +736,20 @@ function endRun(won) {
     : ph.id === 'japa' ? `${heroName} derrubou o CrazyLeleo Abelhudo, salvou a Pool Party do Japa e saiu da piscina de mãos dadas com a ruiva de biquíni 💕`
     : `El Reyna ficou para trás e a Tia deu um beijo em ${heroName} no portão da escola!`;
   const unlockHtml = unlocked.map((p) => `<div class="unlock">🔓 Nova fase liberada na Sala das Fases: <b>${p.icon} ${p.name}</b></div>`).join('');
+  const buttons = net.inRun ? '<button class="btn" data-nav="lobby">👥 Voltar à sala</button><button class="btn alt" data-nav="leave">Sair da sala</button>'
+    : '<button class="btn" data-nav="again">Jogar de novo ▶</button><button class="btn alt" data-nav="hub">Voltar ao pátio</button>';
   Menu.open(`<h1>${title}</h1>
     <h3>${story}</h3>${unlockHtml}
     <div class="stats">${stats.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>
-    <div class="btns h"><button class="btn" data-nav="again">Jogar de novo ▶</button><button class="btn alt" data-nav="hub">Voltar ao pátio</button></div>${navHelp(true, false)}`,
-  { actions: { again: () => startRun(ph.id), hub: () => openHub(true) }, lock: 0.6, horizontal: true });
+    <div class="btns h">${buttons}</div>${navHelp(true, false)}`,
+  { actions: net.inRun ? netRunEnded() : { again: () => startRun(ph.id), hub: () => openHub(true) }, lock: 0.6, horizontal: true });
   if (unlocked.length) AudioSys.sfx('boon');
   AudioSys.setMuffle(false);
 }
 function openPause() {
   const fromHub = game.state === 'hub';
-  game.pausedFrom = game.state; game.state = 'pause';
+  // A co-op run never stops: the menu opens over the running game.
+  if (net.inRun) game.pausedFrom = null; else { game.pausedFrom = game.state; game.state = 'pause'; }
   const resume = () => closePause();
   const back = () => openPause2();
   const openPause2 = () => {
@@ -725,20 +758,21 @@ function openPause() {
       const boons = Object.keys(player.boons).map((id) => { const b = BOON_BY_ID[id], pt = PATRONS[b.p]; const v = player.boons[id].power; return `<div class="mu" style="border-color:${pt.color}"><b>${pt.icon} ${b.name}</b> <span class="lv">Nv ${player.boons[id].lvl}</span><br>${b.desc(v)}</div>`; }).join('') || '<div class="mu">Nenhuma bênção ainda — pegue recompensas de patronos nas saídas.</div>';
       const affinity = weaponAffinity(player.hero, player.weapon);
       const comboLine = affinity ? `<div class="combo-affinity ${affinity.active ? 'active' : ''}">${affinity.active ? `Afinidade ativa: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos` : `Afinidade: ${WEAPONS[affinity.weapon].name} (+${Math.round(affinity.bonus * 100)}% nos ataques básicos)`}</div>` : '';
-      body = `<h3>${HERO_POWER_ICON[player.hero]} ${heroDisplayName(player.hero)} · ${WEAPONS[player.weapon].icon} ${WEAPONS[player.weapon].name}${player.weaponLvl ? ' — Fita Nv ' + player.weaponLvl : ''} · ${stageLabel()}</h3>${comboLine}<div class="meta">${boons}</div>`;
+      if (net.inRun) body += `<div class="mp-err" style="background:#1b3a4b">👥 Co-op na sala <b>${net.code}</b> — o jogo continua rodando enquanto este menu está aberto.</div>`;
+      body += `<h3>${HERO_POWER_ICON[player.hero]} ${heroDisplayName(player.hero)} · ${WEAPONS[player.weapon].icon} ${WEAPONS[player.weapon].name}${player.weaponLvl ? ' — Fita Nv ' + player.weaponLvl : ''} · ${stageLabel()}</h3>${comboLine}<div class="meta">${boons}</div>`;
     } else body = '<h3>Pátio de Treino</h3>';
     Menu.open(`<h1>⏸ Pausa</h1>${body}
       <div class="btns"><button class="btn" data-nav="resume">Continuar</button><button class="btn alt" data-nav="settings">Configurações</button><button class="btn alt" data-nav="controls">Controles</button>
       ${XR.on ? '<button class="btn alt" data-nav="xrMove">🪵 Mover a maquete</button><button class="btn alt" data-nav="xrExit">🥽 Sair da realidade mista</button>' : XR.supported ? '<button class="btn alt" data-nav="xrEnter">🥽 Jogar em realidade mista</button>' : ''}
-      ${fromHub ? '<button class="btn alt" data-nav="title">Tela inicial</button>' : '<button class="btn danger" data-nav="quit">Desistir da partida</button>'}</div>${navHelp()}`,
-    { actions: { resume, settings: () => openSettings(back), controls: () => openControls(back), xrEnter: () => { resume(); xrTryStart(); }, xrExit: () => { resume(); window.elTigreXR.end(); }, xrMove: () => { xrBeginPlacement(); }, quit: confirmQuit, title: () => { Menu.close(); game.state = 'hub'; openTitle(); } }, onBack: resume });
+      ${fromHub ? `<button class="btn alt" data-nav="mp">👥 Multiplayer${net.active ? ' · sala ' + net.code : ''}</button><button class="btn alt" data-nav="title">Tela inicial</button>` : net.inRun ? '<button class="btn danger" data-nav="mpQuit">Sair da sala</button>' : '<button class="btn danger" data-nav="quit">Desistir da partida</button>'}</div>${navHelp()}`,
+    { actions: { resume, mp: () => { closePause(); openMultiplayer(); }, mpQuit: () => { Menu.close(); netLeave(); }, settings: () => openSettings(back), controls: () => openControls(back), xrEnter: () => { resume(); xrTryStart(); }, xrExit: () => { resume(); window.elTigreXR.end(); }, xrMove: () => { xrBeginPlacement(); }, quit: confirmQuit, title: () => { Menu.close(); game.state = 'hub'; openTitle(); } }, onBack: resume });
   };
   const confirmQuit = () => Menu.open(`<h1>Desistir?</h1><h3>A partida termina agora. As bolinhas de gude ganhas ficam guardadas.</h3>
     <div class="btns h"><button class="btn alt" data-nav="no">Não, continuar</button><button class="btn danger" data-nav="yes">Sim, desistir</button></div>${navHelp(true)}`,
   { actions: { no: back, yes: () => { Menu.close(); game.state = 'play'; player.hp = 0; player.revives = 0; playerDie(); } }, onBack: back, horizontal: true });
   openPause2();
 }
-function closePause() { Menu.close(); game.state = game.pausedFrom || 'play'; game.pausedFrom = null; }
+function closePause() { Menu.close(); if (game.state === 'pause') game.state = game.pausedFrom || 'play'; game.pausedFrom = null; }
 
 // Android app back button (called by the WebView wrapper): returns true when the game handled it.
 window.elTigreBack = () => {
@@ -754,7 +788,7 @@ window.elTigreBack = () => {
 // App goes to the background (Android wrapper or a hidden browser tab): pause the run and silence audio.
 window.elTigreSuspend = () => {
   if (XR.on) return; // in the headset the XR session's own visibility pauses the game
-  if (game.state === 'play') openPause();
+  if (game.state === 'play' && !Menu.active) openPause();
   if (AudioSys.ctx && AudioSys.ctx.state === 'running') AudioSys.ctx.suspend();
   touchResetAll(); for (const k in keys) keys[k] = false; mouse.left = mouse.right = false;
 };
@@ -789,11 +823,11 @@ function updateCamera(dt) {
     camera.position.copy(camTarget).add(camOffset(CAM_OFF));
   } else {
     // Look a little ahead towards where the hero is aiming / moving.
-    const live = game.state === 'play';
-    const ax = live ? Math.sin(player.face) * 1.6 + player.vel.x * 0.12 : 0, az = live ? Math.cos(player.face) * 1.2 + player.vel.z * 0.1 : 0;
+    const live = game.state === 'play', cp = netCameraSubject();
+    const ax = live ? Math.sin(cp.face) * 1.6 + cp.vel.x * 0.12 : 0, az = live ? Math.cos(cp.face) * 1.2 + cp.vel.z * 0.1 : 0;
     // Camera travel grows with the arena so bigger rooms can be explored edge to edge.
     const cx = Math.max(0, W - 10.5 - camExtraHalfW()), czMin = -D + 3.5, czMax = Math.max(czMin, D - 5.5);
-    let tx = clamp(player.pos.x * 0.85 + ax, -cx, cx), tz = game.state === 'ending' ? player.pos.z * 0.9 - 1.2 : clamp(player.pos.z * 0.9 - 1.2 + az, czMin, czMax);
+    let tx = clamp(cp.pos.x * 0.85 + ax, -cx, cx), tz = game.state === 'ending' ? cp.pos.z * 0.9 - 1.2 : clamp(cp.pos.z * 0.9 - 1.2 + az, czMin, czMax);
     // A boss entrance can hold the camera on itself (CrazyLeleo on the deck).
     if (pool.camFocus && live) { tx = clamp(pool.camFocus.x, -cx, cx); tz = pool.camFocus.z; }
     // The Pool Party ending pushes in on the hero walking out hand in hand.
@@ -812,30 +846,37 @@ function runTimers(dt) {
 }
 function updateGame(dt) {
   game.runTime += dt;
+  const guest = net.client && net.inRun;
+  netBeforeLocal();
   runTimers(dt);
-  updatePlayer(dt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); updateCoins(dt); updateBreakables(dt);
+  if (guest) { updatePlayer(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); netAfterLocal(); updateEnemies(dt); }
+  else { updatePlayer(dt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); }
+  updateCoins(dt); updateBreakables(dt);
   if (game.state !== 'play') return;
   if (pool.active) updatePoolRoom(dt);
   updatePickups(dt); updateInteract();
-  if (!game.begun) { game.startT -= dt; if (game.startT <= 0) beginRoom(); }
+  if (guest) { /* the host runs waves, clears and exits */ }
+  else if (!game.begun) { game.startT -= dt; if (game.startT <= 0) beginRoom(); }
   else if (!game.cleared) {
     game.breather -= dt;
     const alive = enemies.filter((e) => !e.dead).length, pending = pendingSpawns.length;
     // The next wave waits until the VAR referee has left the field.
-    const varReview = player.specialKind === 'var' && player.heroT > 0;
+    const varReview = netPlayers().some((p) => p.specialKind === 'var' && p.heroT > 0);
     const waveState = { alive, pending, wave: game.wave, waves: game.waves.length, breather: game.breather };
     const waveRoom = game.type === 'combat' || game.type === 'army' || game.type === 'pool';
     if (!varReview && waveRoom && nextWaveReady(waveState)) startWave();
     else if (!varReview && game.type !== 'boss' && game.type !== 'poolBoss' && roomFinished({ ...waveState, waves: game.type === 'elite' || game.type === 'poolMid' ? 0 : waveState.waves })) roomCleared();
   }
   for (const ex of game.exits) if (ex.label) ex.label.el.classList.toggle('locked', !game.cleared);
-  checkExits();
+  if (!net.inRun) checkExits();
+  else if (net.host) { netCheckExits(dt); netCheckGameOver(); }
 }
 let lastT = performance.now();
 // Driven by renderer.setAnimationLoop: window frames normally, headset frames during the Quest XR session.
 function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   pollGamepad();
+  netUpdate(dt);
   if (gamepad.pressed.some(Boolean) || Math.hypot(gamepad.moveX, gamepad.moveY) > 0.5) inputDevice = 'pad';
   game.time += dt;
   if (XR.on) xrBeforeUpdate(dt); else updateMouseWorld();
@@ -856,8 +897,9 @@ function frame(now) {
   if (game.state === 'title') {
     if (Object.keys(pressed).length || gamepad.pressed.some(Boolean)) leaveTitle();
   } else if (game.state === 'play') {
-    if (pausePressed || gamepad.pressed[8]) openPause();
-    else updateGame(gdt);
+    const wantPause = pausePressed || gamepad.pressed[8];
+    if (wantPause && !Menu.active) openPause();
+    if (game.state === 'play' && (net.inRun || !wantPause)) updateGame(gdt);
   } else if (game.state === 'dying') {
     updateGame(dt * 0.35);
     player.rig.body.rotation.x = damp(player.rig.body.rotation.x, -1.45, 6, dt);
@@ -870,6 +912,7 @@ function frame(now) {
     if (pressed.Escape || pressed.KeyP || gamepad.pressed[8]) openPause();
     else updateHub(gdt);
   } else if (game.state === 'pause' && pressed.KeyP) closePause();
+  if (net.inRun) netUpdateAvatars(dt);
   for (const f of world.animated) f(game.time, dt);
   updateFadeables(dt, player.pos.x, player.pos.z);
   updateExits(dt, game.time, game.cleared);

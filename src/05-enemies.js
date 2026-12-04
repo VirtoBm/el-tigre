@@ -147,10 +147,12 @@ function spawnEnemy(type, x, z) {
   if (!def.dummy) AudioSys.sfx('spawn', x);
   if (def.boss || def.elite) game.bossE = e;
   if (def.boss) { AudioSys.sfx('bossIntro'); AudioSys.duck(0.3, 1.2); addShake(0.5); zoomPunch(0.6); }
+  netEnemySpawned(e);
   return e;
 }
 function damageEnemy(e, dmg, cls = '') {
   if (e.dead || e.data.invuln) return;
+  netEnemyDamaged(e, dmg, cls);
   withLayer(e.layer, () => damageEnemyFx(e, dmg, cls));
 }
 function damageEnemyFx(e, dmg, cls) {
@@ -161,47 +163,64 @@ function damageEnemyFx(e, dmg, cls) {
     AudioSys.sfx(cls === 'crit' ? 'crit' : 'hit', e.pos.x);
     burst(e.pos.x, 0.8, e.pos.z, cls === 'crit' ? ['#ffffff', '#ffd166', '#ff9f1c'] : ['#ffffff', '#ffd166'], cls === 'crit' ? 10 : 5, cls === 'crit' ? 5 : 3, 0.14, 0.3);
   }
-  if (cls === 'crit') { hitstop = Math.max(hitstop, 0.06); addShake(0.12); }
+  if (cls === 'crit' && !net.applying) { hitstop = Math.max(hitstop, 0.06); addShake(0.12); }
   if (e.hp <= 0) killEnemy(e);
 }
-function killEnemy(e) { withLayer(e.layer, () => killEnemyFx(e)); }
+function killEnemy(e) {
+  if (e.dead) return;
+  // A guest asks the host, who owns the enemies; the host tells everyone.
+  if (netRequestKill(e)) return;
+  withLayer(e.layer, () => killEnemyFx(e));
+  netEnemyKilled(e);
+}
 function killEnemyFx(e) {
-  e.dead = true; e.deathT = 0.45; player.kills++;
+  e.dead = true; e.deathT = 0.45; if (!net.applying || e.netKillAsked) player.kills++;
   if (e.data.mealMesh) { e.root.remove(e.data.mealMesh); e.data.mealMesh = null; }
   // Fly away along the last knockback, spinning, then vanish in a puff.
   const kl = Math.hypot(e.kb.x, e.kb.z), dx = kl > 0.5 ? e.kb.x / kl : e.pos.x - player.pos.x, dz = kl > 0.5 ? e.kb.z / kl : e.pos.z - player.pos.z, dl = Math.hypot(dx, dz) || 1;
   e.data.dieV = { x: dx / dl * (e.def.heavy ? 2 : 7), z: dz / dl * (e.def.heavy ? 2 : 7), y: e.def.heavy ? 2 : 6 };
   removeHpBar(e);
-  AudioSys.sfx('kill', e.pos.x); if (!e.def.dummy) hitstop = Math.max(hitstop, 0.035);
+  AudioSys.sfx('kill', e.pos.x); if (!e.def.dummy && !net.applying) hitstop = Math.max(hitstop, 0.035);
   const col = e.type === 'pombo' ? ['#9aa5b1', '#ffffff', '#4f9d8a'] : e.type === 'iguana' || e.type === 'rainha' ? ['#6a994e', '#386641', '#f4a261'] : ['#ffffff', '#efe3c8', '#ffd166'];
   burst(e.pos.x, 0.7, e.pos.z, col, 18, 5.5, 0.25, 0.7);
   shockRing(e.pos.x, e.pos.z, 1.2 + e.r, 0.22, '#ffffff');
   if (game.state === 'play' && !e.data.expel) { const coins = coinDrop(e.def); if (coins) spawnCoins(e.pos.x, e.pos.z, coins); }
-  if (e.st.burn > 0 && P('aji_estouro')) { const x = e.pos.x, z = e.pos.z; later(0.05, () => explode(x, z, 2.5, P('aji_estouro'), 'estouro', '#e63946')); }
+  if (!net.applying && e.st.burn > 0 && P('aji_estouro')) { const x = e.pos.x, z = e.pos.z; later(0.05, () => explode(x, z, 2.5, P('aji_estouro'), 'estouro', '#e63946')); }
   if (e.def.boss || e.def.elite) {
     hitstop = 0.25; addShake(1); zoomPunch(1); AudioSys.duck(0.25, 1);
     for (const o of enemies) if (!o.dead && o !== e) { o.hp = 0; killEnemy(o); }
     pendingSpawns.length = 0;
     for (const pr of projs) if (pr.owner === 'e') pr.dead = true;
     hazards.forEach((h) => (h.r = 999));
-    if (e.def.boss) later(1.2, () => onBossDefeated());
+    if (e.def.boss && !net.client) later(1.2, () => onBossDefeated());
   }
 }
 function toP(e) { const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z; return { dx, dz, d: Math.hypot(dx, dz), a: Math.atan2(dx, dz) }; }
 function chase(e, a, mult = 1) { const sp = e.def.speed * e.sm * mult * (1 + difficultyRoom(game.room) * 0.018); e.vel.set(Math.sin(a) * sp, 0, Math.cos(a) * sp); }
 function touchHurt(e, dmg) {
-  if (e.hitDone) return;
-  if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < e.r + player.r + 0.15 && hurtPlayer(dmg, e.pos.x, e.pos.z, pool.active ? e.layer : undefined)) e.hitDone = true;
+  forPlayers(() => {
+    if (e.hitDone) return;
+    if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < e.r + player.r + 0.15 && hurtPlayer(dmg, e.pos.x, e.pos.z, pool.active ? e.layer : undefined)) e.hitDone = true;
+  });
+}
+// Area attacks hit every hero inside the radius (co-op), not just the one the enemy is chasing.
+function hurtNear(x, z, radius, dmg, sx = x, sz = z, layer = undefined, rScale = 1) {
+  forPlayers(() => { if (Math.hypot(player.pos.x - x, player.pos.z - z) < radius + player.r * rScale) hurtPlayer(dmg, sx, sz, layer); });
 }
 function hazardRing(x, z, maxR, speed, dmg, color = '#ff6b35', layer = currentFxLayer()) {
+  if (net.applying) return;
   const m = basicMat(color, 0.85); const mesh = new THREE.Mesh(ringGeo, m); mesh.position.set(x, 0.1, z); fxRoot.add(mesh);
-  hazards.push({ x, z, r: 0.5, maxR, speed, dmg, hit: false, mesh, m, layer });
+  hazards.push({ x, z, r: 0.5, maxR, speed, dmg, hit: new Set(), mesh, m, layer, ghost: net.replaying > 0 });
+  netFx('hazard', [x, z, maxR, speed, dmg, color, layer]);
 }
 function updateHazards(dt) {
   for (let i = hazards.length - 1; i >= 0; i--) {
     const h = hazards[i]; h.r += h.speed * dt;
     h.mesh.scale.set(h.r, 1, h.r); h.m.opacity = 0.85 * (1 - h.r / h.maxR); h.mesh.position.y = 0.1 + layerOffset(h.layer);
-    if (!h.hit && h.r < h.maxR) { const d = Math.hypot(player.pos.x - h.x, player.pos.z - h.z); if (Math.abs(d - h.r) < 0.55 && hurtPlayer(h.dmg, h.x, h.z, pool.active ? h.layer : undefined)) h.hit = true; }
+    if (!h.ghost && h.r < h.maxR) forPlayers(() => {
+      if (h.hit.has(player)) return;
+      const d = Math.hypot(player.pos.x - h.x, player.pos.z - h.z); if (Math.abs(d - h.r) < 0.55 && hurtPlayer(h.dmg, h.x, h.z, pool.active ? h.layer : undefined)) h.hit.add(player);
+    });
     if (h.r >= h.maxR) { fxRoot.remove(h.mesh); h.m.dispose(); hazards.splice(i, 1); }
   }
 }
@@ -209,7 +228,7 @@ function lobBalloon(e, tx, tz, dmg = 10, r = 1.3, color = '#4cc9f0', kind = 'bal
   teleCircle(tx, tz, r, 0.9, color); const layer = pool.active ? e.layer : undefined;
   lob({ fromX: e.pos.x, fromZ: e.pos.z, toX: tx, toZ: tz, dur: 0.9, h: 3.5, y0: 1.6 * e.baseScale, mesh: projMesh(kind, 0.26), onLand: (x, z) => {
     burst(x, 0.3, z, [color, '#ffffff', '#90e0ef'], 14, 4, 0.2, 0.5); AudioSys.sfx('splash');
-    if (Math.hypot(player.pos.x - x, player.pos.z - z) < r + player.r * 0.5) hurtPlayer(dmg, x, z, layer);
+    hurtNear(x, z, r, dmg, x, z, layer, 0.5);
   } });
 }
 
@@ -225,7 +244,7 @@ function updateEnemies(dt) {
       if (e.deathT <= 0) { burst(e.pos.x, 0.5, e.pos.z, ['#efe3c8', '#ffffff'], 8, 2.5, 0.22, 0.4); removeEnemyVisuals(e); enemies.splice(i, 1); }
       continue;
     }
-    fxLayer = e.layer; updateEnemy(e, dt); fxLayer = null;
+    fxLayer = e.layer; if (net.client && net.inRun) updatePuppet(e, dt); else updateEnemy(e, dt); fxLayer = null;
   }
   updateTia(dt);
   updateHazards(dt);
@@ -253,7 +272,7 @@ function updateTia(dt) {
   const target = game.type === 'boss' && game.bossE && !game.bossE.dead
     ? game.bossE
     : game.type === 'army' ? enemies.find((e) => !e.dead && !e.spawning && e.type === 'soldado') : null;
-  if (target && tia.hitCd <= 0 && Math.hypot(target.pos.x - tia.root.position.x, target.pos.z - tia.root.position.z) < 11) {
+  if (target && !net.client && tia.hitCd <= 0 && Math.hypot(target.pos.x - tia.root.position.x, target.pos.z - tia.root.position.z) < 11) {
     damageEnemy(target, game.type === 'boss' ? 10 : 14);
     tia.hitCd = game.type === 'boss' ? 0.55 : 0.8;
     tia.rig.arms[0].rotation.x = -2.4;
@@ -301,7 +320,7 @@ function updateEnemy(e, dt) {
   } else if (st.stun > 0) {
     st.stun -= dt; e.vel.set(0, 0, 0);
     if (Math.random() < 0.3) particle(e.pos.x + Math.sin(e.anim * 8) * 0.5, 1.5 + e.r, e.pos.z + Math.cos(e.anim * 8) * 0.5, 0, 0, 0, '#ffd166', 0.14, 0.25, 0);
-  } else e.def.ai(e, dt);
+  } else netWithTarget(e, () => e.def.ai(e, dt));
 
   e.kb.x = damp(e.kb.x, 0, 7, dt); e.kb.z = damp(e.kb.z, 0, 7, dt);
   e.pos.x += (e.vel.x + e.kb.x) * dt; e.pos.z += (e.vel.z + e.kb.z) * dt;
@@ -310,13 +329,27 @@ function updateEnemy(e, dt) {
     const dx = e.pos.x - o.pos.x, dz = e.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = e.r + o.r;
     if (d < min && d > 0.001) { const push = (min - d) * (o.def.heavy && !e.def.heavy ? 0.9 : 0.5); e.pos.x += dx / d * push; e.pos.z += dz / d * push; }
   }
-  // Enemies yield to the hero instead of overlapping (heavies barely move).
-  if (player.alive && !e.def.dummy) {
+  // Enemies yield to the heroes instead of overlapping (heavies barely move).
+  if (!e.def.dummy) forPlayers(() => {
+    if (!player.alive) return;
     const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz), min = e.r + player.r * 0.8;
     if (d < min && d > 0.001) { const push = (min - d) * (e.def.heavy ? 0.25 : 0.8); e.pos.x += dx / d * push; e.pos.z += dz / d * push; }
-  }
+  });
   // Scripted entrances (El Reyna leaping over the school gate) pass through walls and props.
   e.hitWall = e.data.ghost ? false : resolveCollision(e.pos, e.r, false, !!e.def.flying);
+  enemyVisual(e, dt);
+  // Matheusinho's sedan and Vitão's guitar act on enemies from every hero in the party.
+  forPlayers(() => {
+    if (player.specialKind === 'sedan' && player.heroT > 0 && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 8) e.root.rotation.y += dt * 11;
+    if (player.specialKind === 'guitar' && player.heroT > 0) {
+      const away = Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+      chase(e, away, 1.25); e.face = away; e.st.stun = Math.max(e.st.stun, 0.08);
+    }
+  });
+}
+// Everything an enemy shows on screen (shared by the host's real enemies and the guests' puppets).
+function enemyVisual(e, dt) {
+  const st = e.st;
   const cur = e.root.rotation.y; e.root.rotation.y = cur + angDiff(cur, e.face) * Math.min(1, dt * 12);
   if (e.layer) e.layerView = approach(e.layerView, e.layer === 'deep' ? 1 : 0, dt * (e.data.layerSpeed || 2.2));
   e.root.position.set(e.pos.x, e.yOff + enemyLayerY(e), e.pos.z);
@@ -327,11 +360,6 @@ function updateEnemy(e, dt) {
     e.root.scale.set(e.baseScale * (1 + q), e.baseScale * (1 - q), e.baseScale * (1 + q));
   } else if (e.pop <= 0 && e.root.scale.y !== e.baseScale && !e.data.expel) e.root.scale.setScalar(e.baseScale);
   updateHpBar(e, dt);
-  if (player.specialKind === 'sedan' && player.heroT > 0 && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 8) e.root.rotation.y += dt * 11;
-  if (player.specialKind === 'guitar' && player.heroT > 0) {
-    const away = Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-    chase(e, away, 1.25); e.face = away; e.st.stun = Math.max(e.st.stun, 0.08);
-  }
   let er = 0, eg = 0, eb = 0;
   if (e.flash > 0) { e.flash -= dt; er = eg = eb = e.def.heavy ? 0.28 : 0.55; }
   else if (e.windup) { const k = 0.35 + Math.sin(e.anim * 30) * 0.25; er = k; eg = k * 0.15; }
@@ -381,6 +409,7 @@ function relaxEmbarrassed(e) {
 }
 function startExpel(e, delay = 0) {
   if (e.dead || e.data.expel) return;
+  netEnemyExpelled(e, delay);
   const screen = toScreen(e.pos.x, 1, e.pos.z);
   const exit = nearestScreenExit(screen.x, screen.y, innerWidth, innerHeight);
   if (e.data.shyIcon) relaxEmbarrassed(e);
@@ -596,7 +625,7 @@ function aiIguana(e) {
     case 'wind': e.vel.set(0, 0, 0); e.windup = true;
       if (e.t <= 0) {
         e.data.spin = 0.35; shockRing(e.pos.x, e.pos.z, 3.3, 0.25, '#90be6d'); AudioSys.sfx('swing');
-        if (tp.d < 3.3 + player.r) hurtPlayer(14, e.pos.x, e.pos.z);
+        hurtNear(e.pos.x, e.pos.z, 3.3, 14);
         e.state = 'rest'; e.t = 1; } break;
     case 'spitwind': e.vel.set(0, 0, 0); e.windup = true; e.face = tp.a;
       if (e.t <= 0) { for (let k = -1; k <= 1; k++) { const a = tp.a + k * 0.2; spawnProj({ owner: 'e', x: e.pos.x, z: e.pos.z, y: 0.6, vx: Math.sin(a) * 9, vz: Math.cos(a) * 9, r: 0.22, dmg: 8, life: 2, kind: 'spit' }); } AudioSys.sfx('eshoot', e.pos.x); e.state = 'rest'; e.t = 0.6; } break;
@@ -640,7 +669,7 @@ function aiRainha(e) {
         else { e.state = 'summon'; e.t = 0.9; }
       } break;
     case 'wind': e.vel.set(0, 0, 0); e.windup = true;
-      if (e.t <= 0) { d.spin = 0.4; shockRing(e.pos.x, e.pos.z, 4.6, 0.3, '#90be6d'); AudioSys.sfx('swing'); addShake(0.3); if (tp.d < 4.6 + player.r) hurtPlayer(18, e.pos.x, e.pos.z); e.state = 'rest'; e.t = 0.9; } break;
+      if (e.t <= 0) { d.spin = 0.4; shockRing(e.pos.x, e.pos.z, 4.6, 0.3, '#90be6d'); AudioSys.sfx('swing'); addShake(0.3); hurtNear(e.pos.x, e.pos.z, 4.6, 18); e.state = 'rest'; e.t = 0.9; } break;
     case 'spit': e.vel.set(0, 0, 0); e.windup = true; e.face = tp.a;
       if (e.t <= 0) {
         for (let k = -3; k <= 3; k++) { const a = tp.a + k * 0.16; spawnProj({ owner: 'e', x: e.pos.x, z: e.pos.z, y: 0.9, vx: Math.sin(a) * 10, vz: Math.cos(a) * 10, r: 0.28, dmg: 9, life: 2.4, kind: 'spit' }); }
@@ -671,7 +700,7 @@ function aiMaton(e) {
       e.pos.x = lerp(d.sx, d.tx, k); e.pos.z = lerp(d.sz, d.tz, k); e.yOff = Math.sin(k * Math.PI) * 5; e.vel.set(0, 0, 0); e.windup = true;
       if (e.t <= 0) {
         e.yOff = 0; addShake(0.8); AudioSys.sfx('boom', e.pos.x); burst(e.pos.x, 0.3, e.pos.z, ['#efe3c8', '#a39382'], 30, 8, 0.35, 0.6, -10, 4);
-        if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < 3.5 + player.r) hurtPlayer(20, e.pos.x, e.pos.z);
+        hurtNear(e.pos.x, e.pos.z, 3.5, 20);
         hazardRing(e.pos.x, e.pos.z, 9, 8, 10, '#ff6b35');
         if (--d.n > 0) { e.state = 'pause'; e.t = 0.3; } else { e.state = 'rest'; e.t = p2 ? 0.7 : 1.1; }
       } break;
@@ -805,7 +834,7 @@ function aiElReyna(e, dt) {
       e.yOff = Math.sin(k * Math.PI) * 4.5; e.vel.set(0, 0, 0); e.windup = true;
       if (e.t <= 0) {
         e.yOff = 0; addShake(0.75); AudioSys.sfx('boom', e.pos.x); shockRing(e.pos.x, e.pos.z, 3.8, 0.35, '#ff8c42');
-        if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < 3.8 + player.r) hurtPlayer(enraged ? 24 : 20, e.pos.x, e.pos.z);
+        hurtNear(e.pos.x, e.pos.z, 3.8, enraged ? 24 : 20);
         hazardRing(e.pos.x, e.pos.z, 7.5, 8, 11, '#ff8c42'); e.state = 'rest'; e.t = enraged ? 0.42 : 0.62;
       }
       break;

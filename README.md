@@ -6,7 +6,7 @@ Roguelike de ação 3D visto de cima (estilo Hades, visual low-poly inspirado em
 Abra `el-tigre-adventures.html` em qualquer navegador moderno (Chrome, Edge, Firefox). Arquivo único, funciona offline.
 
 ## Android (APK)
-A cada push, o GitHub Actions (`.github/workflows/android.yml`) gera o jogo, empacota num app Android nativo (WebView em tela cheia, sem internet, na horizontal) e publica o APK em **Releases** (`android-1.0.N`). Para instalar: abra a Release mais recente no celular, baixe o `.apk` em *Assets*, permita "instalar apps desconhecidos" quando o Android pedir e toque em Instalar. Versões novas instalam por cima e mantêm o progresso.
+A cada push, o GitHub Actions (`.github/workflows/android.yml`) gera o jogo, empacota num app Android nativo (WebView em tela cheia, na horizontal; a internet só é usada pelo multiplayer) e publica o APK em **Releases** (`android-1.0.N`). Para instalar: abra a Release mais recente no celular, baixe o `.apk` em *Assets*, permita "instalar apps desconhecidos" quando o Android pedir e toque em Instalar. Versões novas instalam por cima e mantêm o progresso.
 
 - No app, o botão **voltar** do Android pausa a partida ou fecha o menu aberto; na tela inicial ele fecha o app. Ao sair do app, o jogo pausa e o som para.
 - Em **Configurações → Qualidade gráfica** dá para escolher Leve/Média/Alta (no celular o jogo começa em Média).
@@ -72,6 +72,22 @@ As quatro skins compradas com bolinhas de gude ficam na Arara de Fantasias do p�
 
 As ondas ficam mais numerosas e rápidas conforme você avança: são três ondas na entrada, quatro no interior da praça e três investidas do exército. Inimigos também ganham vida, velocidade e agressividade nas fases mais ao norte; gatos saltam, ciclistas investem, soldados alternam rajadas e granadas, e os chefes têm ataques próprios. El Reyna tem entrada própria: vem correndo por trás da escola, salta por cima do portão, aterrissa levantando poeira e uiva antes da luta (a câmera fica nele e ele não leva dano enquanto isso). Ele combina mordida, salto, uivo em ondas e varrida; abaixo de 42% da vida, acelera e o uivo atinge duas vezes. As músicas estão descritas em **Músicas**, abaixo; os efeitos sonoros são sintetizados localmente.
 
+## Multiplayer co-op (até 8 jogadores)
+No pátio, o botão **👥 Multiplayer** (canto superior esquerdo) abre a tela de salas. Digite seu apelido e escolha:
+
+- **Criar sala** — gera um **código de 5 letras** (ex.: `K7RWP`) que aparece grande na tela da sala. Passe esse código para os amigos.
+- **Entrar** — digite o código recebido (maiúsculas ou minúsculas, tanto faz).
+
+A sala comporta **até 8 jogadores**, um para cada herói e cada arma do jogo: **ninguém repete personagem nem arma**. Quem entra recebe automaticamente um herói e uma arma livres e pode trocar tocando em outro; os já escolhidos aparecem com o nome de quem os pegou e não podem ser selecionados. O anfitrião (quem criou) escolhe a fase — a Pool Party fica disponível se ele já a liberou, mesmo para quem ainda não zerou a praça — e aperta **Começar**. Durante a partida, o menu de pausa mostra o código da sala e a opção de sair dela.
+
+Regras da campanha co-op:
+- Todos jogam a mesma fase, sala a sala. Os inimigos ficam mais fortes conforme o tamanho do grupo (+45% de vida por jogador extra) e as ondas trazem mais inimigos (+22% por jogador extra). Cada um tem suas próprias bênçãos, moedas e vida; o menu de pausa e a escolha de bênção **não pausam** o jogo.
+- Para mudar de sala, **todos** param na mesma saída; se a maioria já estiver numa saída, o grupo segue por ela depois de 10 segundos (o HUD mostra quantos estão lá e a contagem).
+- Quem cai vira **espectador** (a câmera acompanha um colega) e volta com metade da vida na sala seguinte. Se todos caírem, a partida acaba para o grupo e todos podem voltar à sala para tentar de novo.
+- Ao zerar uma fase juntos, o progresso (fase liberada, moedas da partida) conta para cada jogador.
+
+Detalhes técnicos: a conexão é ponto a ponto (WebRTC via [PeerJS](https://peerjs.com)), sem servidor de jogo — o navegador do anfitrião simula os inimigos e as salas e os outros enviam a posição e os golpes do próprio herói. O servidor público do PeerJS só é usado para os jogadores se encontrarem pelo código, então todos precisam de internet. Por isso o **anfitrião precisa manter o jogo aberto e em primeiro plano** (aba ou app minimizado congela a partida de todos); se ele sair, a sala fecha. Em algumas redes muito restritas (NAT simétrico/firewall corporativo) a conexão direta pode falhar. Para testar com um servidor PeerJS próprio, abra o jogo com `?peerHost=127.0.0.1&peerPort=9000` (e opcionalmente `peerPath` e `peerSecure=1`).
+
 ## Fase 2 — Pool Party do Japa
 Liberada ao zerar El Tigre na Praça e jogada a partir da Sala das Fases, a fase começa com a vida cheia na piscina da festa do Japa. A dificuldade recomeça dentro da fase (a primeira piscina equivale ao quarto trecho da praça e o chefe ao nono), já que você entra sem as bênçãos da praça. São sete salas — piscina, piscina, o palco do DJ Polvo, piscina, o Quiosque do Açaí (loja flutuante e um açaí que cura 50%), piscina e a parte funda com o chefe final.
 
@@ -110,7 +126,7 @@ Inimigos da superfície: **Patinho de Borracha** (enxame que dá bicadas), **Fla
 - As regras de balanceamento ficam em `src/00-balance.js` e são cobertas por testes (`npm test`).
 
 ## Editar e recompilar
-O código fica em `src/` (`template.html` + módulos `00`–`08`): `00-*` são regras puras testáveis (combate, pátio, balanceamento, configurações), `01-core` cuida de renderização e entrada, `01b-audio` do som, `02-world` do cenário, `03-models-fx` dos modelos e efeitos, `04-player`, `05-enemies`, `06-game` (fluxo, HUD e menus), `07-hub` (pátio inicial e Sala das Fases) e `08-xr` (realidade mista no Meta Quest). A versão web hospedada e o APK do Quest ficam em `web/` (manifesto, service worker, ícones) e `quest/` (montagem do site e do projeto Android). Para gerar o `el-tigre-adventures.html`:
+O código fica em `src/` (`template.html` + módulos `00`–`08`): `00-*` são regras puras testáveis (combate, pátio, balanceamento, configurações), `01-core` cuida de renderização e entrada, `01b-audio` do som, `02-world` do cenário, `03-models-fx` dos modelos e efeitos, `04-player`, `05-enemies`, `06-game` (fluxo, HUD e menus), `06b-net` (multiplayer: salas, sincronização e lobby; regras puras em `00-net-rules`), `07-hub` (pátio inicial e Sala das Fases) e `08-xr` (realidade mista no Meta Quest). A versão web hospedada e o APK do Quest ficam em `web/` (manifesto, service worker, ícones) e `quest/` (montagem do site e do projeto Android). Para gerar o `el-tigre-adventures.html`:
 
 ```
 npm install
