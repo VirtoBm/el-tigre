@@ -22,7 +22,7 @@ const ICO = (r, d = 0) => new THREE.IcosahedronGeometry(r, d);
 const CONE = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);
 function shade(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); return '#' + c.getHexString(); }
 
-const world = { group: null, colliders: [], fadeables: [], animated: [], reserved: [], breakables: [] };
+const world = { group: null, colliders: [], fadeables: [], animated: [], reserved: [], breakables: [], grid: null };
 const fxRoot = new THREE.Group(); scene.add(fxRoot);
 
 function clearWorld() {
@@ -34,19 +34,55 @@ function clearWorld() {
     });
   }
   world.group = new THREE.Group(); scene.add(world.group);
-  world.colliders = []; world.fadeables = []; world.animated = []; world.reserved = []; world.breakables = [];
+  world.colliders = []; world.fadeables = []; world.animated = []; world.reserved = []; world.breakables = []; world.grid = null;
 }
 function addCircle(x, z, r) { world.colliders.push({ t: 'c', x, z, r }); }
 function addBox(x, z, hw, hd, low = false) { const c = { t: 'b', x, z, hw, hd, low }; world.colliders.push(c); return c; }
 
 // low colliders (water) stop walkers but let projectiles and flying enemies pass (skipLow).
+// Big maps (the battle royale) keep their static colliders in a grid (world.grid); world.colliders then only
+// holds the few dynamic ones (pots, chests). Rotated boxes ('r') follow buildings that sit at an angle.
+function collidersNear(x, z, r) {
+  const g = world.grid; if (!g) return world.colliders;
+  const out = g.out; out.length = 0; const stamp = ++g.stamp;
+  const c0 = Math.max(0, Math.floor((x - r - g.x0) / g.cell)), c1 = Math.min(g.cols - 1, Math.floor((x + r - g.x0) / g.cell));
+  const r0 = Math.max(0, Math.floor((z - r - g.z0) / g.cell)), r1 = Math.min(g.rows - 1, Math.floor((z + r - g.z0) / g.cell));
+  for (let cz = r0; cz <= r1; cz++) for (let cx = c0; cx <= c1; cx++) for (const c of g.cells[cz * g.cols + cx]) if (c.stamp !== stamp) { c.stamp = stamp; out.push(c); }
+  for (const c of world.colliders) out.push(c);
+  return out;
+}
+function buildColliderGrid(list, halfW, halfD, cell = 8) {
+  const cols = Math.ceil(halfW * 2 / cell) + 1, rows = Math.ceil(halfD * 2 / cell) + 1;
+  const g = { cell, cols, rows, x0: -halfW - cell / 2, z0: -halfD - cell / 2, cells: Array.from({ length: cols * rows }, () => []), stamp: 0, out: [] };
+  for (const c of list) {
+    const ext = c.t === 'c' ? c.r : c.t === 'b' ? Math.max(c.hw, c.hd) : Math.hypot(c.hw, c.hd);
+    const c0 = Math.max(0, Math.floor((c.x - ext - g.x0) / cell)), c1 = Math.min(cols - 1, Math.floor((c.x + ext - g.x0) / cell));
+    const r0 = Math.max(0, Math.floor((c.z - ext - g.z0) / cell)), r1 = Math.min(rows - 1, Math.floor((c.z + ext - g.z0) / cell));
+    for (let cz = r0; cz <= r1; cz++) for (let cx = c0; cx <= c1; cx++) g.cells[cz * cols + cx].push(c);
+    c.stamp = 0;
+  }
+  world.grid = g;
+}
+// Box rotated by `a` (radians) in the ground plane: its local x axis points along (cos a, sin a) in (x, z).
+function addRotBox(x, z, hw, hd, a, low = false, list = world.colliders) { const c = { t: 'r', x, z, hw, hd, c: Math.cos(a), s: Math.sin(a), low }; list.push(c); return c; }
+function pushOutOfBox(p, r, hw, hd, lx, lz) {
+  const cx = clamp(lx, -hw, hw), cz = clamp(lz, -hd, hd), dx = lx - cx, dz = lz - cz, d2 = dx * dx + dz * dz;
+  if (d2 >= r * r) return null;
+  if (d2 > 1e-6) { const d = Math.sqrt(d2); return { x: cx + dx / d * r, z: cz + dz / d * r }; }
+  const ox = hw - Math.abs(lx) + r, oz = hd - Math.abs(lz) + r;
+  return ox < oz ? { x: lx + Math.sign(lx || 1) * ox, z: lz } : { x: lx, z: lz + Math.sign(lz || 1) * oz };
+}
 function resolveCollision(p, r, ignoreBounds = false, skipLow = false) {
   let hit = false;
-  for (const c of world.colliders) {
+  for (const c of collidersNear(p.x, p.z, r)) {
     if (skipLow && c.low) continue;
     if (c.t === 'c') {
       const dx = p.x - c.x, dz = p.z - c.z, d2 = dx * dx + dz * dz, rr = c.r + r;
       if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * rr; p.z = c.z + dz / d * rr; hit = true; }
+    } else if (c.t === 'r') {
+      const dx = p.x - c.x, dz = p.z - c.z;
+      const out = pushOutOfBox(p, r, c.hw, c.hd, dx * c.c + dz * c.s, -dx * c.s + dz * c.c);
+      if (out) { p.x = c.x + out.x * c.c - out.z * c.s; p.z = c.z + out.x * c.s + out.z * c.c; hit = true; }
     } else {
       const cx = clamp(p.x, c.x - c.hw, c.x + c.hw), cz = clamp(p.z, c.z - c.hd, c.z + c.hd);
       const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
@@ -74,8 +110,9 @@ function projectileCollide(p, r) {
 }
 function spotFree(x, z, r) {
   if (x < -W + r || x > W - r || z < -D + r || z > D - r) return false;
-  for (const c of world.colliders) {
+  for (const c of collidersNear(x, z, r)) {
     if (c.t === 'c') { if (Math.hypot(x - c.x, z - c.z) < c.r + r) return false; }
+    else if (c.t === 'r') { const dx = x - c.x, dz = z - c.z; if (pushOutOfBox(null, r, c.hw, c.hd, dx * c.c + dz * c.s, -dx * c.s + dz * c.c)) return false; }
     else { const cx = clamp(x, c.x - c.hw, c.x + c.hw), cz = clamp(z, c.z - c.hd, c.z + c.hd); if (Math.hypot(x - cx, z - cz) < r) return false; }
   }
   for (const q of world.reserved) if (Math.hypot(x - q.x, z - q.z) < q.r + r) return false;
@@ -477,6 +514,7 @@ function buildObstacles(list, layoutId) {
 
 // ---------- breakable props (pots, jugs, crates): break them for pesos ----------
 function breakableMesh(kind) {
+  if (kind === 'bau' || kind === 'carga') return brChestMesh(kind);
   const g = new THREE.Group();
   if (kind === 'vaso') {
     mk(CYL(0.36, 0.26, 0.55, 10), '#c0643c', 0, 0.275, 0, g); mk(CYL(0.4, 0.4, 0.1, 10), '#a9532f', 0, 0.56, 0, g);
@@ -520,11 +558,12 @@ function breakBreakable(b) {
   world.breakables.splice(i, 1);
   const ci = world.colliders.indexOf(b.col); if (ci >= 0) world.colliders.splice(ci, 1);
   world.group.remove(b.g);
-  const shards = b.kind === 'vaso' ? ['#c0643c', '#a9532f', '#5c4033', '#4f8a3a'] : b.kind === 'jarro' ? ['#3a6ea5', '#f6e7c8', '#2a5580'] : ['#a0703c', '#7a5230', '#ffbe0b', '#e63946'];
+  const shards = b.kind === 'bau' ? ['#8d5a2b', '#5c3a1e', '#ffd166', '#c9a227'] : b.kind === 'carga' ? ['#1d3557', '#457b9d', '#f1faee', '#adb5bd'] : b.kind === 'vaso' ? ['#c0643c', '#a9532f', '#5c4033', '#4f8a3a'] : b.kind === 'jarro' ? ['#3a6ea5', '#f6e7c8', '#2a5580'] : ['#a0703c', '#7a5230', '#ffbe0b', '#e63946'];
   burst(b.x, 0.5, b.z, shards, 18, 4.5, 0.17, 0.7, -16, 4);
   burst(b.x, 0.2, b.z, '#efe3c8', 6, 2, 0.25, 0.4, -4, 1);
   AudioSys.sfx(b.kind === 'caixote' ? 'wood' : 'crash', b.x); addShake(0.08);
   netBreakableBroken(b);
+  if (br.active) { brChestOpened(b); return; }
   if (net.applying) return; // broken by a teammate: the loot is theirs
   const drop = breakableDrop(b.kind);
   if (game.state === 'play') { spawnCoins(b.x, b.z, drop.coins); if (drop.heal) spawnFood(b.x, b.z, drop.heal); }

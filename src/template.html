@@ -325,6 +325,40 @@ body.xr-on #xrBtn{display:none}
 #party .pm.down u{background:#ff6b6b}
 .wl.mp-tag{background:rgba(29,63,187,.82);border-color:#4cc9f0;font-size:12.5px;padding:2px 8px 4px;min-width:64px}
 .wl.mp-tag i{margin-top:2px}
+/* battle royale (Associação Viking) */
+body.br #runTrack,body.br #hudTR,body.br #party,body.br #waveInfo,body.br #revives{display:none!important}
+.armorbar{display:none;position:relative;width:260px;height:13px;background:#1d130c;border:2px solid var(--line-dim);border-radius:7px;overflow:hidden}
+body.br .armorbar{display:block}
+#brArmorFill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(#d7f1ff,#4cc9f0 60%,#277da1);transition:width .15s}
+#brArmorText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:900;text-shadow:0 1px 0 #000,0 0 3px #000}
+#brWeapon{display:none;font-size:12.5px;font-weight:800;text-shadow:0 1px 0 #000;white-space:nowrap}
+body.br #brWeapon{display:block}
+#brHud{position:fixed;inset:0;pointer-events:none;z-index:3}
+#brTop{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:6px;white-space:nowrap}
+#brTop span{background:rgba(36,24,16,.72);border:2px solid var(--line-dim);border-radius:999px;padding:3px 11px;font-weight:900;font-size:14px;text-shadow:0 1px 0 #000}
+#brTop span.out{background:rgba(160,20,30,.85);border-color:#ff8fa3;animation:lowBar .8s ease-in-out infinite}
+#brTop span.hid{background:rgba(30,90,40,.8);border-color:#7bf1a8}
+#brMini{position:absolute;right:14px;top:12px;width:150px;height:130px;border:2px solid var(--line);border-radius:10px;background:#20301c;pointer-events:auto;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+#brFeed{position:absolute;right:14px;top:152px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;max-width:44vw}
+#brFeed div{background:rgba(36,24,16,.72);border-radius:8px;padding:2px 9px;font-size:12.5px;font-weight:800;text-shadow:0 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;animation:brFeedIn .25s ease-out}
+@keyframes brFeedIn{from{opacity:0;transform:translateX(16px)}}
+#brFrost{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:1;background:radial-gradient(ellipse at center,transparent 38%,rgba(214,240,255,.55) 78%,rgba(240,250,255,.9) 100%);transition:opacity .35s}
+#brMap{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(8,16,24,.55);pointer-events:auto}
+#brMap .bm-box{display:flex;flex-direction:column;align-items:center;gap:6px}
+#brMapHd{font-weight:800;font-size:15px;text-shadow:0 1px 0 #000;background:rgba(36,24,16,.8);border-radius:999px;padding:4px 14px}
+#brMapCv{width:min(94vw,calc((100vh - 70px) * 869 / 750));height:auto;border:3px solid var(--line);border-radius:14px;box-shadow:var(--shadow);touch-action:none;cursor:crosshair}
+#brMap.pick #brMapHd{border:2px solid var(--gold)}
+.wl.mp-tag.br-bot{background:rgba(120,24,36,.84);border-color:#ff8fa3}
+.wl.br-item{background:rgba(20,28,36,.92);border-color:#ffd166;font-size:13px;line-height:1.25;padding:4px 10px}
+.wl.br-item .ic{font-size:18px;margin-right:4px}
+body.touch #brMini{right:calc(58px + var(--sar));top:8px;width:112px;height:97px}
+body.touch #brFeed{right:calc(58px + var(--sar));top:112px}
+body.touch #brFeed div{font-size:10.5px;padding:1px 7px}
+body.touch #brTop{top:6px;left:50%}
+body.touch #brTop span{font-size:11px;padding:2px 8px}
+body.touch .armorbar{width:170px;height:11px}
+body.touch #brWeapon{font-size:10.5px}
+@media(max-width:700px){.armorbar{width:170px}#brTop span{font-size:11.5px;padding:2px 8px}}
 #mpBtn{position:absolute;left:16px;top:166px;pointer-events:auto;min-width:0;font-size:16px;padding:7px 16px;z-index:4}
 #mpBtn.on{background:#4cc9f0}
 .mp-form{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:4px}
@@ -371,6 +405,8 @@ body.touch #mpBtn{left:calc(10px + var(--sal));top:8px;font-size:13px;padding:4p
     <div id="portrait">🐯</div>
     <div class="vitals">
       <div class="hpbar" id="hpBar"><div id="hpChip"></div><div id="hpFill"></div><div id="hpText"></div></div>
+      <div class="armorbar" id="brArmor"><div id="brArmorFill"></div><span id="brArmorText"></span></div>
+      <div id="brWeapon"></div>
       <div id="airWrap" class="hidden"><div id="airBar"><div id="airFill"></div><div id="airText"></div></div></div>
       <div class="powerbar" id="powerBar"><div id="powerFill"></div><span id="powerText">PODER</span></div>
       <div class="row">
@@ -393,6 +429,9 @@ body.touch #mpBtn{left:calc(10px + var(--sal));top:8px;font-size:13px;padding:4p
 <div id="fade"></div>
 <div id="warpFx"><div class="tunnel"></div><div class="stars"></div><div class="warp-name"></div><div class="flash"></div></div>
 <div id="party" class="hidden"></div>
+<div id="brFrost"></div>
+<div id="brHud" class="hidden"><div id="brTop"></div><canvas id="brMini" width="150" height="130"></canvas><div id="brFeed"></div></div>
+<div id="brMap" class="hidden"><div class="bm-box"><div id="brMapHd"></div><canvas id="brMapCv" width="869" height="750"></canvas></div></div>
 <div id="modal" class="overlay hidden"></div>
 <div id="hubHud" class="hidden">
   <button id="mpBtn" class="btn alt" type="button">👥 Multiplayer</button>

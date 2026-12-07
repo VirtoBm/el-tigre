@@ -123,16 +123,17 @@ test('layouts vary in size and avoid repeating recent ones', () => {
   for (let i = 0; i < 50; i++) assert.ok(!recent.includes(layouts.pickLayout('combat', 3, recent)));
   for (const n of [1, 2, 3]) for (const x of layouts.exitXs(n, 21)) assert.ok(Math.abs(x) < 21 - 2);
 });
-test('breakables drop pesos and only sometimes food', () => {
+test('breakables drop pesos and only sometimes food (battle royale chests drop loot instead)', () => {
   for (const k of Object.keys(layouts.BREAKABLES)) {
+    if (k === 'bau' || k === 'carga') { assert.equal(layouts.breakableDrop(k, () => 0).coins, 0); continue; }
     const lo = layouts.breakableDrop(k, () => 0), hi = layouts.breakableDrop(k, () => 0.999);
     assert.ok(lo.coins >= 1 && hi.coins >= lo.coins);
     assert.equal(lo.heal, 8); assert.equal(hi.heal, 0);
   }
 });
 
-test('the Sala das Fases lists El Tigre, the Pool Party and five upcoming phases', () => {
-  assert.deepEqual([...balance.PHASES.map((p) => p.id)], ['tigre', 'japa', 'breve1', 'breve2', 'breve3', 'breve4', 'breve5']);
+test('the Sala das Fases lists El Tigre, the Pool Party, the Viking battle royale and four upcoming phases', () => {
+  assert.deepEqual([...balance.PHASES.map((p) => p.id)], ['tigre', 'japa', 'viking', 'breve2', 'breve3', 'breve4', 'breve5']);
   const { tigre, japa } = balance.PHASE_BY_ID;
   assert.deepEqual([...[tigre.start, tigre.end]], [0, balance.POOL_START - 1]);
   assert.deepEqual([japa.start, japa.end], [balance.POOL_START, balance.RUN_PLAN.length - 1]);
@@ -140,12 +141,13 @@ test('the Sala das Fases lists El Tigre, the Pool Party and five upcoming phases
   assert.equal(balance.RUN_PLAN[japa.end], 'poolBoss');
 });
 
-test('the Pool Party only opens after clearing El Tigre; upcoming phases never open', () => {
-  const { tigre, japa, breve1 } = balance.PHASE_BY_ID;
+test('the Pool Party only opens after clearing El Tigre; the battle royale is always open; upcoming phases never open', () => {
+  const { tigre, japa, viking, breve2 } = balance.PHASE_BY_ID;
   assert.equal(balance.phaseStatus(tigre, {}), 'open');
   assert.equal(balance.phaseStatus(japa, {}), 'locked');
   assert.equal(balance.phaseStatus(japa, { tigre: true }), 'open');
-  assert.equal(balance.phaseStatus(breve1, { tigre: true, japa: true }), 'soon');
+  assert.equal(balance.phaseStatus(breve2, { tigre: true, japa: true }), 'soon');
+  assert.equal(balance.phaseStatus(viking, {}), 'open');
 });
 
 test('difficulty restarts inside the Pool Party instead of following the absolute room', () => {

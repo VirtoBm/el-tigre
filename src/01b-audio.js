@@ -211,6 +211,8 @@ const AudioSys = {
   sfx(name, x, opts = {}) {
     if (netSfx(name, x)) return;
     if (!this.ctx || settings.muted) return;
+    // battle royale: what happens across the map is not heard
+    if (br.active && x != null && Math.abs(x - camTarget.x) > 34) return;
     const now = this.ctx.currentTime;
     const gap = opts.gap ?? 0.035;
     if (this.last[name] && now - this.last[name] < gap) return;

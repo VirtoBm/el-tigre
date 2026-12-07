@@ -11,7 +11,9 @@ const POOL_START = PHASE1_PLAN.length;
 const PHASES = [
   { id: 'tigre', name: 'El Tigre na Praça', where: 'Montería, Colômbia', icon: '🐯', color: '#ffb703', boss: 'El Reyna', start: 0, end: POOL_START - 1 },
   { id: 'japa', name: 'Pool Party do Japa', where: 'A piscina do Japa', icon: '🏊', color: '#4cc9f0', boss: 'CrazyLeleo Bêbado', start: POOL_START, end: RUN_PLAN.length - 1, requires: 'tigre' },
-  ...[1, 2, 3, 4, 5].map((n) => ({ id: `breve${n}`, name: 'Em breve', icon: '❔', color: '#8d99ae', soon: true })),
+  // The battle royale plays on its own map (no slice of RUN_PLAN): up to 20 heroes, or bots filling the gaps.
+  { id: 'viking', name: 'Battle Royale Viking', where: 'Associação Viking · Curitiba', icon: '🪂', color: '#06d6a0', boss: '19 rivais', br: true, start: 0, end: 0 },
+  ...[2, 3, 4, 5].map((n) => ({ id: `breve${n}`, name: 'Em breve', icon: '❔', color: '#8d99ae', soon: true })),
 ];
 const PHASE_BY_ID = Object.fromEntries(PHASES.map((p) => [p.id, p]));
 function phaseStatus(phase, cleared = {}) {
@@ -183,6 +185,9 @@ const BREAKABLES = {
   vaso: { hp: 1, r: 0.45, coins: [1, 3], heal: 0.05 },
   jarro: { hp: 1, r: 0.38, coins: [2, 4], heal: 0.04 },
   caixote: { hp: 2, r: 0.55, coins: [2, 5], heal: 0.08 },
+  // battle royale: the treasure chests of the Viking and the Volvo supply crates (loot instead of pesos)
+  bau: { hp: 3, r: 0.65, coins: [0, 0], heal: 0 },
+  carga: { hp: 6, r: 0.85, coins: [0, 0], heal: 0 },
 };
 // What a broken prop drops: some pesos and, rarely, a bite of food.
 function breakableDrop(kind, rng = Math.random) {

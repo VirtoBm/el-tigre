@@ -27,24 +27,26 @@ function firstFree(roster, kind, order, selfId, preferred) {
   return order.find((v) => !pickOwner(roster, kind, v, selfId)) || null;
 }
 // A new player joins with their favourite hero/weapon when free, otherwise the first free ones.
-function joinRoster(roster, player, max = NET_MAX_PLAYERS) {
+// In the battle royale (`unique` false) heroes and weapons can repeat and the room holds 20.
+function joinRoster(roster, player, max = NET_MAX_PLAYERS, unique = true) {
   if (roster.length >= max) return { ok: false, reason: 'full' };
-  const hero = firstFree(roster, 'hero', NET_HERO_ORDER, player.id, player.hero);
-  const weapon = firstFree(roster, 'weapon', NET_WEAPON_ORDER, player.id, player.weapon);
+  const fav = (order, v) => (order.includes(v) ? v : order[0]);
+  const hero = unique ? firstFree(roster, 'hero', NET_HERO_ORDER, player.id, player.hero) : fav(NET_HERO_ORDER, player.hero);
+  const weapon = unique ? firstFree(roster, 'weapon', NET_WEAPON_ORDER, player.id, player.weapon) : fav(NET_WEAPON_ORDER, player.weapon);
   if (!hero || !weapon) return { ok: false, reason: 'full' };
   const entry = { ...player, hero, weapon };
   roster.push(entry);
   return { ok: true, entry };
 }
 // Changing hero or weapon in the lobby: refused when another player holds it.
-function applyPick(roster, id, change) {
+function applyPick(roster, id, change, unique = true) {
   const me = roster.find((p) => p.id === id);
   if (!me) return { ok: false, reason: 'missing' };
   for (const kind of ['hero', 'weapon']) {
     const value = change[kind]; if (value === undefined) continue;
     const order = kind === 'hero' ? NET_HERO_ORDER : NET_WEAPON_ORDER;
     if (!order.includes(value)) return { ok: false, reason: 'invalid', kind };
-    const owner = pickOwner(roster, kind, value, id);
+    const owner = unique ? pickOwner(roster, kind, value, id) : null;
     if (owner) return { ok: false, reason: 'taken', kind, owner: owner.name };
   }
   if (change.hero !== undefined) me.hero = change.hero;
@@ -52,6 +54,7 @@ function applyPick(roster, id, change) {
   if (change.skin !== undefined) me.skin = change.skin;
   return { ok: true, entry: me };
 }
+// The co-op campaign needs everybody on a different hero and weapon (and at most 8 players).
 function rosterValid(roster) {
   const heroes = new Set(roster.map((p) => p.hero)), weapons = new Set(roster.map((p) => p.weapon));
   return roster.length <= NET_MAX_PLAYERS && heroes.size === roster.length && weapons.size === roster.length;

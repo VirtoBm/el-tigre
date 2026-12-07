@@ -3,6 +3,7 @@
 function currentPhase() { return PHASE_BY_ID[game.phase] || PHASES[0]; }
 function phaseRooms(ph = currentPhase()) { return ph.end - ph.start + 1; }
 function stageLabel() {
+  if (br.active) return '🪂 Battle Royale Viking';
   const ph = currentPhase();
   return `${ph.id === 'japa' ? 'Piscina' : 'Trecho'} ${game.room - ph.start + 1}/${phaseRooms(ph)}`;
 }
@@ -141,7 +142,7 @@ function updateHUD(dt) {
   else if (game.begun && game.type === 'boss') wave = '🐕 Derrote El Reyna';
   else if (game.begun && game.type === 'poolMid') wave = '🐙 Derrote o DJ Polvo';
   else if (game.begun && game.type === 'poolBoss') wave = '🐝 Derrote o CrazyLeleo';
-  if (net.inRun) {
+  if (net.inRun && !br.active) {
     if (!p.alive) wave = '💀 Você caiu — volta na próxima sala' + (wave ? ' · ' + wave : '');
     else if (game.cleared && net.exitInfo && game.state === 'play') wave = `👥 ${net.exitInfo.c}/${net.exitInfo.n} na saída` + (net.exitInfo.w >= 0 ? ` · saindo em ${net.exitInfo.w}s` : ' · esperem todos na mesma porta');
   }
@@ -214,6 +215,7 @@ function updateCoins(dt) {
 
 // ---------- run / rooms ----------
 function clearRoomObjects() {
+  brStop();
   for (const e of enemies) removeEnemyVisuals(e);
   enemies.length = 0; pendingSpawns.length = 0;
   if (player.pad) WEAPONS[player.weapon].reset();
@@ -241,6 +243,8 @@ function startRun(phaseId = game.phase) {
   game.recentLayouts = []; player.broken = 0;
   game.room = ph.start; game.runTime = 0; game.elitesDone = 0; game.canicasRun = 0; game.pesosRun = 0; game.state = 'play'; game.slowmo = 0; game.endingKind = '';
   lastBoonCount = 0; hpChipK = 1; refreshBoonList(); buildRunTrack();
+  // The battle royale has its own map and match flow (solo against bots or in a room).
+  if (ph.br) { brStart(); return; }
   // Guests wait for the host to send the first room.
   if (net.client && net.inRun) { game.state = 'transition'; net.waitingRoom = true; fade(true); if (ph.id !== 'japa') runHint(); return; }
   if (ph.id === 'japa') { startPoolRun(); return; }
@@ -665,6 +669,7 @@ function goToExit(ex) {
 
 // ---------- end states ----------
 function playerDie() {
+  if (br.active) { brLocalDown('self', '💀'); return; }
   if (net.inRun) { netPlayerDown(); return; }
   if (player.pad) WEAPONS[player.weapon].reset();
   player.alive = false; aimReticle.visible = false; game.state = 'dying'; AudioSys.sfx('lose'); AudioSys.setMood('calm'); AudioSys.setMuffle(true);
@@ -827,7 +832,9 @@ function updateCamera(dt) {
     const ax = live ? Math.sin(cp.face) * 1.6 + cp.vel.x * 0.12 : 0, az = live ? Math.cos(cp.face) * 1.2 + cp.vel.z * 0.1 : 0;
     // Camera travel grows with the arena so bigger rooms can be explored edge to edge.
     const cx = Math.max(0, W - 10.5 - camExtraHalfW()), czMin = -D + 3.5, czMax = Math.max(czMin, D - 5.5);
-    let tx = clamp(cp.pos.x * 0.85 + ax, -cx, cx), tz = game.state === 'ending' ? cp.pos.z * 0.9 - 1.2 : clamp(cp.pos.z * 0.9 - 1.2 + az, czMin, czMax);
+    // In the rooms the camera leans towards the centre; the battle royale map is too big for that.
+    const kx = br.active ? 1 : 0.85, kz = br.active ? 1 : 0.9;
+    let tx = clamp(cp.pos.x * kx + ax, -cx, cx), tz = game.state === 'ending' ? cp.pos.z * 0.9 - 1.2 : clamp(cp.pos.z * kz - 1.2 + az, czMin, czMax);
     // A boss entrance can hold the camera on itself (CrazyLeleo on the deck).
     if (pool.camFocus && live) { tx = clamp(pool.camFocus.x, -cx, cx); tz = pool.camFocus.z; }
     // The Pool Party ending pushes in on the hero walking out hand in hand.
@@ -835,7 +842,7 @@ function updateCamera(dt) {
     camEndZoom = damp(camEndZoom, closeUp ? 0.48 : 1, 1.6, dt);
     if (closeUp) { tx = player.pos.x + 0.5; tz = player.pos.z - 0.4; }
     camTarget.x = damp(camTarget.x, tx, 4.5, dt); camTarget.z = damp(camTarget.z, tz, 4.5, dt);
-    camera.position.copy(camTarget).add(camOffset(CAM_OFF).multiplyScalar(camEndZoom));
+    camera.position.copy(camTarget).add(camOffset(CAM_OFF).multiplyScalar(camEndZoom * brCamZoom()));
   }
   applyCameraFeedback(dt, game.time);
   camera.lookAt(camTarget);
@@ -848,10 +855,12 @@ function updateGame(dt) {
   game.runTime += dt;
   const guest = net.client && net.inRun;
   netBeforeLocal();
+  if (br.active) brBeforeUpdate();
   runTimers(dt);
   if (guest) { updatePlayer(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); netAfterLocal(); updateEnemies(dt); }
   else { updatePlayer(dt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); }
   updateCoins(dt); updateBreakables(dt);
+  if (br.active) { brUpdate(dt); return; }
   if (game.state !== 'play') return;
   if (pool.active) updatePoolRoom(dt);
   updatePickups(dt); updateInteract();
@@ -889,7 +898,7 @@ function frame(now) {
   // Music routing: the combat track plays only while a fight is running; the hub radio only in the hub.
   // In the Pool Party its own track plays for the whole phase; without that MP3 the pool fights use the combat track.
   const poolMusic = pool.active && !!AudioSys.tracks.pool && player.alive;
-  const fighting = !poolMusic && (game.state === 'play' || game.state === 'pause' || game.state === 'modal') && game.begun && !game.cleared && player.alive && ['combat', 'elite', 'boss', 'army', 'pool', 'poolMid', 'poolBoss'].includes(game.type);
+  const fighting = !poolMusic && (game.state === 'play' || game.state === 'pause' || game.state === 'modal') && game.begun && !game.cleared && player.alive && ['combat', 'elite', 'boss', 'army', 'pool', 'poolMid', 'poolBoss', 'br'].includes(game.type);
   AudioSys.setCombat(fighting, game.type === 'boss' || game.type === 'poolBoss');
   AudioSys.setPool(poolMusic);
   AudioSys.updateRadio(dt, player.pos, HUB_RADIO, game.state === 'hub' || (game.state === 'pause' && game.pausedFrom === 'hub'));
@@ -897,7 +906,9 @@ function frame(now) {
   if (game.state === 'title') {
     if (Object.keys(pressed).length || gamepad.pressed.some(Boolean)) leaveTitle();
   } else if (game.state === 'play') {
-    const wantPause = pausePressed || gamepad.pressed[8];
+    // In the battle royale Tab / the back button open the big map instead of pausing.
+    if (br.active && !Menu.active && (pressed.Tab || gamepad.pressed[8])) brToggleMap();
+    const wantPause = pausePressed || (!br.active && gamepad.pressed[8]);
     if (wantPause && !Menu.active) openPause();
     if (game.state === 'play' && (net.inRun || !wantPause)) updateGame(gdt);
   } else if (game.state === 'dying') {
@@ -913,6 +924,7 @@ function frame(now) {
     else updateHub(gdt);
   } else if (game.state === 'pause' && pressed.KeyP) closePause();
   if (net.inRun) netUpdateAvatars(dt);
+  if (br.active) brFrame(dt);
   for (const f of world.animated) f(game.time, dt);
   updateFadeables(dt, player.pos.x, player.pos.z);
   updateExits(dt, game.time, game.cleared);

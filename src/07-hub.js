@@ -392,6 +392,13 @@ function hologramize(root, mat) { root.traverse((o) => { if (o.isMesh) { o.mater
 function phaseHologramModel(phase) {
   if (phase.id === 'tigre') { const d = buildDog('#a97643', '#6e3c28', 1.95, '#ffd166'); d.root.scale.setScalar(0.72); return d.root; }
   if (phase.id === 'japa') { const b = buildLeleoBee(); b.root.scale.setScalar(0.62); return b.root; }
+  if (phase.br) {
+    // a hero floating down under the umbrella, like the jump of the battle royale
+    const g = new THREE.Group(), kid = buildKid(heroLook('jorgito', 'base'));
+    kid.arms[0].rotation.set(-2.9, 0, 0); g.add(kid.root, brUmbrellaMesh());
+    g.scale.setScalar(0.5); g.position.y = 0.2;
+    return g;
+  }
   const g = new THREE.Group();
   const arc = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 8, 18, Math.PI * 1.25)); arc.rotation.z = -Math.PI / 2; arc.position.y = 1.55; g.add(arc);
   const stem = new THREE.Mesh(SG.cyl); stem.scale.set(0.13, 0.36, 0.13); stem.position.y = 0.96; g.add(stem);
@@ -406,7 +413,8 @@ function phasePadHtml(phase, status, near) {
   }
   const done = meta.cleared[phase.id] ? ' <span class="pill">ZERADA ✓</span>' : '';
   if (!near) return `${phase.icon} ${phase.name}${done}`;
-  return `<span class="ic">${phase.icon}</span><b>${phase.name}</b>${done}<div class="st-desc">${phase.where} · ${phase.end - phase.start + 1} salas · chefe: ${phase.boss}</div>${keyHint('jogar')}`;
+  const desc = phase.br ? `${phase.where} · até ${BR_MAX_PLAYERS} jogadores · solo contra bots ou 👥 com amigos` : `${phase.where} · ${phase.end - phase.start + 1} salas · chefe: ${phase.boss}`;
+  return `<span class="ic">${phase.icon}</span><b>${phase.name}</b>${done}<div class="st-desc">${desc}</div>${keyHint('jogar')}`;
 }
 function usePhasePad(phase, status, pad) {
   if (status === 'open') { startWarp(pad); return; }
@@ -766,4 +774,4 @@ $('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop };

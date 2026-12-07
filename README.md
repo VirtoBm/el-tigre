@@ -72,7 +72,7 @@ As quatro skins compradas com bolinhas de gude ficam na Arara de Fantasias do p�
 
 As ondas ficam mais numerosas e rápidas conforme você avança: são três ondas na entrada, quatro no interior da praça e três investidas do exército. Inimigos também ganham vida, velocidade e agressividade nas fases mais ao norte; gatos saltam, ciclistas investem, soldados alternam rajadas e granadas, e os chefes têm ataques próprios. El Reyna tem entrada própria: vem correndo por trás da escola, salta por cima do portão, aterrissa levantando poeira e uiva antes da luta (a câmera fica nele e ele não leva dano enquanto isso). Ele combina mordida, salto, uivo em ondas e varrida; abaixo de 42% da vida, acelera e o uivo atinge duas vezes. As músicas estão descritas em **Músicas**, abaixo; os efeitos sonoros são sintetizados localmente.
 
-## Multiplayer co-op (até 8 jogadores)
+## Multiplayer co-op (até 8 jogadores; 20 no battle royale)
 No pátio, o botão **👥 Multiplayer** (canto superior esquerdo) abre a tela de salas. Digite seu apelido e escolha:
 
 - **Criar sala** — gera um **código de 5 letras** (ex.: `K7RWP`) que aparece grande na tela da sala. Passe esse código para os amigos.
@@ -87,6 +87,30 @@ Regras da campanha co-op:
 - Ao zerar uma fase juntos, o progresso (fase liberada, moedas da partida) conta para cada jogador.
 
 Detalhes técnicos: a conexão é ponto a ponto (WebRTC via [PeerJS](https://peerjs.com)), sem servidor de jogo — o navegador do anfitrião simula os inimigos e as salas e os outros enviam a posição e os golpes do próprio herói. O servidor público do PeerJS só é usado para os jogadores se encontrarem pelo código, então todos precisam de internet. Por isso o **anfitrião precisa manter o jogo aberto e em primeiro plano** (aba ou app minimizado congela a partida de todos); se ele sair, a sala fecha. Em algumas redes muito restritas (NAT simétrico/firewall corporativo) a conexão direta pode falhar. Para testar com um servidor PeerJS próprio, abra o jogo com `?peerHost=127.0.0.1&peerPort=9000` (e opcionalmente `peerPath` e `peerSecure=1`).
+
+## 🪂 Battle Royale Viking (até 20 jogadores)
+Um mapa aberto da **Associação Viking** e da **fábrica da Volvo** ao lado, em Curitiba, desenhado a partir da foto de satélite: o lago, o estádio com a pista, o ginásio, a quadra coberta, o salão social, as quadras de saibro, a cancha de bocha, o vôlei de areia, o campinho, a mata de araucárias, os galpões e o pátio dos ônibus da Volvo, a R. Eduardo Sprada e os estacionamentos. São 21 lugares com nome, que aparecem no mapa.
+
+Como jogar:
+- **Solo:** na Sala das Fases, o holograma 🪂 começa uma partida contra **19 bots** (os "piás" e "gurias" da vizinhança).
+- **Com amigos:** no lobby do 👥 Multiplayer o anfitrião escolhe a fase **Battle Royale Viking**. A sala passa a aceitar **até 20 jogadores** e **personagens e armas podem repetir**. O anfitrião também escolhe quantos bots entram: completar 20, 12, 6 ou nenhum.
+
+A partida:
+- **O salto:** todos escolhem no mapa onde pousar (clique/toque ou direcional, 12 s). Depois caem **de guarda-chuva** — afinal, é Curitiba.
+- **Loot:** armas aparecem pelo chão em **5 raridades** (Comum, Incomum, Raro, Épico, Lendário; mais dano a cada nível). Aperte **E** / **A** / ✋ perto de uma arma para trocar pela sua. **Pinhão cozido** (+15) e **pastel de feira** (+35) curam, e o **casaco** (+25, até 75) absorve dano dos rivais. Esses três são pegos automaticamente.
+- **Baús Viking** espalhados pelo mapa abrem na pancada e soltam armas melhores e **bênçãos**. Quando o 2º e o 4º círculos aparecem, cai do céu uma **caixa de suprimentos da Volvo**, com armas épicas ou lendárias.
+- **A frente fria:** o círculo seguro fecha em 6 etapas (cerca de 6 minutos e meio). Fora dele o frio tira vida, cada vez mais rápido. O mapa (**Tab** / **Select** / toque no minimapa) mostra o círculo atual e o próximo.
+- **Esconderijos:** dentro de arbustos e moitas você some para quem está longe, até atacar. Dentro de ginásios e galpões o telhado some só para quem está dentro.
+- **O fim:** o último de pé vence. Quem cai deixa a arma, o casaco e um lanche no chão, vê a colocação e pode **assistir** os que restam (E / A / ✋ troca de jogador). Vencer dá bolinhas de gude e marca a fase como zerada.
+
+Equilíbrio contra jogadores:
+- As melhorias do pátio não valem no battle royale: todos começam com 100 de vida e a arma do lobby em raridade comum.
+- O dano das armas é ajustado para PvP.
+- Atordoamentos têm limite de duração e dão imunidade por alguns segundos.
+- Lentidão, queimadura e veneno têm teto.
+- Os poderes dos heróis (Tigre, abelhas, VAR, "$&#*", pizza…) funcionam, mas com teto de dano por golpe e por ativação. O VAR do Bruno não expulsa jogadores: dá um cartão com dano e empurrão.
+
+Na rede, cada jogador calcula os próprios golpes e o jogo do atingido aplica casaco, limites e queda. O anfitrião cuida do relógio, dos bots, dos itens e de quem venceu, e manda a cada um só o que acontece perto da sua câmera, para aguentar 20 pessoas. Se o anfitrião sair, a sala fecha; um convidado que sai conta como eliminado.
 
 ## Fase 2 — Pool Party do Japa
 Liberada ao zerar El Tigre na Praça e jogada a partir da Sala das Fases, a fase começa com a vida cheia na piscina da festa do Japa. A dificuldade recomeça dentro da fase (a primeira piscina equivale ao quarto trecho da praça e o chefe ao nono), já que você entra sem as bênçãos da praça. São sete salas — piscina, piscina, o palco do DJ Polvo, piscina, o Quiosque do Açaí (loja flutuante e um açaí que cura 50%), piscina e a parte funda com o chefe final.

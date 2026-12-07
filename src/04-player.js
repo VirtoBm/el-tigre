@@ -118,13 +118,14 @@ let player = {
 };
 const LOCAL_PLAYER = player;
 const stat = {
-  speed: () => (player.hero === 'vitao' ? 5.2 : 7.2) * (1 + P('pique')) * (player.hero === 'jorgito' && player.heroT > 0 ? 1.35 : 1) * (pool.active ? (player.layer === 'deep' ? 0.8 : 0.9) : 1),
+  speed: () => (player.hero === 'vitao' ? 5.2 : 7.2) * (1 + P('pique')) * (player.hero === 'jorgito' && player.heroT > 0 ? 1.35 : 1) * (pool.active ? (player.layer === 'deep' ? 0.8 : 0.9) : 1) * (br.active ? brSpeedMult() : 1),
   atkRate: () => 1 + P('tinto'),
-  dashMax: () => 1 + meta.up.dash + boonLvl('dash_extra'),
+  dashMax: () => (br.active ? 2 : 1 + meta.up.dash) + boonLvl('dash_extra'),
   dmgTaken: () => Math.max(0.35, 1 - P('ruana')),
-  weaponMult: () => (1 + player.weaponLvl * 0.2) * (1 + meta.up.forca * 0.06),
+  // the battle royale ignores the hub upgrades: everyone starts equal and the loot makes the difference
+  weaponMult: () => (br.active ? 1 : (1 + player.weaponLvl * 0.2) * (1 + meta.up.forca * 0.06)),
   crit: () => P('critico'),
-  castMult: () => 1 + meta.up.trompo * 0.25,
+  castMult: () => (br.active ? 1 : 1 + meta.up.trompo * 0.25),
   pesosMult: () => 1 + meta.up.sorte * 0.2,
 };
 
@@ -296,7 +297,7 @@ function updatePlayer(dt) {
   p.invuln -= dt; p.hurtBlink -= dt; p.atkCd -= dt; p.spCd -= dt; p.castCd -= dt; p.aimLock -= dt; p.comboT -= dt; p.swingT -= dt; p.spinT -= dt; p.atkSlow -= dt; p.whipT -= dt;
   // The hero power only charges while fighting (not in the yard, shops, fountains or cleared rooms).
   const wasReady = p.safeT >= 15;
-  p.charging = heroPowerCharges({ state: game.state, begun: game.begun, cleared: game.cleared, hostiles: enemies.some((e) => !e.dead && !e.def.dummy) ? 1 : 0, pending: pendingSpawns.length });
+  p.charging = br.active ? br.phase === 'live' : heroPowerCharges({ state: game.state, begun: game.begun, cleared: game.cleared, hostiles: enemies.some((e) => !e.dead && !e.def.dummy) ? 1 : 0, pending: pendingSpawns.length });
   if (p.charging) p.safeT = Math.min(15, p.safeT + dt);
   if (!wasReady && p.safeT >= 15 && p.heroT <= 0 && game.state === 'play') {
     AudioSys.sfx('ready'); floatText(p.pos.x, 2.6, p.pos.z, `${HERO_POWER_ICON[p.hero]} PODER PRONTO!`, 'info');
@@ -306,7 +307,7 @@ function updatePlayer(dt) {
   if (p.hero === 'jorgito') { p.root.scale.setScalar(p.heroT > 0 ? 1.16 : 1); p.rig.tigerMask.visible = p.heroT > 0; }
   if (p.comboT <= 0) p.combo = 0;
   if (p.dashCharges < stat.dashMax()) { p.dashRegen -= dt; if (p.dashRegen <= 0) { p.dashCharges++; p.dashRegen = 0.45; } }
-  const locked = specialLocksMovement(p.specialKind, p.heroT), blocked = netInputBlocked();
+  const locked = specialLocksMovement(p.specialKind, p.heroT), blocked = netInputBlocked() || brInputBlocked();
   const inp = locked || blocked ? { x: 0, z: 0 } : moveInput();
   if (pool.active) updatePoolPlayer(dt, locked);
   inputBuffer.dash -= dt; inputBuffer.cast -= dt;
@@ -464,7 +465,7 @@ function activateHeroPower() {
     balloon.userData.ownMat = true; balloon.scale.set(0.01, 0.01, 1); scene.add(balloon);
     p.specialRig = balloon;
     for (const pr of projs) if (pr.owner === 'e') pr.dead = true;
-    for (const e of enemies) if (!e.dead && !e.spawning) e.st.embarrass = Math.max(e.st.embarrass, 5);
+    for (const e of enemies) if (!e.dead && !e.spawning && (!br.active || brNear(e, 14))) e.st.embarrass = Math.max(e.st.embarrass, 5);
     showBanner('$&#*!', 'Constrangimento geral: todos congelam com a mão na boca por 5s, inclusive chefes.', 2.6);
     AudioSys.sfx('bleep');
     later(0.4, () => AudioSys.sfx('gasp'));
@@ -499,7 +500,7 @@ function updateHeroPowerEffects(dt) {
   if (p.specialKind === 'sedan') { updateSedanPower(dt); return; }
   if (p.specialKind === 'guitar') { updateGuitarPower(dt); return; }
   if (p.specialKind !== 'bees') return;
-  const targets = enemies.filter((e) => !e.dead && !e.spawning).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z));
+  const targets = enemies.filter((e) => !e.dead && !e.spawning && (!br.active || brNear(e, 18))).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z));
   for (const [i, bee] of p.bees.entries()) {
     bee.angle += dt * (3 + i * 0.12); bee.hitCd -= dt;
     const target = targets[i % Math.max(1, targets.length)];
@@ -598,7 +599,7 @@ function updateEmbarrassPower(dt) {
     balloon.material.opacity = Math.min(1, p.heroT / 0.35);
   }
   // Everyone in the room, including late arrivals and bosses, stays frozen until the 5s end.
-  for (const e of enemies) if (!e.dead && !e.spawning) e.st.embarrass = Math.max(e.st.embarrass, p.heroT);
+  for (const e of enemies) if (!e.dead && !e.spawning && (!br.active || brNear(e, 14))) e.st.embarrass = Math.max(e.st.embarrass, p.heroT);
   if (p.heroT <= dt) cleanupHeroPower();
 }
 // ---- Ber: pizza dough spun around him, flying out in a spiral until it leaves the screen ----
@@ -856,17 +857,20 @@ const SRC_KEY = { attack: 'ataque', special: 'especial', cast: 'trompo' };
 function playerHit(e, base, source, o = {}) {
   if (e.dead || e.spawning || e.data.invuln) return 0;
   if (!heroPowerHit && !onLayer(e)) return 0;
-  let dmg = base;
-  if (source === 'attack' || source === 'special') dmg *= stat.weaponMult();
-  if (source === 'attack' && HERO_WEAPON_AFFINITY[player.hero] === player.weapon) dmg *= 1 + WEAPON_AFFINITY_BONUS;
-  if (source === 'attack') dmg *= 1 + P('chute_forte');
-  if (source === 'special') dmg *= 1 + P('especial_forte');
-  if (player.hero === 'jorgito' && player.heroT > 0) dmg *= 1.5;
-  if (source === 'cast') dmg *= stat.castMult();
-  if (e.st.slow > 0 && P('grudento')) dmg *= 1 + P('grudento');
-  const crit = Math.random() < stat.crit();
-  if (crit) dmg *= 2;
-  dmg = Math.max(1, Math.round(dmg));
+  let dmg = base, crit;
+  if (e.def.br) ({ dmg, crit } = brPlayerDamage(base, source));
+  else {
+    if (source === 'attack' || source === 'special') dmg *= stat.weaponMult();
+    if (source === 'attack' && HERO_WEAPON_AFFINITY[player.hero] === player.weapon) dmg *= 1 + WEAPON_AFFINITY_BONUS;
+    if (source === 'attack') dmg *= 1 + P('chute_forte');
+    if (source === 'special') dmg *= 1 + P('especial_forte');
+    if (player.hero === 'jorgito' && player.heroT > 0) dmg *= 1.5;
+    if (source === 'cast') dmg *= stat.castMult();
+    if (e.st.slow > 0 && P('grudento')) dmg *= 1 + P('grudento');
+    crit = Math.random() < stat.crit();
+    if (crit) dmg *= 2;
+    dmg = Math.max(1, Math.round(dmg));
+  }
   damageEnemy(e, dmg, crit ? 'crit' : '');
   const kb = (o.knock ?? 3) * (source === 'attack' ? 1 + P('chute_forte') * 2 : 1);
   if (kb > 0 && !e.dead) {
@@ -916,6 +920,7 @@ function explode(x, z, r, dmg, source, color = '#ff9f1c', owner = 'p') {
 // Drowning ignores invulnerability frames and knockback.
 function hurtPlayer(dmg, sx, sz, layer, o = {}) {
   const p = player;
+  if (br.active) return p.remote ? false : brTakeHit({ d: dmg, x: sx, z: sz });
   if (p.remote) return netHurtRemote(p, dmg, sx, sz, layer);
   if (layer !== undefined && pool.active && !layersMeet(layer, p.layer)) return false;
   if (!p.alive || (!o.drown && (p.invuln > 0 || p.jumpT > 0)) || game.state !== 'play') return false;
@@ -991,9 +996,12 @@ function projMesh(kind, r) {
       break;
     }
     case 'bigball': m = new THREE.Mesh(ballGeo, ballMat); break;
+    case 'ball': m = new THREE.Mesh(ballGeo, ballMat); break;
+    case 'pad': m = weaponMesh('controle'); break;
     default: m = new THREE.Mesh(projGeo.pebble, M('#fff'));
   }
-  if (kind !== 'cigarette') m.scale.setScalar(r * (kind === 'chicken' ? 1.28 : 1));
+  if (kind === 'pad') m.scale.setScalar(r * 2.4);
+  else if (kind !== 'cigarette') m.scale.setScalar(r * (kind === 'chicken' ? 1.28 : 1));
   m.castShadow = true; m.userData.pk = [kind, r]; scene.add(m); return m;
 }
 function spawnProj(o) {
@@ -1017,7 +1025,8 @@ function updateProjs(dt) {
         else if (ricochet.type === 'exhausted') { pr.dead = true; burst(pr.x, pr.y, pr.z, pr.burning ? '#ff7b32' : '#e9dcc3', 6, 3, 0.14, 0.35); }
       }
       if (!pr.dead && !pr.ghost) {
-        if (pr.owner === 'p') {
+        if (pr.owner === 'b') { if (brAuthority()) brBotProjHits(pr); }
+        else if (pr.owner === 'p') {
           for (const e of enemies) {
             if (e.dead || e.spawning || pr.hit.has(e) || !onLayer(e, pr.layer) || pr.t - (pr.hitAt.get(e) ?? -Infinity) < 0.28) continue;
             const dx = e.pos.x - pr.x, dz = e.pos.z - pr.z, rr = e.r + pr.r;

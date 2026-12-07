@@ -160,8 +160,10 @@ function netEnemySpawned(e) {
   if (!net.inRun) return;
   if (net.host && !net.applying) {
     e.nid = net.nextNid++; net.byNid.set(e.nid, e);
-    if (game.state !== 'hub') { e.hp = Math.round(e.hp * coopHpScale(netPartySize())); e.maxHp = e.hp; }
-    netBroadcast({ t: 'sp', id: e.nid, ty: e.type, x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), hp: e.hp, l: netLayerCode(e.layer) });
+    if (game.state !== 'hub' && !e.def.br) { e.hp = Math.round(e.hp * coopHpScale(netPartySize())); e.maxHp = e.hp; }
+    const m = { t: 'sp', id: e.nid, ty: e.type, x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), hp: e.hp, l: netLayerCode(e.layer) };
+    if (e.def.br && brBotSpec) m.bi = brBotSpec;
+    netBroadcast(m);
   }
 }
 function netEnemyDamaged(e, dmg, cls) {
@@ -248,12 +250,14 @@ function netApplyEnemySnapshot(list) {
     s.slow = f & 64 ? Math.max(s.slow, 0.2) : 0; s.slowAmt = f & 64 ? r[12] : 0;
     s.burn = f & 128 ? Math.max(s.burn, 0.2) : 0; s.poison = f & 256 ? Math.max(s.poison, 0.2) : 0; s.food = f & 512 ? Math.max(s.food, 0.2) : 0;
     e.state = r[9]; e.layer = NET_LAYERS[r[10]];
-    e.netMissing = 0;
+    e.netMissing = 0; e.netFar = false;
   }
   // An enemy the host no longer lists (missed message): fade it out after a moment.
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
     if (e.dead || !e.nid || seen.has(e) || e.data.expel) continue;
+    // battle royale: the host only sends the bots around this camera; the others wait, hidden
+    if (e.def.br) { e.netFar = true; e.spawning = true; continue; }
     if ((e.netMissing = (e.netMissing || 0) + 1) > 30) { removeEnemyVisuals(e); enemies.splice(i, 1); net.byNid.delete(e.nid); }
   }
 }
@@ -331,6 +335,7 @@ function netPlayerState() {
   if (p.ball && p.ball.mesh && p.ball.state !== 'held') { const m = p.ball.mesh.position; s.b = [r(m.x), r(m.y), r(m.z)]; }
   if (p.pad && p.pad.state !== 'held') s.pd = [r(p.pad.x), r(p.pad.y), r(p.pad.z)];
   if (trompos.length) s.tr = trompos.map((t) => [r(t.x), r(t.z)]);
+  if (br.active) brStateExtras(s);
   return s;
 }
 function netApplyPlayerState(id, s) {
@@ -406,6 +411,7 @@ function netUpdatePartyHud(dt) {
 }
 // Spectating after falling: the camera follows a teammate who is still standing.
 function netCameraSubject() {
+  if (br.active) return brCameraSubject();
   if (!net.inRun || LOCAL_PLAYER.alive) return LOCAL_PLAYER;
   for (const av of net.avatars.values()) if (av.alive && av.connected) return av;
   return LOCAL_PLAYER;
@@ -414,8 +420,13 @@ function netCameraSubject() {
 // ---------- run flow ----------
 function netStartRun() {
   if (!net.host || net.inRun) return;
-  if (!rosterValid(net.roster)) { toast('Há personagens ou armas repetidos.'); return; }
-  netBroadcast({ t: 'start', ph: net.phase, r: net.roster });
+  const royale = !!PHASE_BY_ID[net.phase]?.br;
+  if (!royale && !rosterValid(net.roster)) {
+    toast(net.roster.length > NET_MAX_PLAYERS ? `O co-op aceita até ${NET_MAX_PLAYERS} jogadores: escolha o Battle Royale.` : 'Há personagens ou armas repetidos: no co-op cada um precisa de um diferente.', 3);
+    return;
+  }
+  net.brSeed = Math.floor(Math.random() * 2 ** 31);
+  netBroadcast({ t: 'start', ph: net.phase, r: net.roster, sd: net.brSeed, bo: net.brBots ?? 'fill' });
   netBeginRun(net.phase);
 }
 function netBeginRun(phase) {
@@ -424,7 +435,8 @@ function netBeginRun(phase) {
   net.inRun = true;
   for (const r of net.roster) if (r.id !== net.id) netMakeAvatar(r);
   startRun(phase);
-  toast(`👥 Co-op com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}: a sala só muda quando o grupo estiver na mesma saída.`, 4.5);
+  if (br.active) toast(`🪂 Battle royale com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}${br.botCount ? ` e ${br.botCount} bots` : ''}: o último de pé vence!`, 4.5);
+  else toast(`👥 Co-op com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}: a sala só muda quando o grupo estiver na mesma saída.`, 4.5);
 }
 // The room as the host built it, sent to the guests.
 function netRoomMessage(def, layoutId, seed) {
@@ -492,8 +504,9 @@ function netHandleAtHost(from, m, conn) {
       if (m.v !== NET_VERSION) { netSendTo(conn, { t: 'deny', why: 'Versões diferentes do jogo: atualizem a página.' }); return; }
       if (net.inRun) { netSendTo(conn, { t: 'deny', why: 'A partida já começou. Espere a turma voltar para o lobby.' }); return; }
       if (net.roster.some((p) => p.id === from)) return;
-      const res = joinRoster(net.roster, { id: from, name: String(m.name || 'Jogador').slice(0, 14), hero: m.hero, weapon: m.weapon, skin: m.skin || 'base' });
-      if (!res.ok) { netSendTo(conn, { t: 'deny', why: 'A sala está cheia (8 jogadores).' }); return; }
+      const max = netRoomMax(), unique = !netRoyale();
+      const res = joinRoster(net.roster, { id: from, name: String(m.name || 'Jogador').slice(0, 14), hero: m.hero, weapon: m.weapon, skin: m.skin || 'base' }, max, unique);
+      if (!res.ok) { netSendTo(conn, { t: 'deny', why: `A sala está cheia (${max} jogadores).` }); return; }
       if (res.entry.hero !== m.hero) res.entry.skin = 'base';
       net.conns.set(from, conn);
       netSendTo(conn, { t: 'welcome', id: from, code: net.code });
@@ -503,7 +516,7 @@ function netHandleAtHost(from, m, conn) {
       return;
     }
     case 'pick': {
-      const res = applyPick(net.roster, from, { hero: m.hero, weapon: m.weapon, skin: m.skin });
+      const res = applyPick(net.roster, from, { hero: m.hero, weapon: m.weapon, skin: m.skin }, !netRoyale());
       if (!res.ok) netSendTo(conn, { t: 'nope', why: res.reason === 'taken' ? `${res.kind === 'hero' ? 'Personagem' : 'Arma'} já é de ${res.owner}.` : 'Escolha inválida.' });
       netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code });
       openLobby();
@@ -513,10 +526,11 @@ function netHandleAtHost(from, m, conn) {
     case 'ping': return;
   }
   if (!net.inRun || !av) return;
+  if (br.active && /^b[a-z]$/.test(m.t)) { brHandleAtHost(from, m); return; }
   switch (m.t) {
     case 'p':
       netApplyPlayerState(from, m.s);
-      if (m.fx && m.fx.length) { netReplayFx(m.fx); netBroadcast({ t: 'fx', l: m.fx }, from); }
+      if (m.fx && m.fx.length) netRelayGuestFx(m.fx, from);
       if (m.ef) for (const [id, fx] of m.ef) {
         const e = net.byNid.get(id); if (!e || e.dead) continue;
         for (const k in fx.st) if (NET_ST_KEYS.includes(k)) e.st[k] = Math.max(e.st[k] || 0, +fx.st[k] || 0);
@@ -524,7 +538,7 @@ function netHandleAtHost(from, m, conn) {
       }
       return;
     case 'd': { const e = net.byNid.get(m.id); if (e && !e.dead) netApply(from, () => damageEnemy(e, Math.max(0, +m.d || 0), m.c || '')); return; }
-    case 'kr': { const e = net.byNid.get(m.id); if (e && !e.dead) netApply(from, () => killEnemy(e)); return; }
+    case 'kr': { const e = net.byNid.get(m.id); if (e && !e.dead && !e.def.br) netApply(from, () => killEnemy(e)); return; }
     case 'xp': { const e = net.byNid.get(m.id); if (e && !e.dead) netApply(from, () => startExpel(e, +m.d || 0)); return; }
     case 'pc': { const pr = projs.find((q) => q.nid === m.id); if (pr) pr.dead = true; netBroadcast({ t: 'pc', id: m.id }, from); return; }
     case 'brk': netBreakAt(m.x, m.z); netBroadcast(m, from); return;
@@ -536,6 +550,7 @@ function netDropGuest(id) {
   if (conn) { try { conn.close(); } catch (e) { /* gone */ } }
   if (i < 0) return;
   const [gone] = net.roster.splice(i, 1);
+  if (br.active && net.host) brGuestGone(id, gone.name);
   const av = net.avatars.get(id); if (av) netRemoveAvatar(av);
   netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code, left: gone.name });
   toast(`👥 ${gone.name} saiu da sala`, 2.4);
@@ -555,10 +570,11 @@ function netHandleAtGuest(m) {
     }
     case 'bye': netFail('O anfitrião fechou a sala.'); return;
     case '_close': netFail('A conexão com a sala caiu.'); return;
-    case 'start': net.roster = m.r || net.roster; netBeginRun(m.ph); return;
+    case 'start': net.roster = m.r || net.roster; net.brSeed = m.sd >>> 0; net.brBots = m.bo ?? 'fill'; netBeginRun(m.ph); return;
     case 'ping': return;
   }
   if (!net.inRun) return;
+  if (br.active && /^b[a-z]$/.test(m.t)) { brHandleAtGuest(m); return; }
   switch (m.t) {
     case 'room': {
       net.waitingRoom = false; game.room = m.room;
@@ -576,7 +592,10 @@ function netHandleAtGuest(m) {
     case 'sp': {
       if (net.byNid.has(m.id)) return;
       if (m.ty === 'leleoBebado' && pool.leleoProp) { pool.leleoProp.parent?.remove(pool.leleoProp); disposeOwn(pool.leleoProp); pool.leleoProp = null; }
-      const e = netApply('H', () => withLayer(NET_LAYERS[m.l], () => spawnEnemy(m.ty, m.x, m.z)));
+      brBotSpec = m.bi && typeof m.bi === 'object' ? m.bi : null;
+      let e;
+      try { e = netApply('H', () => withLayer(NET_LAYERS[m.l], () => spawnEnemy(m.ty, m.x, m.z))); } finally { brBotSpec = null; }
+      if (e.def.br && m.bi) brBotAttach(e, m.bi);
       e.nid = m.id; net.byNid.set(m.id, e); e.hp = e.maxHp = m.hp; e.layer = NET_LAYERS[m.l]; e.netInit = false;
       if (m.ty === 'elReyna') e.pop = 0;
       return;
@@ -604,6 +623,7 @@ function netApplySnapshot(m) {
   pool.camFocus = m.cf ? { x: m.cf[0], z: m.cf[1] } : null;
   if (m.tia && !tia) netApply('H', () => spawnTia());
   net.exitInfo = m.ex || null;
+  if (typeof m.brt === 'number' && br.active) brSyncClock(m.brt, m.bra);
 }
 // Pots and crates broken by someone else disappear here too (the loot stays with whoever broke them).
 function netBreakAt(x, z) {
@@ -625,7 +645,7 @@ function netUpdate(dt) {
   inbox.forEach(([from, m, conn], i) => {
     if (m && (m.t === 's' || m.t === 'p') && lastSnap.get(from + m.t) !== i) {
       // keep the effects and enemy changes carried by skipped snapshots
-      if (m.fx && m.fx.length) { if (net.host) { netReplayFx(m.fx); netBroadcast({ t: 'fx', l: m.fx }, from); } else netReplayFx(m.fx); }
+      if (m.fx && m.fx.length) { if (net.host) netRelayGuestFx(m.fx, from); else netReplayFx(m.fx); }
       if (m.t === 'p' && m.ef) netHandle(from, { t: 'p', ef: m.ef }, conn);
       return;
     }
@@ -635,7 +655,8 @@ function netUpdate(dt) {
   net.sendT -= dt;
   if (net.inRun && net.sendT <= 0) {
     net.sendT = NET_TICK;
-    if (net.host) {
+    if (net.host && br.active) brSendSnapshots();
+    else if (net.host) {
       const snap = { t: 's', e: netEnemySnapshot(), p: [['H', netPlayerState()], ...[...net.avatars.values()].filter((a) => a.s).map((a) => [a.id, a.s])], w: game.wave, wn: game.waves.length, bg: game.begun ? 1 : 0, bo: game.bossE && !game.bossE.dead ? game.bossE.nid || 0 : 0, cf: pool.camFocus ? [+pool.camFocus.x.toFixed(2), +pool.camFocus.z.toFixed(2)] : null, tia: tia ? 1 : 0, ex: net.exitInfo };
       if (net.fxOut.length) { snap.fx = net.fxOut; net.fxOut = []; }
       netBroadcast(snap);
@@ -665,7 +686,7 @@ function openMultiplayer(error = '') {
   if (net.active) { openLobby(true); return; }
   net.lobbyOpen = true;
   const back = () => { net.lobbyOpen = false; Menu.close(); };
-  Menu.open(`<h1>👥 Multiplayer</h1><h3>Co-op pela internet para até 8 amigos · cada um com personagem e arma únicos</h3>
+  Menu.open(`<h1>👥 Multiplayer</h1><h3>Co-op para até 8 amigos (personagens e armas únicos) · 🪂 Battle Royale na Associação Viking para até 20</h3>
     ${error ? `<div class="mp-err">⚠️ ${netEsc(error)}</div>` : ''}
     <div class="mp-form">
       <label>Seu apelido <input id="mpName" maxlength="14" autocomplete="off" spellcheck="false" value="${netEsc(net.name)}" placeholder="Jogador"></label>
@@ -700,13 +721,23 @@ function netWireInput(el, onEnter) {
   });
   el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 }
+// The room's mode follows the phase the host picked: the battle royale holds 20 and lets heroes repeat.
+function netRoyale() { return !!PHASE_BY_ID[net.phase]?.br; }
+function netRoomMax() { return netRoyale() ? BR_MAX_PLAYERS : NET_MAX_PLAYERS; }
+// A guest's effects: replayed here and passed on (in the battle royale only to who can see them).
+function netRelayGuestFx(list, from) {
+  if (!br.active) { netReplayFx(list); netBroadcast({ t: 'fx', l: list }, from); return; }
+  const c = netCameraSubject(), near = list.filter((f) => netFxNear(f, c.pos.x, c.pos.z));
+  if (near.length) netReplayFx(near);
+  brRelayFx(list, from);
+}
 function netPick(kind, value) {
   const me = netMe(); if (!me) return;
-  const owner = net.roster.find((p) => p.id !== me.id && p[kind] === value);
+  const owner = netRoyale() ? null : net.roster.find((p) => p.id !== me.id && p[kind] === value);
   if (owner) { AudioSys.sfx('deny'); toast(`🙅 ${kind === 'hero' ? 'Personagem' : 'Arma'} já é de ${owner.name}.`, 2); return; }
   const change = { [kind]: value };
   if (kind === 'hero') change.skin = netEquippedSkin(value);
-  if (net.host) { applyPick(net.roster, 'H', change); netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code }); openLobby(); }
+  if (net.host) { applyPick(net.roster, 'H', change, !netRoyale()); netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code }); openLobby(); }
   else { Object.assign(me, change); netToHost({ t: 'pick', ...change }); openLobby(); }
 }
 // Refreshes the lobby when it is on screen; `force` brings it up (the 👥 button, back from a run).
@@ -724,22 +755,28 @@ function openLobby(force = false) {
   }
   const me = netMe();
   const roster = net.roster.map((p) => `<div class="mp-p${p.id === me.id ? ' me' : ''}"><span class="ic">${HERO_POWER_ICON[p.hero]}</span><b>${netEsc(p.name)}</b>${p.id === 'H' ? ' 👑' : ''}<span class="mp-w">${WEAPONS[p.weapon].icon} ${WEAPONS[p.weapon].name}</span><small>${heroDisplayName(p.hero)}</small></div>`).join('');
-  const taken = (kind, v) => net.roster.find((p) => p.id !== me.id && p[kind] === v);
+  const royale = netRoyale(), max = netRoomMax();
+  const taken = (kind, v) => (royale ? null : net.roster.find((p) => p.id !== me.id && p[kind] === v));
   const heroes = NET_HERO_ORDER.map((h) => { const o = taken('hero', h); return `<button class="mp-c${me.hero === h ? ' on' : ''}${o ? ' taken' : ''}" data-nav="hero" data-v="${h}" title="${o ? 'Escolhido por ' + netEsc(o.name) : HEROES[h].desc}"><span class="ic">${HERO_POWER_ICON[h]}</span>${heroDisplayName(h).split(' ')[0]}${o ? `<small>${netEsc(o.name)}</small>` : ''}</button>`; }).join('');
   const weapons = NET_WEAPON_ORDER.map((w) => { const o = taken('weapon', w); return `<button class="mp-c${me.weapon === w ? ' on' : ''}${o ? ' taken' : ''}" data-nav="weapon" data-v="${w}" title="${o ? 'Escolhida por ' + netEsc(o.name) : WEAPONS[w].name}"><span class="ic">${WEAPONS[w].icon}</span>${WEAPONS[w].name.split(' ')[0]}${o ? `<small>${netEsc(o.name)}</small>` : ''}</button>`; }).join('');
   const ph = PHASE_BY_ID[net.phase] || PHASES[0];
   const phases = net.host
     ? PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open').map((p) => `<button class="mp-c wide${p.id === net.phase ? ' on' : ''}" data-nav="phase" data-v="${p.id}"><span class="ic">${p.icon}</span>${p.name}</button>`).join('')
     : `<div class="mp-c wide on"><span class="ic">${ph.icon}</span>${ph.name}</div>`;
-  Menu.open(`<h1>👥 Sala <span class="mp-code">${net.code}</span></h1><h3>${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · ${net.roster.length}/${NET_MAX_PLAYERS} jogadores</h3>
+  Menu.open(`<h1>👥 Sala <span class="mp-code">${net.code}</span></h1><h3>${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · ${net.roster.length}/${max} jogadores${royale ? ' · personagens podem repetir' : ''}</h3>
     <div class="mp-roster">${roster}</div>
     <div class="mp-sec">Seu personagem</div><div class="mp-grid">${heroes}</div>
     <div class="mp-sec">Sua arma</div><div class="mp-grid">${weapons}</div>
-    <div class="mp-sec">Fase</div><div class="mp-grid">${phases}</div>
+    <div class="mp-sec">Fase</div><div class="mp-grid">${phases}</div>${royale && net.host ? `
+    <div class="mp-sec">Bots no battle royale</div><div class="mp-grid">${BR_BOT_OPTIONS.map((o) => `<button class="mp-c${(net.brBots ?? 'fill') === o ? ' on' : ''}" data-nav="bots" data-v="${o}"><span class="ic">🤖</span>${o === 'fill' ? `Completar ${BR_MAX_PLAYERS}<small>${brBotCount(net.roster.length, 'fill')} bots</small>` : o ? `${o} bots` : 'Sem bots'}</button>`).join('')}</div>` : ''}
     <div class="btns h">${net.host ? '<button class="btn" data-nav="start">Começar ▶</button>' : ''}<button class="btn alt" data-nav="hide">Esconder</button><button class="btn danger" data-nav="leave">Sair da sala</button></div>${navHelp(true)}`,
   { actions: {
     hero: (el) => netPick('hero', el.dataset.v), weapon: (el) => netPick('weapon', el.dataset.v),
-    phase: (el) => { net.phase = el.dataset.v; netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code }); openLobby(); },
+    phase: (el) => {
+      if (!PHASE_BY_ID[el.dataset.v]?.br && net.roster.length > NET_MAX_PLAYERS) { AudioSys.sfx('deny'); toast(`O co-op aceita até ${NET_MAX_PLAYERS} jogadores.`, 2.4); return; }
+      net.phase = el.dataset.v; netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code }); openLobby();
+    },
+    bots: (el) => { const v = el.dataset.v; net.brBots = v === 'fill' ? 'fill' : +v; openLobby(); },
     start: netStartRun, leave, hide: () => { net.lobbyOpen = false; Menu.close(); toast('👥 A sala continua aberta: use o botão 👥 para voltar.', 2.6); },
   }, onBack: () => { net.lobbyOpen = false; Menu.close(); }, focus });
 }

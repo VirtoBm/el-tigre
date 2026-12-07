@@ -1,0 +1,163 @@
+// Pure battle royale rules (no DOM / three.js / network) so the zone, loot and damage math can be unit tested.
+// The battle royale is played on a map of the Associação Viking and the Volvo plant next to it, in Curitiba.
+
+const BR_MAX_PLAYERS = 20;
+// Half extents of the map in world units (the satellite picture is 869 x 750 px at 0.24 units per pixel).
+const BR_MAP = { W: 104, D: 90, px: 0.24, cx: 434.5, cz: 375 };
+function brPx(px, py) { return { x: (px - BR_MAP.cx) * BR_MAP.px, z: (py - BR_MAP.cz) * BR_MAP.px }; }
+
+// Seeded generator (mulberry32): every machine rolls the same zone circles and floor loot from the match seed.
+function brRng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// ---------- match timeline ----------
+// Everyone first picks where to land on the map, then falls with an umbrella (it always rains in Curitiba).
+const BR_DROP_PICK = 12, BR_DROP_FALL = 3.2;
+const BR_ZONE_T0 = BR_DROP_PICK + BR_DROP_FALL;
+// The "frente fria" (a Curitiba cold front) closes in: wait, then shrink to the next circle. Outside it hurts.
+const BR_ZONE_START_R = 142;
+const BR_ZONE_PHASES = [
+  { wait: 55, shrink: 40, r: 64, dps: 2 },
+  { wait: 40, shrink: 35, r: 42, dps: 3 },
+  { wait: 35, shrink: 30, r: 26, dps: 5 },
+  { wait: 30, shrink: 25, r: 14, dps: 7 },
+  { wait: 25, shrink: 20, r: 6, dps: 10 },
+  { wait: 20, shrink: 30, r: 0, dps: 14 },
+];
+// Every circle lies inside the one before and keeps most of itself on the map.
+function brZoneCircles(seed) {
+  const rng = brRng(seed ^ 0x5eed2017);
+  const circles = [{ x: 0, z: 0, r: BR_ZONE_START_R }];
+  for (const ph of BR_ZONE_PHASES) {
+    const prev = circles[circles.length - 1], room = Math.max(0, prev.r - ph.r);
+    const limX = Math.max(0, BR_MAP.W - 8 - ph.r * 0.7), limZ = Math.max(0, BR_MAP.D - 8 - ph.r * 0.7);
+    let best = null;
+    for (let i = 0; i < 60; i++) {
+      const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * room;
+      const x = prev.x + Math.sin(a) * d, z = prev.z + Math.cos(a) * d;
+      if (Math.abs(x) <= limX && Math.abs(z) <= limZ) { best = { x, z }; break; }
+    }
+    if (!best) best = { x: Math.max(-limX, Math.min(limX, prev.x)), z: Math.max(-limZ, Math.min(limZ, prev.z)) };
+    // clamping can push the centre outside the allowed offset: pull it back towards the previous centre
+    const dx = best.x - prev.x, dz = best.z - prev.z, d = Math.hypot(dx, dz);
+    if (d > room && d > 0) { best.x = prev.x + dx / d * room; best.z = prev.z + dz / d * room; }
+    circles.push({ x: best.x, z: best.z, r: ph.r });
+  }
+  return circles;
+}
+// Zone state at match time t (seconds since the drop screen opened).
+function brZoneAt(circles, t) {
+  let clock = t - BR_ZONE_T0;
+  const first = circles[0];
+  if (clock < 0) return { x: first.x, z: first.z, r: first.r, next: circles[1], phase: 0, state: 'drop', left: -clock, dps: 0 };
+  for (let i = 0; i < BR_ZONE_PHASES.length; i++) {
+    const ph = BR_ZONE_PHASES[i], a = circles[i], b = circles[i + 1];
+    const dps = i === 0 ? 1 : BR_ZONE_PHASES[i - 1].dps;
+    if (clock < ph.wait) return { x: a.x, z: a.z, r: a.r, next: b, phase: i + 1, state: 'wait', left: ph.wait - clock, dps };
+    clock -= ph.wait;
+    if (clock < ph.shrink) {
+      const k = clock / ph.shrink;
+      return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, r: a.r + (b.r - a.r) * k, next: b, phase: i + 1, state: 'shrink', left: ph.shrink - clock, dps: ph.dps };
+    }
+    clock -= ph.shrink;
+  }
+  const last = circles[circles.length - 1];
+  return { x: last.x, z: last.z, r: last.r, next: null, phase: BR_ZONE_PHASES.length + 1, state: 'done', left: 0, dps: BR_ZONE_PHASES[BR_ZONE_PHASES.length - 1].dps };
+}
+function brOutside(zone, x, z) { return Math.hypot(x - zone.x, z - zone.z) > zone.r; }
+
+// ---------- loot ----------
+// Weapons come in five rarities; the colour shows on the ground beam and in the HUD.
+const BR_RARITY = [
+  { id: 0, name: 'Comum', color: '#c9cdd2', mult: 1 },
+  { id: 1, name: 'Incomum', color: '#57cc99', mult: 1.12 },
+  { id: 2, name: 'Raro', color: '#4cc9f0', mult: 1.25 },
+  { id: 3, name: 'Épico', color: '#c77dff', mult: 1.4 },
+  { id: 4, name: 'Lendário', color: '#ffb703', mult: 1.6 },
+];
+const BR_WEAPONS = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango'];
+// Curitiba snacks and the cold: pinhão and pastel heal, a coat is armour that soaks hits from other players.
+const BR_HEALS = { pinhao: { name: 'Pinhão cozido', icon: '🌰', heal: 15 }, pastel: { name: 'Pastel de feira', icon: '🥟', heal: 35 } };
+const BR_ARMOR_PIECE = 25, BR_ARMOR_MAX = 75, BR_HP = 100;
+const BR_LOOT_TABLES = {
+  floor: { rarity: [50, 32, 14, 4, 0], items: [{ w: 52, v: 'w' }, { w: 26, v: 'pinhao' }, { w: 6, v: 'pastel' }, { w: 16, v: 'a' }] },
+  chest: { rarity: [8, 34, 36, 18, 4] },
+  supply: { rarity: [0, 0, 0, 55, 45] },
+  drop: { rarity: [100, 0, 0, 0, 0] },
+};
+function brRollRarity(weights, rng) {
+  let s = 0; for (const w of weights) s += w;
+  let r = rng() * s;
+  for (let i = 0; i < weights.length; i++) { r -= weights[i]; if (r < 0) return i; }
+  return weights.length - 1;
+}
+function brPickWeighted(list, rng) {
+  let s = 0; for (const it of list) s += it.w;
+  let r = rng() * s;
+  for (const it of list) { r -= it.w; if (r < 0) return it.v; }
+  return list[list.length - 1].v;
+}
+const brPickOne = (arr, rng) => arr[Math.floor(rng() * arr.length) % arr.length];
+// Items: { k: 'w', w: weapon, r: rarity } · { k: 'h', h: 'pinhao'|'pastel' } · { k: 'a' } armour · { k: 'b', b: boonId, r: rarity }
+function brRollLoot(kind, rng, boonIds = []) {
+  const t = BR_LOOT_TABLES[kind] || BR_LOOT_TABLES.floor;
+  const weapon = () => ({ k: 'w', w: brPickOne(BR_WEAPONS, rng), r: brRollRarity(t.rarity, rng) });
+  if (kind === 'floor') {
+    const v = brPickWeighted(t.items, rng);
+    return [v === 'w' ? weapon() : v === 'a' ? { k: 'a' } : { k: 'h', h: v }];
+  }
+  if (kind === 'chest') {
+    const out = [weapon(), rng() < 0.55 ? { k: 'a' } : { k: 'h', h: rng() < 0.4 ? 'pastel' : 'pinhao' }];
+    if (boonIds.length && rng() < 0.45) out.push({ k: 'b', b: brPickOne(boonIds, rng), r: brRollRarity([60, 30, 10], rng) });
+    else out.push({ k: 'h', h: 'pinhao' });
+    return out;
+  }
+  if (kind === 'supply') {
+    const out = [weapon(), { k: 'a' }, { k: 'a' }, { k: 'h', h: 'pastel' }];
+    if (boonIds.length) out.push({ k: 'b', b: brPickOne(boonIds, rng), r: 2 });
+    return out;
+  }
+  return [weapon()];
+}
+
+// ---------- damage between players ----------
+// Weapons were tuned against crowds of weak enemies; against another hero they are scaled so a duel lasts a few seconds.
+const BR_PVP_MULT = { bola: 0.62, pet: 0.3, controle: 0.6, luvas: 0.3, lata: 0.55, vara: 0.4, raquete: 0.6, frango: 0.95, cast: 0.55, power: 0.6, dash: 0.6 };
+function brPvpDamage(base, weapon, source, rarity = 0) {
+  const k = source === 'cast' ? BR_PVP_MULT.cast : source === 'dash' ? BR_PVP_MULT.dash : source === 'power' ? BR_PVP_MULT.power : BR_PVP_MULT[weapon] ?? 0.6;
+  const r = source === 'attack' || source === 'special' ? (BR_RARITY[rarity] || BR_RARITY[0]).mult : 1;
+  return Math.max(1, Math.round(base * k * r));
+}
+// The coat soaks the hit first; whatever is left comes off the health.
+function brAbsorb(armor, dmg) {
+  const soaked = Math.min(armor, dmg);
+  return { armor: armor - soaked, hp: dmg - soaked, soaked };
+}
+// Crowd control from other players is short and cannot be chained: after a stun the hero shrugs off the next ones.
+const BR_STUN_MAX = 1.1, BR_STUN_IMMUNE = 2.2, BR_SLOW_MAX = 0.5, BR_DOT_MAX = 8, BR_PULL_MAX = 6, BR_KNOCK_MAX = 14;
+function brStunFor(requested, now, immuneUntil) {
+  if (now < immuneUntil || requested <= 0) return 0;
+  return Math.min(BR_STUN_MAX, requested);
+}
+
+// ---------- room & bots ----------
+const BR_BOT_OPTIONS = ['fill', 12, 6, 0];
+function brBotCount(humans, option) {
+  const free = Math.max(0, BR_MAX_PLAYERS - humans);
+  return option === 'fill' ? free : Math.min(free, Math.max(0, +option || 0));
+}
+// "Piá" and "guria" are how Curitiba says kid.
+const BR_BOT_NAMES = ['Piá Toninho', 'Guria Bia', 'Piá Kaique', 'Guria Duda', 'Piá Juninho', 'Guria Malu', 'Piá Nando', 'Guria Nina', 'Piá Biel', 'Guria Tetê',
+  'Piá Caio', 'Guria Lulu', 'Piá Leco', 'Guria Paulinha', 'Piá Dudu', 'Guria Rafa', 'Piá Zé', 'Guria Pipoca', 'Piá Gui', 'Guria Mel'];
+function brBotName(n) { return BR_BOT_NAMES[((n % BR_BOT_NAMES.length) + BR_BOT_NAMES.length) % BR_BOT_NAMES.length]; }
+// Placement when a hero falls: with 14 standing, the one who falls finishes 14th.
+function brPlacement(aliveBefore) { return Math.max(1, aliveBefore); }
+function brFeedLine(victim, killer, icon) {
+  if (killer === 'zone') return `🥶 ${victim} congelou na frente fria`;
+  if (killer === 'left') return `🔌 ${victim} saiu da partida`;
+  if (!killer || killer === victim) return `💀 ${victim} caiu sozinho`;
+  return `${killer} ${icon || '💥'} ${victim}`;
+}
+function brTimeText(s) { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }

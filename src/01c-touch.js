@@ -130,7 +130,7 @@ function updateTouchUI() {
   ui.special.querySelector('.ti').textContent = ready ? HERO_POWER_ICON[p.hero] || '⭐' : WEAPONS[p.weapon].icon;
   ui.special.querySelector('.tl').textContent = ready ? 'PODER!' : 'ESPECIAL';
   ui.cast.classList.toggle('cd', p.castCd > 0);
-  const canUse = game.state === 'hub' ? !!(hub.nearest && hub.nearest.action) : game.interact.some((it) => it.near && !it.done);
+  const canUse = game.state === 'hub' ? !!(hub.nearest && hub.nearest.action) : game.interact.some((it) => it.near && !it.done) || (br.active && (!!br.nearItem || !LOCAL_PLAYER.alive));
   if (canUse !== touch.interactVisible) { touch.interactVisible = canUse; ui.interact.classList.toggle('hidden', !canUse); }
   ui.dash.classList.toggle('cd', p.dashCharges <= 0);
   // Pool Party: dive / surface button

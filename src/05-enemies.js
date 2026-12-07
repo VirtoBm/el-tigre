@@ -92,7 +92,7 @@ function buildCyclist() {
 const hpBarGeo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0); hpBarGeo.userData.shared = true;
 function barMat(color, opacity) { const m = basicMat(color, opacity); m.depthTest = false; return m; }
 function ensureHpBar(e) {
-  if (e.bar || e.def.boss) return;
+  if (e.bar || e.def.boss || e.def.br) return;
   const w = clamp(e.r * 2, 0.9, 2), g = new THREE.Group(); g.renderOrder = 10;
   const bg = new THREE.Mesh(hpBarGeo, barMat('#1b120c', 0.8)); bg.scale.set(w + 0.1, 0.22, 1); bg.position.set(-(w + 0.1) / 2, 0, 0);
   const chip = new THREE.Mesh(hpBarGeo, barMat('#fff3c4', 0.95)); chip.scale.set(w, 0.13, 1); chip.position.set(-w / 2, 0, 0.001);
@@ -152,6 +152,7 @@ function spawnEnemy(type, x, z) {
 }
 function damageEnemy(e, dmg, cls = '') {
   if (e.dead || e.data.invuln) return;
+  if (e.def.br && br.active && (dmg = brOnDamage(e, dmg, cls)) <= 0) return;
   netEnemyDamaged(e, dmg, cls);
   withLayer(e.layer, () => damageEnemyFx(e, dmg, cls));
 }
@@ -159,7 +160,7 @@ function damageEnemyFx(e, dmg, cls) {
   e.hp -= dmg; e.flash = 0.08; e.data.squash = 1;
   ensureHpBar(e); if (e.bar) e.bar.hold = 0.45;
   floatText(e.pos.x + rand(-0.3, 0.3), 1.4 + e.r, e.pos.z, String(dmg), cls);
-  if (cls !== 'burn' && cls !== 'poison') {
+  if (cls !== 'burn' && cls !== 'poison' && cls !== 'zone') {
     AudioSys.sfx(cls === 'crit' ? 'crit' : 'hit', e.pos.x);
     burst(e.pos.x, 0.8, e.pos.z, cls === 'crit' ? ['#ffffff', '#ffd166', '#ff9f1c'] : ['#ffffff', '#ffd166'], cls === 'crit' ? 10 : 5, cls === 'crit' ? 5 : 3, 0.14, 0.3);
   }
@@ -184,7 +185,8 @@ function killEnemyFx(e) {
   const col = e.type === 'pombo' ? ['#9aa5b1', '#ffffff', '#4f9d8a'] : e.type === 'iguana' || e.type === 'rainha' ? ['#6a994e', '#386641', '#f4a261'] : ['#ffffff', '#efe3c8', '#ffd166'];
   burst(e.pos.x, 0.7, e.pos.z, col, 18, 5.5, 0.25, 0.7);
   shockRing(e.pos.x, e.pos.z, 1.2 + e.r, 0.22, '#ffffff');
-  if (game.state === 'play' && !e.data.expel) { const coins = coinDrop(e.def); if (coins) spawnCoins(e.pos.x, e.pos.z, coins); }
+  if (e.def.br) brBotKilled(e);
+  else if (game.state === 'play' && !e.data.expel) { const coins = coinDrop(e.def); if (coins) spawnCoins(e.pos.x, e.pos.z, coins); }
   if (!net.applying && e.st.burn > 0 && P('aji_estouro')) { const x = e.pos.x, z = e.pos.z; later(0.05, () => explode(x, z, 2.5, P('aji_estouro'), 'estouro', '#e63946')); }
   if (e.def.boss || e.def.elite) {
     hitstop = 0.25; addShake(1); zoomPunch(1); AudioSys.duck(0.25, 1);
@@ -244,6 +246,7 @@ function updateEnemies(dt) {
       if (e.deathT <= 0) { burst(e.pos.x, 0.5, e.pos.z, ['#efe3c8', '#ffffff'], 8, 2.5, 0.22, 0.4); removeEnemyVisuals(e); enemies.splice(i, 1); }
       continue;
     }
+    if (e.proxy) continue; // a rival hero's stand-in (battle royale): moved by its avatar
     fxLayer = e.layer; if (net.client && net.inRun) updatePuppet(e, dt); else updateEnemy(e, dt); fxLayer = null;
   }
   updateTia(dt);
@@ -294,6 +297,7 @@ function updateEnemy(e, dt) {
   e.anim += dt; e.t -= dt * pace; e.cd -= dt * pace; e.windup = false;
   if (e.pop > 0) { e.pop -= dt; e.root.scale.setScalar(e.baseScale * (1 - Math.max(0, e.pop) / 0.25 * 0.7)); }
   if (e.data.expel) { updateExpelledEnemy(e, dt); return; }
+  if (e.def.br) brCapStatus(e, dt);
   if (st.burn > 0) {
     st.burn -= dt; st.burnTick -= dt;
     if (st.burnTick <= 0) { st.burnTick = 0.5; damageEnemy(e, Math.max(1, Math.round(st.burnDps * 0.5)), 'burn'); }
@@ -341,7 +345,7 @@ function updateEnemy(e, dt) {
   // Matheusinho's sedan and Vitão's guitar act on enemies from every hero in the party.
   forPlayers(() => {
     if (player.specialKind === 'sedan' && player.heroT > 0 && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 8) e.root.rotation.y += dt * 11;
-    if (player.specialKind === 'guitar' && player.heroT > 0) {
+    if (player.specialKind === 'guitar' && player.heroT > 0 && (!e.def.br || Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 9)) {
       const away = Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
       chase(e, away, 1.25); e.face = away; e.st.stun = Math.max(e.st.stun, 0.08);
     }
@@ -409,6 +413,7 @@ function relaxEmbarrassed(e) {
 }
 function startExpel(e, delay = 0) {
   if (e.dead || e.data.expel) return;
+  if (e.def.br) { if (br.active && !net.applying) brExpel(e); return; }
   netEnemyExpelled(e, delay);
   const screen = toScreen(e.pos.x, 1, e.pos.z);
   const exit = nearestScreenExit(screen.x, screen.y, innerWidth, innerHeight);
