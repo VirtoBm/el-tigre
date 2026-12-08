@@ -4,7 +4,7 @@
 // holds the state the FX functions consult, so it exists before anything else runs.
 import { Peer } from 'peerjs';
 
-const NET_VERSION = 1;
+const NET_VERSION = 2;
 const NET_TICK = 1 / 15;
 const net = {
   active: false, host: false, client: false, inRun: false,

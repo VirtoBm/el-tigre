@@ -77,7 +77,7 @@ const BR_RARITY = [
   { id: 3, name: 'Épico', color: '#c77dff', mult: 1.4 },
   { id: 4, name: 'Lendário', color: '#ffb703', mult: 1.6 },
 ];
-const BR_WEAPONS = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango'];
+const BR_WEAPONS = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango', 'flor', 'placa', 'whisky'];
 // Curitiba snacks and the cold: pinhão and pastel heal, a coat is armour that soaks hits from other players.
 const BR_HEALS = { pinhao: { name: 'Pinhão cozido', icon: '🌰', heal: 15 }, pastel: { name: 'Pastel de feira', icon: '🥟', heal: 35 } };
 const BR_ARMOR_PIECE = 25, BR_ARMOR_MAX = 75, BR_HP = 100;
@@ -124,7 +124,7 @@ function brRollLoot(kind, rng, boonIds = []) {
 
 // ---------- damage between players ----------
 // Weapons were tuned against crowds of weak enemies; against another hero they are scaled so a duel lasts a few seconds.
-const BR_PVP_MULT = { bola: 0.62, pet: 0.3, controle: 0.6, luvas: 0.3, lata: 0.55, vara: 0.4, raquete: 0.6, frango: 0.95, cast: 0.55, power: 0.6, dash: 0.6 };
+const BR_PVP_MULT = { bola: 0.62, pet: 0.3, controle: 0.6, luvas: 0.3, lata: 0.55, vara: 0.4, raquete: 0.6, frango: 0.95, flor: 0.6, placa: 0.55, whisky: 0.5, cast: 0.55, power: 0.6, dash: 0.6 };
 function brPvpDamage(base, weapon, source, rarity = 0) {
   const k = source === 'cast' ? BR_PVP_MULT.cast : source === 'dash' ? BR_PVP_MULT.dash : source === 'power' ? BR_PVP_MULT.power : BR_PVP_MULT[weapon] ?? 0.6;
   const r = source === 'attack' || source === 'special' ? (BR_RARITY[rarity] || BR_RARITY[0]).mult : 1;

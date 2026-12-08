@@ -25,7 +25,7 @@ const br = {
   feed: [], spectate: null, deathLine: '', diedAt: 0, meshes: null, umbrellas: new Map(), hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
   subjectHall: null, itemT: 0, startedAt: 0,
 };
-function brResetStatus() { br.st = { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, slow: 0, slowAmt: 0, stun: 0, immune: 0 }; }
+function brResetStatus() { br.st = { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, shock: 0, shockDps: 0, shockTick: 0, slow: 0, slowAmt: 0, stun: 0, immune: 0 }; }
 brResetStatus();
 function brAuthority() { return !net.inRun || net.host; }
 function brMyId() { return net.inRun ? net.id : 'me'; }
@@ -121,7 +121,7 @@ function brMakeProxy(av) {
   const root = new THREE.Group();
   return {
     type: 'brRival', def: ENEMY_DEFS.brRival, rig: { root, body: root, arms: [], legs: [] }, root, mats: [], pos: new THREE.Vector3(av.pos.x, 0, av.pos.z), vel: new THREE.Vector3(), kb: new THREE.Vector3(), r: 0.5,
-    hp: BR_HP, maxHp: BR_HP, state: 'chase', t: 0, cd: 0, face: 0, st: { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, food: 0, embarrass: 0, slow: 0, slowAmt: 0, stun: 0 },
+    hp: BR_HP, maxHp: BR_HP, state: 'chase', t: 0, cd: 0, face: 0, st: { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, food: 0, embarrass: 0, slow: 0, slowAmt: 0, stun: 0, shock: 0, shockDps: 0, shockTick: 0, glitch: 0 },
     flash: 0, dead: false, spawning: true, anim: 0, seed: 0, hitDone: false, data: { barY: 2.4 }, sm: 1, yOff: 0, pop: 0, windup: false, baseScale: 1, layer: null, layerView: 0,
     proxy: true, av, name: av.name,
   };
@@ -184,7 +184,7 @@ function brUpdateStatus(dt) {
   const s = br.st, p = LOCAL_PLAYER;
   if (s.stun > 0) { s.stun -= dt; p.vel.set(0, 0, 0); if (Math.random() < 0.3) particle(p.pos.x + Math.sin(game.time * 8) * 0.5, 2, p.pos.z + Math.cos(game.time * 8) * 0.5, 0, 0, 0, '#ffd166', 0.14, 0.25, 0); }
   if (s.slow > 0) { s.slow -= dt; if (s.slow <= 0) s.slowAmt = 0; else if (Math.random() < 0.15) particle(p.pos.x, 0.3, p.pos.z, 0, 0.5, 0, '#ff8fab', 0.15, 0.5, -1); }
-  for (const [k, kd, kt, col] of [['burn', 'burnDps', 'burnTick', '#ff6b35'], ['poison', 'poisonDps', 'poisonTick', '#85d34a']]) {
+  for (const [k, kd, kt, col] of [['burn', 'burnDps', 'burnTick', '#ff6b35'], ['poison', 'poisonDps', 'poisonTick', '#85d34a'], ['shock', 'shockDps', 'shockTick', '#4cc9f0']]) {
     if (s[k] <= 0) continue;
     s[k] -= dt; s[kt] -= dt;
     if (Math.random() < 0.3) particle(p.pos.x + rand(-0.3, 0.3), 1, p.pos.z + rand(-0.3, 0.3), 0, 1.5, 0, col, 0.12, 0.4, 1);
@@ -222,7 +222,7 @@ function brOnDamage(e, dmg, cls) {
   if (e.proxy) { brHitRival(e, dmg, cls); return 0; }
   if (!brAuthority()) { br.lastAtk = game.time; return dmg; }
   // the authority's bots: who hit last (for the kill feed) and the coat soaking the hit
-  if (cls !== 'burn' && cls !== 'poison') e.lastBy = brHitBy || (net.applying && net.origin ? 'p:' + net.origin : brMyKey());
+  if (cls !== 'burn' && cls !== 'poison' && cls !== 'shock') e.lastBy = brHitBy || (net.applying && net.origin ? 'p:' + net.origin : brMyKey());
   if (!brHitBy && !net.applying) br.lastAtk = game.time;
   if (cls !== 'zone' && e.brArmor > 0) {
     const a = brAbsorb(e.brArmor, dmg); e.brArmor = a.armor;
@@ -249,7 +249,7 @@ function brHitRival(e, dmg, cls) {
   if (cls === 'crit') o.crit = 1;
   netQuietly(() => {
     floatText(e.pos.x + rand(-0.3, 0.3), 2, e.pos.z, String(dmg), cls === 'crit' ? 'crit' : '');
-    if (cls !== 'burn' && cls !== 'poison') { burst(e.pos.x, 0.9, e.pos.z, cls === 'crit' ? ['#ffffff', '#ffd166', '#ff9f1c'] : ['#ffffff', '#ffd166'], 5, 3, 0.14, 0.3); AudioSys.sfx(cls === 'crit' ? 'crit' : 'hit', e.pos.x); }
+    if (cls !== 'burn' && cls !== 'poison' && cls !== 'shock') { burst(e.pos.x, 0.9, e.pos.z, cls === 'crit' ? ['#ffffff', '#ffd166', '#ff9f1c'] : ['#ffffff', '#ffd166'], 5, 3, 0.14, 0.3); AudioSys.sfx(cls === 'crit' ? 'crit' : 'hit', e.pos.x); }
   });
 }
 // What this machine did to each rival this tick, sent together (damage, pushes and statuses).
@@ -259,14 +259,14 @@ function brOut(victimId, k = brMyKey(), n = brMyName(), ic = WEAPONS[LOCAL_PLAYE
   if (!o) { o = { to: victimId, h: { k, n, ic, d: 0, x: 0, z: 0, st: null, kb: [0, 0], dp: [0, 0] } }; br.out.set(key, o); }
   return o.h;
 }
-const BR_ST_KEYS = ['stun', 'embarrass', 'food', 'slow', 'burn', 'poison'];
+const BR_ST_KEYS = ['stun', 'embarrass', 'food', 'slow', 'burn', 'poison', 'shock', 'glitch'];
 function brCollectProxyFx() {
   for (const [id, e] of br.proxies) {
     const av = net.avatars.get(id); if (!av) continue;
     const st = e.st; let h = null;
     if (!e.spawning) {
       for (const k of BR_ST_KEYS) if (st[k] > 0) { h ||= brOut(id); h.st ||= {}; h.st[k] = Math.max(h.st[k] || 0, st[k]); }
-      if (h && h.st) { if (st.slowAmt) h.st.slowAmt = Math.max(h.st.slowAmt || 0, st.slowAmt); if (st.burnDps) h.st.burnDps = Math.max(h.st.burnDps || 0, st.burnDps); if (st.poisonDps) h.st.poisonDps = Math.max(h.st.poisonDps || 0, st.poisonDps); }
+      if (h && h.st) { if (st.slowAmt) h.st.slowAmt = Math.max(h.st.slowAmt || 0, st.slowAmt); if (st.burnDps) h.st.burnDps = Math.max(h.st.burnDps || 0, st.burnDps); if (st.poisonDps) h.st.poisonDps = Math.max(h.st.poisonDps || 0, st.poisonDps); if (st.shockDps) h.st.shockDps = Math.max(h.st.shockDps || 0, st.shockDps); }
       if (Math.abs(e.kb.x) + Math.abs(e.kb.z) > 1e-3) { h ||= brOut(id); h.kb[0] += e.kb.x; h.kb[1] += e.kb.z; }
       const dx = e.pos.x - av.pos.x, dz = e.pos.z - av.pos.z;
       if (Math.abs(dx) + Math.abs(dz) > 1e-3) { h ||= brOut(id); h.dp[0] += dx; h.dp[1] += dz; }
@@ -334,14 +334,15 @@ function brTakeHit(h) {
 }
 function brApplyStatus(st) {
   const s = br.st, now = game.time, p = LOCAL_PLAYER;
-  const stun = Math.max(+st.stun || 0, +st.embarrass || 0, +st.food || 0);
+  const stun = Math.max(+st.stun || 0, +st.embarrass || 0, +st.food || 0, +st.glitch || 0);
   if (stun > 0) {
     const t = brStunFor(stun, now, s.immune);
-    if (t > 0) { s.stun = Math.max(s.stun, t); s.immune = now + BR_STUN_IMMUNE; netQuietly(() => floatText(p.pos.x, 2.9, p.pos.z, st.embarrass ? '😳 travou!' : '💫 tonto!', 'info')); }
+    if (t > 0) { s.stun = Math.max(s.stun, t); s.immune = now + BR_STUN_IMMUNE; netQuietly(() => floatText(p.pos.x, 2.9, p.pos.z, st.embarrass ? '😳 travou!' : st.glitch ? '💻 travou!' : '💫 tonto!', 'info')); }
   }
   if (st.slow > 0) { s.slow = Math.max(s.slow, Math.min(2.5, +st.slow)); s.slowAmt = Math.max(s.slowAmt, Math.min(BR_SLOW_MAX, +st.slowAmt || 0.3)); }
   if (st.burn > 0) { s.burn = Math.max(s.burn, Math.min(3, +st.burn)); s.burnDps = Math.max(s.burnDps, Math.min(BR_DOT_MAX, +st.burnDps || 4)); }
   if (st.poison > 0) { s.poison = Math.max(s.poison, Math.min(3, +st.poison)); s.poisonDps = Math.max(s.poisonDps, Math.min(BR_DOT_MAX, +st.poisonDps || 4)); }
+  if (st.shock > 0) { s.shock = Math.max(s.shock, Math.min(2.5, +st.shock)); s.shockDps = Math.max(s.shockDps, Math.min(BR_DOT_MAX, +st.shockDps || 4)); }
 }
 // This hero falls: tell the authority (who announces it), drop the loot where it fell.
 function brLocalDown(killerKey, icon) {

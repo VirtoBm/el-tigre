@@ -138,7 +138,7 @@ function spawnEnemy(type, x, z) {
   const e = {
     type, def, rig, root, mats, pos: new THREE.Vector3(x, 0, z), vel: new THREE.Vector3(), kb: new THREE.Vector3(), r: def.r,
     hp: Math.round(def.hp * hpScale), maxHp: 0, state: 'chase', t: rand(0.2, 0.8), cd: rand(0.6, 1.6), face: Math.atan2(player.pos.x - x, player.pos.z - z),
-    st: { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, food: 0, embarrass: 0, slow: 0, slowAmt: 0, stun: 0 }, flash: 0, dead: false, spawning: false, anim: rand(0, 10), seed: rand(0, 10),
+    st: { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, food: 0, embarrass: 0, slow: 0, slowAmt: 0, stun: 0, shock: 0, shockDps: 0, shockTick: 0, glitch: 0 }, flash: 0, dead: false, spawning: false, anim: rand(0, 10), seed: rand(0, 10),
     hitDone: false, data: {}, sm: 1, yOff: 0, pop: 0.25, windup: false, baseScale: root.scale.x, layer, layerView: layer === 'deep' ? 1 : 0,
   };
   e.maxHp = e.hp; enemies.push(e);
@@ -160,7 +160,7 @@ function damageEnemyFx(e, dmg, cls) {
   e.hp -= dmg; e.flash = 0.08; e.data.squash = 1;
   ensureHpBar(e); if (e.bar) e.bar.hold = 0.45;
   floatText(e.pos.x + rand(-0.3, 0.3), 1.4 + e.r, e.pos.z, String(dmg), cls);
-  if (cls !== 'burn' && cls !== 'poison' && cls !== 'zone') {
+  if (cls !== 'burn' && cls !== 'poison' && cls !== 'zone' && cls !== 'shock') {
     AudioSys.sfx(cls === 'crit' ? 'crit' : 'hit', e.pos.x);
     burst(e.pos.x, 0.8, e.pos.z, cls === 'crit' ? ['#ffffff', '#ffd166', '#ff9f1c'] : ['#ffffff', '#ffd166'], cls === 'crit' ? 10 : 5, cls === 'crit' ? 5 : 3, 0.14, 0.3);
   }
@@ -311,6 +311,18 @@ function updateEnemy(e, dt) {
     if (st.poison <= 0) st.poisonDps = 0;
     if (e.dead) return;
   }
+  if (st.shock > 0) {
+    // Shock: damage ticks, each one a little twitch that interrupts whatever the enemy was doing.
+    st.shock -= dt; st.shockTick -= dt;
+    if (st.shockTick <= 0) {
+      st.shockTick = 0.5; damageEnemy(e, Math.max(1, Math.round(st.shockDps * 0.5)), 'shock');
+      st.stun = Math.max(st.stun, e.def.boss || e.def.heavy ? 0.05 : 0.16);
+      if (Math.random() < 0.5) AudioSys.sfx('zap', e.pos.x, { gap: 0.12 });
+    }
+    shockSparks(e);
+    if (st.shock <= 0) st.shockDps = 0;
+    if (e.dead) return;
+  }
   if (st.food > 0) {
     st.food = Math.max(0, st.food - dt);
     st.stun = Math.max(st.stun, st.food);
@@ -321,6 +333,9 @@ function updateEnemy(e, dt) {
   if (st.slow > 0) { st.slow -= dt; e.sm = 1 - st.slowAmt; if (Math.random() < 0.15) particle(e.pos.x, 0.3, e.pos.z, 0, 0.5, 0, '#ff8fab', 0.15, 0.5, -1); if (st.slow <= 0) st.slowAmt = 0; }
   if (st.embarrass > 0) {
     st.embarrass -= dt; e.vel.set(0, 0, 0);
+  } else if (st.glitch > 0) {
+    // Blue screen: the enemy hangs, frozen and flickering, until the system "reboots".
+    st.glitch -= dt; e.vel.set(0, 0, 0); e.windup = false;
   } else if (st.stun > 0) {
     st.stun -= dt; e.vel.set(0, 0, 0);
     if (Math.random() < 0.3) particle(e.pos.x + Math.sin(e.anim * 8) * 0.5, 1.5 + e.r, e.pos.z + Math.cos(e.anim * 8) * 0.5, 0, 0, 0, '#ffd166', 0.14, 0.25, 0);
@@ -367,12 +382,32 @@ function enemyVisual(e, dt) {
   let er = 0, eg = 0, eb = 0;
   if (e.flash > 0) { e.flash -= dt; er = eg = eb = e.def.heavy ? 0.28 : 0.55; }
   else if (e.windup) { const k = 0.35 + Math.sin(e.anim * 30) * 0.25; er = k; eg = k * 0.15; }
+  else if (st.glitch > 0) { const c = GLITCH_TINTS[Math.floor(e.anim * 24 + e.seed * 7) % GLITCH_TINTS.length]; er = c[0]; eg = c[1]; eb = c[2]; }
+  else if (st.shock > 0 && Math.sin(e.anim * 40) > 0.3) { er = 0.15; eg = 0.45; eb = 0.65; }
   else if (st.embarrass > 0) { er = 0.16; eg = 0.02; eb = 0.06; }
   else if (st.slow > 0) { er = 0.25; eg = 0.05; eb = 0.15; }
   if (er !== e.er || eg !== e.eg || eb !== e.eb) { for (const m of e.mats) m.emissive.setRGB(er, eg, eb); e.er = er; e.eg = eg; e.eb = eb; }
   if (e.def.anim) e.def.anim(e, dt);
+  if (st.glitch > 0) glitchJitter(e);
   if (st.embarrass > 0) poseEmbarrassed(e);
   else if (e.data.shyIcon) relaxEmbarrassed(e);
+}
+
+// ---------- Shadow Pedro's shock and blue-screen glitch ----------
+const GLITCH_TINTS = [[0.7, 0, 0.55], [0, 0.55, 0.7], [0.05, 0.25, 0.9], [0.75, 0.75, 0.75], [0, 0, 0]];
+function shockSparks(e) {
+  if (Math.random() < 0.45) {
+    const a = Math.random() * TAU;
+    particle(e.pos.x + Math.sin(a) * e.r * 0.8, rand(0.5, 1.6) + e.r * 0.5, e.pos.z + Math.cos(a) * e.r * 0.8, Math.sin(a) * rand(2, 4), rand(1, 3), Math.cos(a) * rand(2, 4), pick(['#4cc9f0', '#ffffff', '#e0f7ff', '#ffd43b']), rand(0.05, 0.1), 0.18, -6, 0);
+  }
+}
+// Frame-by-frame jumps in position and squash, like a corrupted video frame.
+function glitchJitter(e) {
+  if (Math.random() < 0.55) {
+    e.root.position.x += rand(-0.16, 0.16); e.root.position.z += rand(-0.08, 0.08); e.root.position.y += Math.random() < 0.2 ? rand(0, 0.2) : 0;
+    const q = rand(-0.18, 0.18); e.root.scale.set(e.baseScale * (1 + q), e.baseScale * (1 - q * 0.6), e.baseScale);
+  } else e.root.scale.setScalar(e.baseScale);
+  if (Math.random() < 0.2) particle(e.pos.x + rand(-0.5, 0.5), rand(0.3, 1.8), e.pos.z + rand(-0.5, 0.5), rand(-1.5, 1.5), 0, 0, pick(['#0078d7', '#ff2a6d', '#4cc9f0', '#ffffff']), rand(0.08, 0.16), 0.15, 0, 0);
 }
 
 // ---------- Thiagão's embarrassment and Bruno's VAR send-off ----------

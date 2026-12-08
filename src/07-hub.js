@@ -5,7 +5,7 @@
 const HUB_CAM_OFF = new THREE.Vector3(0, 35, 24.5);
 const HUB_THEME = { name: 'Pátio de Treino', tiles: ['#d9ab7b', '#c69466'], accent: '#a8473a', walls: ['#f6e7c8', '#f2c14e', '#e9a07a', '#fff1d0', '#a7c957', '#f4978e'] };
 const HUB_SPAWN = { x: 0, z: 2.4 };
-const HUB_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber'];
+const HUB_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber', 'luigi', 'shadowpedro', 'matheus'];
 const HUB_UPGRADE_X = [-8.6, -5.8, -3.0, 3.0, 5.8, 8.6];
 const HUB_DUMMY = { x: 7.6, z: -7.2 };
 const HUB_RADIO = { x: -4.7, z: 2.4 };
@@ -145,7 +145,7 @@ function animateStatue(statue, t) {
   if (id === 'japa') animJapa(rig, 0.6, ph * 1.6);
   else if (id === 'bruno') animSamba(rig, 0.35, ph * 1.4);
   else if (id === 'thiagao') animThiagao(rig, 0.2, ph);
-  else animKid(rig, id === 'vitao' ? 0.1 : 0.15, ph * (id === 'vitao' ? 0.6 : 1.2));
+  else animHero(id, rig, id === 'vitao' ? 0.1 : 0.15, ph * (id === 'vitao' ? 0.6 : 1.2));
   rig.head.rotation.y = Math.sin(t * 0.9 + statue.phase) * 0.25;
 }
 function heroStationHtml(id, near) {
@@ -156,17 +156,17 @@ function heroStationHtml(id, near) {
 }
 function buildHeroGallery() {
   HUB_HERO_ORDER.forEach((id, i) => {
-    // Eight pedestals end just north-west of the first Cofrinho table, so no hero station is shadowed by it.
-    const x = -12.7, z = -6.6 + i * 2.0;
+    // Eleven pedestals in one column along the west wall; the last ends just north-west of the first Cofrinho table.
+    const x = -12.7, z = -9.0 + i * 1.64;
     const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);
-    mk(CYL(0.84, 0.92, 0.45, 18), '#e9dcc3', 0, 0.225, 0, g);
-    mk(CYL(0.86, 0.86, 0.06, 18), '#d4a017', 0, 0.47, 0, g);
-    const glow = new THREE.Mesh(ringGeo, basicMat('#ffd166', 0.3)); glow.userData.ownMat = true; glow.scale.setScalar(0.78); glow.position.y = 0.52; g.add(glow);
+    mk(CYL(0.7, 0.77, 0.45, 18), '#e9dcc3', 0, 0.225, 0, g);
+    mk(CYL(0.72, 0.72, 0.06, 18), '#d4a017', 0, 0.47, 0, g);
+    const glow = new THREE.Mesh(ringGeo, basicMat('#ffd166', 0.3)); glow.userData.ownMat = true; glow.scale.setScalar(0.66); glow.position.y = 0.52; g.add(glow);
     const holder = new THREE.Group(); holder.position.y = 0.5; holder.rotation.y = 1.05; g.add(holder);
-    addCircle(x, z, 0.9);
+    addCircle(x, z, 0.76);
     hub.heroStatues[id] = { id, group: g, holder, glow, rig: null, phase: i * 0.9 };
     buildHeroStatue(id);
-    addStation({ kind: 'hero', id, x, z, ax: x + 1.75, az: z, r: 2.05, labelY: 3.3, pick: g, html: (near) => heroStationHtml(id, near), action: () => chooseHubHero(id) });
+    addStation({ kind: 'hero', id, x, z, ax: x + 1.6, az: z, r: 1.7, labelY: 3.3, pick: g, html: (near) => heroStationHtml(id, near), action: () => chooseHubHero(id) });
   });
   world.animated.push((t) => {
     for (const id in hub.heroStatues) {
@@ -191,18 +191,19 @@ function weaponStationHtml(id, near) {
 }
 function buildArsenal() {
   Object.keys(WEAPONS).forEach((id, i) => {
-    const x = 12.7, z = -5.5 + i * 2.0;
+    // Eleven stands in one column along the east wall.
+    const x = 12.7, z = -9.0 + i * 1.7;
     const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);
-    mk(BOX(1.0, 0.9, 1.0), '#7a4a2a', 0, 0.45, 0, g);
-    mk(BOX(1.1, 0.08, 1.1), '#d4a017', 0, 0.93, 0, g);
-    for (const s of [-1, 1]) mk(BOX(0.08, 1.9, 0.08), '#5a3620', s * 0.42, 1.4, -0.42, g);
-    mk(BOX(0.92, 0.08, 0.08), '#5a3620', 0, 2.35, -0.42, g);
+    mk(BOX(0.95, 0.9, 0.95), '#7a4a2a', 0, 0.45, 0, g);
+    mk(BOX(1.05, 0.08, 1.05), '#d4a017', 0, 0.93, 0, g);
+    for (const s of [-1, 1]) mk(BOX(0.08, 1.9, 0.08), '#5a3620', s * 0.4, 1.4, -0.4, g);
+    mk(BOX(0.88, 0.08, 0.08), '#5a3620', 0, 2.35, -0.4, g);
     const glow = new THREE.Mesh(ringGeo, basicMat('#ffd166', 0.3)); glow.userData.ownMat = true; glow.scale.setScalar(0.5); glow.position.y = 0.98; g.add(glow);
     const holder = new THREE.Group(); holder.position.y = 1.6; g.add(holder);
     holder.add(noShadow(weaponDisplay(id)));
     addCircle(x, z, 0.62);
     hub.weaponStands[id] = { holder, glow, phase: i };
-    addStation({ kind: 'weapon', id, x, z, ax: x - 1.55, az: z, r: 1.95, labelY: 2.8, pick: g, html: (near) => weaponStationHtml(id, near), action: () => chooseHubWeapon(id) });
+    addStation({ kind: 'weapon', id, x, z, ax: x - 1.55, az: z, r: 1.75, labelY: 2.8, pick: g, html: (near) => weaponStationHtml(id, near), action: () => chooseHubWeapon(id) });
   });
   world.animated.push((t) => {
     for (const id in hub.weaponStands) {
@@ -774,4 +775,4 @@ $('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState };

@@ -1,9 +1,9 @@
 // Pure multiplayer rules (no DOM / three.js / network) so the lobby and co-op scaling can be unit tested.
 
-// A room holds up to 8 players: one per hero and one per weapon, so nobody shares either.
+// A co-op room holds up to 8 players: each picks a hero and a weapon nobody else in the room holds.
 const NET_MAX_PLAYERS = 8;
-const NET_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber'];
-const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango'];
+const NET_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber', 'luigi', 'shadowpedro', 'matheus'];
+const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango', 'flor', 'placa', 'whisky'];
 // Room codes skip look-alike characters (0/O, 1/I/L) so they can be read aloud or typed from a phone.
 const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_LEN = 5;

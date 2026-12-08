@@ -103,12 +103,12 @@ function updateHUD(dt) {
   $('hpFill').classList.toggle('low', hpK <= 0.3);
   setText($('hpText'), `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`);
   // hero power meter
-  const ready = p.safeT >= 15, active = p.heroT > 0;
-  const powerK = active ? p.heroT / 5 : Math.min(1, p.safeT / 15);
+  const intro = p.introT > 0, ready = p.safeT >= 15 && !intro, active = p.heroT > 0 || intro;
+  const powerK = intro ? 1 : active ? p.heroT / 5 : Math.min(1, p.safeT / 15);
   setStyle($('powerFill'), 'width', (powerK * 100).toFixed(1) + '%');
   const pb = $('powerBar'); pb.classList.toggle('ready', ready && !active); pb.classList.toggle('active', active);
   // The charge only fills during fights; outside them it shows as paused.
-  setText($('powerText'), active ? 'PODER ATIVO!' : ready ? `PODER PRONTO — ${shortGlyph('special')}` : p.charging ? `PODER · ${Math.ceil(15 - p.safeT)}s sem dano` : `PODER · ⏸ carrega em combate`);
+  setText($('powerText'), intro ? `${HERO_POWER_ICON[p.hero] || '⭐'} ATIVANDO…` : active ? 'PODER ATIVO!' : ready ? `PODER PRONTO — ${shortGlyph('special')}` : p.charging ? `PODER · ${Math.ceil(15 - p.safeT)}s sem dano` : `PODER · ⏸ carrega em combate`);
   pb.classList.toggle('paused', !ready && !active && !p.charging);
   const skinIcon = p.skin === 'idol' ? '🎤' : p.skin === 'abelha' ? '🍯' : p.skin === 'skatista' ? '🛹' : p.skin === 'piscina' ? '🛟' : HERO_POWER_ICON[p.hero] || '🐯';
   setText($('portrait'), skinIcon);
@@ -814,6 +814,7 @@ function camOffset(base) {
 function camExtraHalfW() { return Math.max(0, camOffset(CAM_OFF).length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect - CAM_HALF_W_REF); }
 let camEndZoom = 1;
 function updateCamera(dt) {
+  updateIntroCam(dt);
   if (game.state === 'title') {
     const t = game.time * 0.12;
     camTarget.x = damp(camTarget.x, Math.sin(t) * 3, 2, dt); camTarget.z = damp(camTarget.z, -2 + Math.cos(t * 0.8) * 1.5, 2, dt);
@@ -822,10 +823,11 @@ function updateCamera(dt) {
     // In portrait the yard is wider than the view, so the camera follows the hero sideways.
     const wide = viewFit() > 1.2, lim = wide ? Math.max(2, W - 3) : 2;
     const tx = clamp(player.pos.x * (wide ? 0.9 : 0.2), -lim, lim), tz = clamp(player.pos.z * 0.3 - 2.2, -4.5, -0.6);
-    camTarget.x = damp(camTarget.x, tx, 4, dt); camTarget.z = damp(camTarget.z, tz, 4, dt);
-    camera.position.copy(camTarget).add(camOffset(HUB_CAM_OFF));
+    const intro = powerIntro.active && game.state === 'hub', rate = intro ? 7 : 4;
+    camTarget.x = damp(camTarget.x, intro ? player.pos.x : tx, rate, dt); camTarget.z = damp(camTarget.z, intro ? player.pos.z : tz, rate, dt);
+    camera.position.copy(camTarget).add(introCamOffset(camOffset(HUB_CAM_OFF)));
   } else if (game.state === 'pause' || game.state === 'modal') {
-    camera.position.copy(camTarget).add(camOffset(CAM_OFF));
+    camera.position.copy(camTarget).add(introCamOffset(camOffset(CAM_OFF)));
   } else {
     // Look a little ahead towards where the hero is aiming / moving.
     const live = game.state === 'play', cp = netCameraSubject();
@@ -841,11 +843,14 @@ function updateCamera(dt) {
     const closeUp = game.state === 'ending' && game.endingKind === 'pool' && game.endingT > 1.2;
     camEndZoom = damp(camEndZoom, closeUp ? 0.48 : 1, 1.6, dt);
     if (closeUp) { tx = player.pos.x + 0.5; tz = player.pos.z - 0.4; }
-    camTarget.x = damp(camTarget.x, tx, 4.5, dt); camTarget.z = damp(camTarget.z, tz, 4.5, dt);
-    camera.position.copy(camTarget).add(camOffset(CAM_OFF).multiplyScalar(camEndZoom * brCamZoom()));
+    // A power activation centres the camera on the hero (see updateIntroCam).
+    const intro = powerIntro.active && live;
+    if (intro) { tx = player.pos.x; tz = player.pos.z; }
+    camTarget.x = damp(camTarget.x, tx, intro ? 7 : 4.5, dt); camTarget.z = damp(camTarget.z, tz, intro ? 7 : 4.5, dt);
+    camera.position.copy(camTarget).add(introCamOffset(camOffset(CAM_OFF).multiplyScalar(camEndZoom * brCamZoom())));
   }
   applyCameraFeedback(dt, game.time);
-  camera.lookAt(camTarget);
+  camera.lookAt(introCamLook(camTarget));
   sun.position.set(camTarget.x - 14, 28, camTarget.z + 12); sun.target.position.copy(camTarget);
 }
 function runTimers(dt) {
@@ -853,6 +858,8 @@ function runTimers(dt) {
 }
 function updateGame(dt) {
   game.runTime += dt;
+  // Single player: the world holds still while the hero strikes the power's pose.
+  if (powerIntroFreezes()) { updatePlayer(dt); return; }
   const guest = net.client && net.inRun;
   netBeforeLocal();
   if (br.active) brBeforeUpdate();
@@ -929,7 +936,7 @@ function frame(now) {
   updateFadeables(dt, player.pos.x, player.pos.z);
   updateExits(dt, game.time, game.cleared);
   if (game.state !== 'pause' && game.state !== 'modal') { updateParticles(gdt); updateFx(gdt); }
-  updateTouchUI();
+  updateTouchUI(); powerIntroFrame();
   updateCamera(dt); updateFloaters(dt); updateLabels(); updateHUD(dt); updateHubHud(dt);
   if (XR.on) xrRender(dt); else renderer.render(scene, camera);
   clearPressed();

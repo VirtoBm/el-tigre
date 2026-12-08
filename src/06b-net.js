@@ -155,7 +155,7 @@ function netHurtRemote(av, dmg, sx, sz, layer) {
 // ---------- enemies ----------
 const NET_LAYERS = [null, 'surface', 'deep', 'both'];
 const netLayerCode = (l) => Math.max(0, NET_LAYERS.indexOf(l ?? null));
-const NET_ST_KEYS = ['burn', 'burnDps', 'poison', 'poisonDps', 'food', 'embarrass', 'slow', 'slowAmt', 'stun'];
+const NET_ST_KEYS = ['burn', 'burnDps', 'poison', 'poisonDps', 'food', 'embarrass', 'slow', 'slowAmt', 'stun', 'shock', 'shockDps', 'glitch'];
 function netEnemySpawned(e) {
   if (!net.inRun) return;
   if (net.host && !net.applying) {
@@ -220,6 +220,7 @@ function updatePuppet(e, dt) {
   if (st.burn > 0 && Math.random() < 0.35) particle(e.pos.x + rand(-0.3, 0.3), 1, e.pos.z + rand(-0.3, 0.3), 0, 2, 0, pick(['#ff6b35', '#e63946', '#ffd166']), 0.12, 0.4, 2);
   if (st.poison > 0 && Math.random() < 0.3) particle(e.pos.x + rand(-0.3, 0.3), 0.8, e.pos.z + rand(-0.3, 0.3), 0, 1.1, 0, '#85d34a', 0.1, 0.35, -0.5);
   if (st.stun > 0 && Math.random() < 0.3) particle(e.pos.x + Math.sin(e.anim * 8) * 0.5, 1.5 + e.r, e.pos.z + Math.cos(e.anim * 8) * 0.5, 0, 0, 0, '#ffd166', 0.14, 0.25, 0);
+  if (st.shock > 0) shockSparks(e);
   if (st.food <= 0 && e.data.mealMesh) { e.root.remove(e.data.mealMesh); e.data.mealMesh = null; }
   if (e.data.mealMesh) { e.data.mealMesh.rotation.y += dt * 2; e.data.mealMesh.position.y = 1.75 + Math.sin(e.anim * 8) * 0.06; }
   e.sm = st.slow > 0 ? 1 - st.slowAmt : 1;
@@ -231,7 +232,7 @@ function netEnemySnapshot() {
   for (const e of enemies) {
     if (e.dead || !e.nid || e.data.expel) continue;
     const s = e.st;
-    const flags = (e.windup ? 1 : 0) | (e.data.invuln ? 2 : 0) | (e.spawning ? 4 : 0) | (e.root.visible ? 0 : 8) | (s.stun > 0 ? 16 : 0) | (s.embarrass > 0 ? 32 : 0) | (s.slow > 0 ? 64 : 0) | (s.burn > 0 ? 128 : 0) | (s.poison > 0 ? 256 : 0) | (s.food > 0 ? 512 : 0);
+    const flags = (e.windup ? 1 : 0) | (e.data.invuln ? 2 : 0) | (e.spawning ? 4 : 0) | (e.root.visible ? 0 : 8) | (s.stun > 0 ? 16 : 0) | (s.embarrass > 0 ? 32 : 0) | (s.slow > 0 ? 64 : 0) | (s.burn > 0 ? 128 : 0) | (s.poison > 0 ? 256 : 0) | (s.food > 0 ? 512 : 0) | (s.shock > 0 ? 1024 : 0) | (s.glitch > 0 ? 2048 : 0);
     list.push([e.nid, +e.pos.x.toFixed(2), +e.pos.z.toFixed(2), +e.face.toFixed(2), +e.yOff.toFixed(2), +e.vel.x.toFixed(1), +e.vel.z.toFixed(1), Math.max(0, Math.round(e.hp)), flags, e.state, netLayerCode(e.layer), +(s.embarrass || 0).toFixed(1), +(s.slowAmt || 0).toFixed(2)]);
   }
   return list;
@@ -249,6 +250,7 @@ function netApplyEnemySnapshot(list) {
     s.stun = f & 16 ? Math.max(s.stun, 0.2) : 0; s.embarrass = f & 32 ? Math.max(r[11], 0.1) : 0;
     s.slow = f & 64 ? Math.max(s.slow, 0.2) : 0; s.slowAmt = f & 64 ? r[12] : 0;
     s.burn = f & 128 ? Math.max(s.burn, 0.2) : 0; s.poison = f & 256 ? Math.max(s.poison, 0.2) : 0; s.food = f & 512 ? Math.max(s.food, 0.2) : 0;
+    s.shock = f & 1024 ? Math.max(s.shock || 0, 0.2) : 0; s.glitch = f & 2048 ? Math.max(s.glitch || 0, 0.2) : 0;
     e.state = r[9]; e.layer = NET_LAYERS[r[10]];
     e.netMissing = 0; e.netFar = false;
   }
@@ -284,6 +286,7 @@ const NET_FX = {
   swingArc: (...a) => swingArc(...a), floatText: (...a) => floatText(...a), sfx: (name, x) => AudioSys.sfx(name, x),
   banner: (...a) => showBanner(...a), hazard: (x, z, maxR, speed, dmg, color, layer) => hazardRing(x, z, maxR, speed, dmg, color, layer ?? null),
   proj: (o) => spawnProj({ ...o }),
+  firePool: (...a) => firePool(...a),
   lob: (o) => {
     const mk = o.mk; let mesh = null;
     if (mk) {
@@ -319,6 +322,9 @@ function netMakeAvatar(entry) {
 }
 function netRemoveAvatar(av) {
   scene.remove(av.root); disposeOwn(av.root);
+  for (const m of av.boards || []) { scene.remove(m); disposeOwn(m); }
+  if (av.sun) { scene.remove(av.sun.rig); disposeOwn(av.sun.rig); av.sun = null; }
+  if (av.intro) remoteIntroEnd(av);
   if (av.wMesh.parent) av.wMesh.parent.remove(av.wMesh);
   if (av.ball) scene.remove(av.ball);
   for (const t of av.trompos) scene.remove(t);
@@ -330,10 +336,12 @@ function netClearAvatars() { for (const av of [...net.avatars.values()]) netRemo
 // This machine's hero, as sent to the others.
 function netPlayerState() {
   const p = LOCAL_PLAYER, r = (v) => Math.round(v * 100) / 100;
-  const fl = (p.swingT > 0 ? 1 : 0) | (p.whipT > 0 ? 2 : 0) | (p.spinT > 0 ? 4 : 0) | (p.aimLock > 0 ? 8 : 0) | (p.root?.visible === false ? 16 : 0) | (p.dashT > 0 ? 32 : 0) | (p.hurtBlink > 0 ? 64 : 0);
+  const fl = (p.swingT > 0 ? 1 : 0) | (p.whipT > 0 ? 2 : 0) | (p.spinT > 0 ? 4 : 0) | (p.aimLock > 0 ? 8 : 0) | (p.root?.visible === false ? 16 : 0) | (p.dashT > 0 ? 32 : 0) | (p.hurtBlink > 0 ? 64 : 0) | (p.introT > 0 ? 128 : 0);
   const s = { x: r(p.pos.x), z: r(p.pos.z), f: r(p.face), y: r(p.root ? p.root.position.y : 0), vx: r(p.vel.x), vz: r(p.vel.z), hp: Math.max(0, Math.round(p.hp)), mh: p.maxHp, a: p.alive ? 1 : 0, l: netLayerCode(p.layer), sp: p.heroT > 0 ? p.specialKind || p.hero : '', fl, ss: p.swingSide || 1, inv: p.invuln > 0 || p.dashT > 0 || p.jumpT > 0 ? 1 : 0 };
   if (p.ball && p.ball.mesh && p.ball.state !== 'held') { const m = p.ball.mesh.position; s.b = [r(m.x), r(m.y), r(m.z)]; }
   if (p.pad && p.pad.state !== 'held') s.pd = [r(p.pad.x), r(p.pad.y), r(p.pad.z)];
+  if (p.boards?.length) s.pb = p.boards.map((b) => [r(b.x), r(b.z)]);
+  if (p.introT > 0) s.ik = heroPowerKind(p.hero, p.skin);
   if (trompos.length) s.tr = trompos.map((t) => [r(t.x), r(t.z)]);
   if (br.active) brStateExtras(s);
   return s;
@@ -365,7 +373,7 @@ function netUpdateAvatars(dt) {
       if (!(s.fl & 32)) rig.body.rotation.x = damp(rig.body.rotation.x, 0, 12, dt);
       av.walkPhase += spd * dt * 1.7;
       const amt = Math.min(1, spd / 6);
-      if (av.hero === 'japa') animJapa(rig, amt, av.walkPhase); else if (av.hero === 'bruno') animSamba(rig, amt, av.walkPhase); else if (av.hero === 'thiagao') animThiagao(rig, amt, av.walkPhase); else animKid(rig, amt, av.walkPhase);
+      animHero(av.hero, rig, amt, av.walkPhase);
       const arm = rig.arms[0];
       if (s.fl & 2) arm.rotation.set(-2.2 + Math.sin(game.time * 30) * 0.6, 0, 0);
       else if (s.fl & 1) { av.swingK = (av.swingK || 0) + dt * 6; arm.rotation.set(-1.4, (s.ss || 1) * Math.cos(av.swingK * 6) * 1.3, 0); }
@@ -376,6 +384,7 @@ function netUpdateAvatars(dt) {
     // the thrown controller flies on its own; otherwise it sits in the hand
     if (s.pd) { if (av.wMesh.parent !== scene) { av.wMesh.parent?.remove(av.wMesh); scene.add(av.wMesh); } av.wMesh.position.set(s.pd[0], s.pd[1], s.pd[2]); av.wMesh.rotation.y += dt * 18; }
     else if (av.wMesh.parent !== rig.hand) { av.wMesh.parent?.remove(av.wMesh); rig.hand.add(av.wMesh); av.wMesh.position.set(0, 0, 0); av.wMesh.rotation.set(0, 0, 0); }
+    netAvatarExtras(av, s, dt);
     if (s.b) { if (!av.ball) { av.ball = new THREE.Mesh(_avBallGeo, ballMat); av.ball.castShadow = true; scene.add(av.ball); } av.ball.position.set(s.b[0], s.b[1], s.b[2]); av.ball.rotation.x += dt * 8; }
     else if (av.ball) { scene.remove(av.ball); av.ball = null; }
     const tr = s.tr || [];
@@ -393,6 +402,22 @@ function netUpdateAvatars(dt) {
     }
   }
   netUpdatePartyHud(dt);
+}
+// Remote heroes' flying circuit boards, Matheus' sun ray and the activation aura of a teammate.
+function netAvatarExtras(av, s, dt) {
+  av.boards ||= [];
+  const pb = s.pb || [];
+  while (av.boards.length < pb.length) { const m = weaponMesh('placa'); m.scale.setScalar(1.35); ownMaterials(m); scene.add(m); av.boards.push(m); }
+  while (av.boards.length > pb.length) { const m = av.boards.pop(); scene.remove(m); disposeOwn(m); }
+  av.boards.forEach((m, i) => { m.position.set(pb[i][0], 1 + layerOffset(av.layer), pb[i][1]); m.rotation.y += dt * 22; });
+  if (av.weapon === 'placa') av.wMesh.visible = !pb.length;
+  if (s.sp === 'sunray' && av.alive) {
+    if (!av.sun) { av.sun = { t: 0, angle: s.f, rig: buildSunRig() }; scene.add(av.sun.rig); }
+    av.sun.t += dt; av.sun.angle = s.f;
+    updateSunRig(av.sun, av, br.active ? SUNRAY.brRange : screenReach(av.pos.x, av.pos.z) + 2, dt);
+  } else if (av.sun) { scene.remove(av.sun.rig); disposeOwn(av.sun.rig); av.sun = null; }
+  if ((s.fl & 128) && av.alive) remoteIntroUpdate(av, s.ik || '', dt);
+  else if (av.intro) remoteIntroEnd(av);
 }
 function netEsc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 let netPartyT = 0;

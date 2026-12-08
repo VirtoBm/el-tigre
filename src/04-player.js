@@ -80,7 +80,7 @@ function takeBoon(ch) {
 }
 
 // ================= player =================
-const HERO_WEAPON_AFFINITY = { jorgito: 'bola', crazyleleo: 'pet', japa: 'controle', matheusinho: 'luvas', vitao: 'lata', bruno: 'raquete', thiagao: 'frango', ber: 'vara' };
+const HERO_WEAPON_AFFINITY = { jorgito: 'bola', crazyleleo: 'pet', japa: 'controle', matheusinho: 'luvas', vitao: 'lata', bruno: 'raquete', thiagao: 'frango', ber: 'vara', luigi: 'flor', shadowpedro: 'placa', matheus: 'whisky' };
 const WEAPON_AFFINITY_BONUS = 0.25;
 const HEROES = {
   jorgito: { name: 'Jorgito', weapon: 'bola', desc: 'Em combate, 15s sem sofrer dano: transforma-se em El Tigre e ganha força e velocidade por 5s.' },
@@ -91,6 +91,9 @@ const HEROES = {
   bruno: { name: 'Bruno Marvelous Stone', weapon: 'raquete', desc: 'Em combate, 15s sem sofrer dano: para o jogo, o juiz rubro-negro revisa o VAR e expulsa todos os inimigos da tela, inclusive chefes.' },
   thiagao: { name: 'Thiagão da massa', weapon: 'frango', desc: 'Em combate, 15s sem sofrer dano: para e solta um "$&#*"; todos os inimigos, inclusive chefes, congelam de constrangimento com a mão na boca por 5s.' },
   ber: { name: 'Ber', weapon: 'vara', desc: 'Em combate, 15s sem sofrer dano: gira uma massa de pizza que sai em espiral ao seu redor até deixar a tela, causando 50 de dano em cada inimigo que acertar.' },
+  luigi: { name: 'Luigi', weapon: 'flor', desc: 'Em combate, 15s sem sofrer dano: arremessa cascos verdes em 5 direções; cada um ricocheteia 3 vezes nas paredes e atropela quem estiver no caminho.' },
+  shadowpedro: { name: 'Shadow Pedro', weapon: 'placa', desc: 'Em combate, 15s sem sofrer dano: a tela azul do Windows aparece, todos os inimigos entram em glitch e levam 80 de dano.' },
+  matheus: { name: 'Matheus', weapon: 'whisky', desc: 'Em combate, 15s sem sofrer dano: um raio de sol bate na careca e ele gira, refletindo o raio para atingir todos os inimigos na tela.' },
 };
 const HERO_SKINS = {
   jorgito: [{ id: 'idol', name: 'Idol K-pop', icon: '🎤', cost: 120, power: 'dança e elimina inimigos comuns após a música; chefes não são eliminados instantaneamente' }],
@@ -101,9 +104,12 @@ const HERO_SKINS = {
   bruno: [],
   thiagao: [],
   ber: [],
+  luigi: [],
+  shadowpedro: [],
+  matheus: [],
 };
 const HERO_SKIN_BY_ID = Object.fromEntries(Object.entries(HERO_SKINS).flatMap(([hero, skins]) => skins.map((skin) => [skin.id, { ...skin, hero }])));
-const HERO_POWER_ICON = { jorgito: '🐯', crazyleleo: '🐝', japa: '🦈', matheusinho: '🚘', vitao: '🎸', bruno: '📺', thiagao: '🤬', ber: '🍕' };
+const HERO_POWER_ICON = { jorgito: '🐯', crazyleleo: '🐝', japa: '🦈', matheusinho: '🚘', vitao: '🎸', bruno: '📺', thiagao: '🤬', ber: '🍕', luigi: '🐢', shadowpedro: '💻', matheus: '☀️' };
 function weaponAffinity(hero, weapon) {
   const affinityWeapon = HERO_WEAPON_AFFINITY[hero];
   return affinityWeapon ? { weapon: affinityWeapon, active: affinityWeapon === weapon, bonus: WEAPON_AFFINITY_BONUS } : null;
@@ -114,7 +120,7 @@ let player = {
   hp: 100, maxHp: 100, alive: true, invuln: 0, hurtBlink: 0, dashT: 0, dashDir: new THREE.Vector3(), dashCharges: 1, dashRegen: 0, dashHit: null,
   atkCd: 0, spCd: 0, spMax: 1, castCd: 0, castMax: 4.5, combo: 0, comboT: 0, aimLock: 0, swingT: 0, swingSide: 1, spinT: 0, jumpT: 0, jumpDur: 0.4, atkSlow: 0,
   walkPhase: 0, weapon: 'luvas', weaponLvl: 0, boons: {}, pesos: 0, revives: 0, kills: 0, ball: null, pad: null, wMesh: null,
-  hero: 'jorgito', layer: null, layerView: 0, air: 1, safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, whipDur: 0.3, whipWindup: 0.25, bees: [], japaPool: null, sharkRig: null, poolVictims: [], jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null,
+  hero: 'jorgito', layer: null, layerView: 0, air: 1, safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, whipDur: 0.3, whipWindup: 0.25, bees: [], japaPool: null, sharkRig: null, poolVictims: [], jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null, introT: 0, boards: [], shells: [], sun: null,
 };
 const LOCAL_PLAYER = player;
 const stat = {
@@ -139,6 +145,9 @@ function heroLook(hero, skin = 'base') {
   if (hero === 'bruno') return { skin: '#f2d5bf', shirt: '#d7efff', shorts: '#27507a', pants: '#315f91', socks: '#292b30', shoes: '#f8f9fa', hair: '#161719', beard: '#51443c', sparseChinBeard: true, checkeredShirt: true, longFace: true, roundEyes: true, shortHair: true, backpackIronBars: true, wide: 0.96 };
   if (hero === 'thiagao') return { skin: '#c68642', shirt: '#d9c39a', shorts: '#315f91', pants: '#315f91', socks: '#56483c', shoes: '#593e2c', hair: '#211c1a', beard: '#46352d', sparseChinBeard: true, roundEyes: true, sidePart: true, glasses: true, strawHat: true, country: true, wide: 1.05 };
   if (hero === 'ber') return { skin: '#efc6a0', shirt: '#2f8f5b', tee: '#f8f9fa', shorts: '#1c1c1f', pants: '#1c1c1f', socks: '#1c1c1f', shoes: '#f8f9fa', sole: '#cfd4da', hair: '#c6a167', beard: '#ad8752', mustache: '#ad8752', slickBack: true, fullBeard: true, rolledSleeves: true };
+  if (hero === 'luigi') return { skin: '#f0c9a4', shirt: '#17181b', stripe: '#17181b', collar: '#17181b', polo: true, shorts: '#151619', pants: '#151619', socks: '#f8f9fa', shoes: '#f8f9fa', sole: '#ced4da', hair: '#2b1d15', mustache: '#2b1d15', thickMustache: true, slickBack: true, slickShort: true };
+  if (hero === 'shadowpedro') return { skin: '#e8b98f', shirt: '#141418', stripe: '#d62828', shorts: '#141418', pants: '#141418', socks: '#141418', shoes: '#f8f9fa', sole: '#d62828', hair: '#111113', beard: '#1d1714', mustache: '#1d1714', thinMustache: true, slickBack: true, slickShort: true, shadowSuit: true };
+  if (hero === 'matheus') return { skin: '#d9a47c', shirt: '#d8c3a0', stripe: '#cbb48e', shorts: '#4f6a8a', pants: '#4f6a8a', socks: '#f8f9fa', shoes: '#f8f9fa', sole: '#dee2e6', hair: '#3a2a20', beard: '#3a2a20', mustache: '#3a2a20', fullBeard: true, bald: true, baggy: true };
   if (hero === 'crazyleleo') return { skin: '#d9a06f', shirt: '#b77945', shorts: '#3155a4', pants: '#3155a4', socks: '#202020', shoes: '#111111', sole: '#bd3341', hair: '#e6bf58', beard: '#e6bf58', polo: true };
   if (hero === 'japa') return { skin: '#f2d5bf', shirt: '#712f45', shorts: '#3155a4', pants: '#3155a4', socks: '#f8f9fa', shoes: '#ffffff', hair: '#242126', polo: true, glasses: true, sidePart: true, wide: 0.92 };
   return { shirt: '#fff8e7', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', hair: '#2b1b10', stripe: '#d62828', jersey: true, number10: true };
@@ -207,9 +216,15 @@ function cleanupHeroPower() {
     current.dispose();
     p.originalTorsoMaterial = null;
   }
+  for (const sh of p.shells || []) if (!sh.dead) { sh.dead = true; burst(sh.x, 0.5, sh.z, ['#2fb344', '#fff4d6'], 8, 3, 0.16, 0.4); }
+  p.shells = [];
+  if (p.sun) { scene.remove(p.sun.rig); disposeOwn(p.sun.rig); p.sun = null; }
+  if (p.bsod) { bsodOverlay(false); p.bsod = null; }
+  if (p.rig?.root) p.rig.root.position.y = 0;
   p.specialVictims = []; p.specialKind = ''; p.specialTick = 0; p.pizza = null;
   if (p.wMesh) p.wMesh.visible = true;
-  if (p.rig) { p.rig.root.visible = true; p.rig.arms[1].rotation.set(0, 0, 0); p.rig.head.rotation.x = 0; }
+  if (p.rig) { p.rig.root.visible = true; p.rig.arms[1].rotation.set(0, 0, 0); p.rig.head.rotation.x = 0; p.rig.arms[0].rotation.z = 0; p.rig.body.rotation.y = 0; }
+  if (p === LOCAL_PLAYER) cancelPowerIntro();
 }
 
 function setupPlayer(weapon, heroOverride = null) {
@@ -219,13 +234,15 @@ function setupPlayer(weapon, heroOverride = null) {
   if (player.ball) { scene.remove(player.ball.mesh); player.ball = null; }
   for (const bee of player.bees) scene.remove(bee.mesh);
   player.bees = [];
+  for (const b of player.boards || []) { scene.remove(b.mesh); disposeOwn(b.mesh); }
+  player.boards = [];
   player.hero = HEROES[heroOverride] ? heroOverride : HEROES[meta.hero] ? meta.hero : 'jorgito';
   player.skin = meta.equippedSkins?.[player.hero] || 'base';
   player.rig = buildKid(heroLook(player.hero, player.skin));
   player.root = player.rig.root; player.root.scale.setScalar(heroScale(player.hero)); scene.add(player.root);
   Object.assign(player, {
     alive: true, invuln: 0, hurtBlink: 0, dashT: 0, dashRegen: 0, atkCd: 0, spCd: 0, castCd: 0, combo: 0, comboT: 0, aimLock: 0, swingT: 0, spinT: 0, jumpT: 0, atkSlow: 0,
-    safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, bees: [], japaPool: null, sharkRig: null, poolVictims: [], specialRig: null, specialRing: null, specialVictims: [], specialKind: '', specialTick: 0, jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null,
+    safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, bees: [], japaPool: null, sharkRig: null, poolVictims: [], specialRig: null, specialRing: null, specialVictims: [], specialKind: '', specialTick: 0, jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null, introT: 0, boards: [], shells: [], sun: null,
     weapon, weaponLvl: 0, boons: {}, pesos: 0, kills: 0, yOff: 0,
   });
   player.maxHp = 100 + meta.up.vida * 10; player.hp = player.maxHp;
@@ -233,6 +250,7 @@ function setupPlayer(weapon, heroOverride = null) {
   player.dashCharges = stat.dashMax();
   player.wMesh = weaponMesh(weapon); player.rig.hand.add(player.wMesh);
   if (WEAPONS[weapon].init) WEAPONS[weapon].init();
+  queueHeroPortrait(player.hero, player.skin, weapon);
 }
 // Gamepad aim gets a gentle magnet towards the closest enemy inside a narrow cone.
 function assistAim(a) {
@@ -303,6 +321,8 @@ function updatePlayer(dt) {
     AudioSys.sfx('ready'); floatText(p.pos.x, 2.6, p.pos.z, `${HERO_POWER_ICON[p.hero]} PODER PRONTO!`, 'info');
     shockRing(p.pos.x, p.pos.z, 2.2, 0.4, '#ffd166');
   }
+  // The activation cinematic owns the hero until the power goes off.
+  if (p.introT > 0) { updatePowerIntro(dt); return; }
   if (p.heroT > 0) { p.heroT = Math.max(0, p.heroT - dt); updateHeroPower(dt); }
   if (p.hero === 'jorgito') { p.root.scale.setScalar(p.heroT > 0 ? 1.16 : 1); p.rig.tigerMask.visible = p.heroT > 0; }
   if (p.comboT <= 0) p.combo = 0;
@@ -331,12 +351,13 @@ function updatePlayer(dt) {
     p.vel.x = damp(p.vel.x, inp.x * sp, 16, dt); p.vel.z = damp(p.vel.z, inp.z * sp, 16, dt);
   }
   const Wp = WEAPONS[p.weapon];
-  if (!blocked && (mouse.left || keys.KeyJ || gamepad.buttons[2] || touch.aim.active) && p.atkCd <= 0 && p.dashT <= 0) {
+  const busy = p.specialKind === 'sunray' && p.heroT > 0;
+  if (!blocked && !busy && (mouse.left || keys.KeyJ || gamepad.buttons[2] || touch.aim.active) && p.atkCd <= 0 && p.dashT <= 0) {
     p.face = aimAngle(); p.aimLock = 0.3; p.atkCd = Wp.attack() / stat.atkRate();
   }
-  if (!blocked && (mouse.right || keys.KeyK || gamepad.buttons[1] || touch.special) && p.dashT <= 0) {
+  if (!blocked && !busy && (mouse.right || keys.KeyK || gamepad.buttons[1] || touch.special) && p.dashT <= 0) {
     p.face = aimAngle(); p.aimLock = 0.4;
-    if (p.safeT >= 15) activateHeroPower();
+    if (p.safeT >= 15) { startPowerIntro(); return; }
     else if (p.spCd <= 0) p.spCd = p.spMax = Wp.special();
   }
   if (inputBuffer.cast > 0 && p.castCd <= 0 && p.dashT <= 0) { inputBuffer.cast = 0; p.face = aimAngle(); p.aimLock = 0.25; castTrompo(); p.castCd = p.castMax; }
@@ -362,10 +383,7 @@ function updatePlayer(dt) {
 
   const spd = Math.hypot(p.vel.x, p.vel.z);
   p.walkPhase += spd * dt * 1.7;
-  if (p.hero === 'japa') animJapa(p.rig, Math.min(1, spd / 6), p.walkPhase);
-  else if (p.hero === 'bruno') animSamba(p.rig, Math.min(1, spd / 6), p.walkPhase);
-  else if (p.hero === 'thiagao') animThiagao(p.rig, Math.min(1, spd / 6), p.walkPhase);
-  else animKid(p.rig, Math.min(1, spd / 6), p.walkPhase);
+  animHero(p.hero, p.rig, Math.min(1, spd / 6), p.walkPhase);
   const arm = p.rig.arms[0];
   if (p.whipT > 0) {
     // Castlevania-style crack: rod pulled up behind the head, then snapped forward and held level.
@@ -379,21 +397,31 @@ function updatePlayer(dt) {
   poseSwimmer(p);
   if (p.specialKind === 'embarrass' && p.heroT > 0) poseCurse(p, 5 - p.heroT);
   if (p.specialKind === 'pizza' && p.pizza) posePizza(p);
+  if (p.specialKind === 'sunray' && p.sun) poseSunray(p);
   const guitarSeated = p.specialKind === 'guitar' && p.heroT > 0 && Math.hypot(p.vel.x, p.vel.z) < 0.4;
   p.root.visible = !(p.heroT > 0 && ['sedan', 'japa-base'].includes(p.specialKind)) && !(p.hero === 'japa' && p.heroT > 0 && !p.skin.startsWith('piscina')) && !guitarSeated && !(p.hurtBlink > 0 && Math.floor(p.hurtBlink * 18) % 2 === 0);
   if (Wp.update) Wp.update(dt);
   updateAimReticle(dt);
 }
 
+// Which power the hero (and skin) unleashes: the activation cinematic and the power itself both use it.
+function heroPowerKind(hero, skin = 'base') {
+  if (skin === 'idol') return 'idol';
+  if (skin === 'abelha') return 'honey';
+  if (skin === 'skatista') return 'skate';
+  if (skin === 'piscina') return 'buoy';
+  return { japa: 'japa-base', crazyleleo: 'bees', matheusinho: 'sedan', vitao: 'guitar', bruno: 'var', ber: 'pizza', thiagao: 'embarrass', luigi: 'shells', shadowpedro: 'bsod', matheus: 'sunray' }[hero] || 'tiger';
+}
+// The power itself, once the activation cinematic (startPowerIntro) is over: titles were shown there.
 function activateHeroPower() {
   const p = player;
+  if (p.heroT > 0) cleanupHeroPower();
   p.safeT = 0;
   p.heroT = 5;
   p.spCd = 0;
   p.specialTick = 0;
   if (p.skin === 'idol') {
     p.specialKind = 'idol'; p.specialVictims = visibleEnemies().map((enemy) => ({ enemy, elapsed: 0 }));
-    showBanner('Estreia K-pop!', 'A coreografia contagia a praça — chefe não cai com insta-kill.', 2.4);
     AudioSys.sfx('kpop');
   } else if (p.skin === 'abelha') {
     p.specialKind = 'honey'; p.specialRing = createSoundWave('#ffbe0b', 1);
@@ -401,36 +429,30 @@ function activateHeroPower() {
       const mesh = new THREE.Mesh(circGeo, new THREE.MeshBasicMaterial({ color: '#ffbe0b', transparent: true, opacity: 0.68, depthWrite: false }));
       mesh.scale.setScalar(enemy.r * 2.4); mesh.position.set(enemy.pos.x, 0.045, enemy.pos.z); scene.add(mesh);
       return { enemy, mesh };
-    });
-    showBanner('Mel pegajoso!', 'Os inimigos ficam presos e levam dano por 5 segundos.', 2.2); AudioSys.sfx('honey');
+    }); AudioSys.sfx('honey');
   } else if (p.skin === 'skatista') {
     p.specialKind = 'skate'; p.specialRig = buildSkateboard(); ownMaterials(p.specialRig); scene.add(p.specialRig);
     p.specialVictims = visibleEnemies().map((enemy) => ({ enemy, hitCd: 0 }));
-    for (const { enemy } of p.specialVictims) shockRing(enemy.pos.x, enemy.pos.z, 1.4, 0.3, '#ffbe0b');
-    showBanner('Skate voador!', 'O skate marca e atinge todos os inimigos na tela.', 2.2); AudioSys.sfx('skate');
+    for (const { enemy } of p.specialVictims) shockRing(enemy.pos.x, enemy.pos.z, 1.4, 0.3, '#ffbe0b'); AudioSys.sfx('skate');
   } else if (p.skin === 'piscina') {
     p.specialKind = 'buoy'; p.specialRig = buildLifebuoy(); ownMaterials(p.specialRig); scene.add(p.specialRig);
     p.japaPool = createJapaPool();
-    p.specialVictims = visibleEnemies().map((enemy) => ({ enemy, originalScaleY: enemy.root.scale.y }));
-    showBanner('Boia de resgate!', 'A boia puxa a turma para uma onda que atinge a área.', 2.2); AudioSys.sfx('splash');
+    p.specialVictims = visibleEnemies().map((enemy) => ({ enemy, originalScaleY: enemy.root.scale.y })); AudioSys.sfx('splash');
   } else if (p.hero === 'japa') {
     p.specialKind = 'japa-base';
     p.japaPool = createJapaPool();
     p.sharkRig = buildShark(); ownMaterials(p.sharkRig.root); scene.add(p.sharkRig.root);
     p.rig.root.visible = false;
-    showBanner('PISCINA DO JAPA!', 'Vire um tubarão e devore os inimigos por 5 segundos', 2.4);
   } else if (p.hero === 'crazyleleo') {
     p.specialKind = 'bees';
     p.bees = Array.from({ length: 5 }, (_, i) => {
       const mesh = buildBee(); scene.add(mesh);
       return { mesh, angle: i * TAU / 5, hitCd: 0 };
     });
-    showBanner('Enxame do CrazyLeleo!', 'Cinco abelhas: ataque por 5 segundos', 2);
   } else if (p.hero === 'matheusinho') {
     p.specialKind = 'sedan'; p.specialRig = buildSedan(); ownMaterials(p.specialRig); scene.add(p.specialRig);
     p.specialRing = createSoundWave('#70d6ff', 1);
-    p.rig.root.visible = false;
-    showBanner('Som no talo!', 'Ondas sonoras puxam e fazem a turma dançar.', 2.2); AudioSys.sfx('engine');
+    p.rig.root.visible = false; AudioSys.sfx('engine');
   } else if (p.hero === 'vitao') {
     p.specialKind = 'guitar';
     const chair = buildChairGuitar(), sitter = buildKid(heroLook('vitao'));
@@ -439,8 +461,7 @@ function activateHeroPower() {
     sitter.arms[0].rotation.x = -1.1; sitter.arms[1].rotation.x = -1.1;
     chair.root.add(sitter.root); chair.root.userData.guitarRig = sitter;
     p.specialRig = chair.root; ownMaterials(p.specialRig); scene.add(p.specialRig);
-    p.specialRing = createSoundWave('#ffd166', 1);
-    showBanner('Roda de violão!', 'Sentado, afasta e atordoa a praça; andando, golpeia de perto.', 2.4); AudioSys.sfx('guitar');
+    p.specialRing = createSoundWave('#ffd166', 1); AudioSys.sfx('guitar');
   } else if (p.hero === 'bruno') {
     p.specialKind = 'var';
     p.originalTorsoMaterial = p.rig.torso.material;
@@ -457,7 +478,6 @@ function activateHeroPower() {
     p.specialRig = buildPizzaDough(); scene.add(p.specialRig);
     p.pizza = { t: 0, u: 0, x: p.pos.x, z: p.pos.z, angle: p.face, hit: new Set(), whoosh: 0 };
     p.heroT = 7; // safety cap: the power ends as soon as the dough has spiralled off the screen
-    showBanner('PIZZA GIRATÓRIA!', 'Ber gira a massa em espiral até sair da tela: 50 de dano em cada inimigo atingido.', 2.4);
     AudioSys.sfx('pizza');
   } else if (p.hero === 'thiagao') {
     p.specialKind = 'embarrass';
@@ -466,12 +486,16 @@ function activateHeroPower() {
     p.specialRig = balloon;
     for (const pr of projs) if (pr.owner === 'e') pr.dead = true;
     for (const e of enemies) if (!e.dead && !e.spawning && (!br.active || brNear(e, 14))) e.st.embarrass = Math.max(e.st.embarrass, 5);
-    showBanner('$&#*!', 'Constrangimento geral: todos congelam com a mão na boca por 5s, inclusive chefes.', 2.6);
     AudioSys.sfx('bleep');
     later(0.4, () => AudioSys.sfx('gasp'));
+  } else if (p.hero === 'luigi') {
+    p.specialKind = 'shells'; startShells();
+  } else if (p.hero === 'shadowpedro') {
+    p.specialKind = 'bsod'; startBsod();
+  } else if (p.hero === 'matheus') {
+    p.specialKind = 'sunray'; startSunray();
   } else {
-    p.specialKind = 'tiger';
-    showBanner('EL TIGRE!', 'Jorgito transformado — mais força e velocidade por 5 segundos', 2);
+    p.specialKind = 'tiger'; AudioSys.sfx('growl');
   }
   AudioSys.sfx('power'); AudioSys.duck(0.35, 0.8); zoomPunch(0.7); addShake(0.35);
   shockRing(p.pos.x, p.pos.z, 5, 0.45, '#ffd166');
@@ -496,6 +520,9 @@ function updateHeroPowerEffects(dt) {
   if (p.specialKind === 'var') { updateVarPower(dt); return; }
   if (p.specialKind === 'embarrass') { updateEmbarrassPower(dt); return; }
   if (p.specialKind === 'pizza') { updatePizzaPower(dt); return; }
+  if (p.specialKind === 'shells') { updateShellsPower(dt); return; }
+  if (p.specialKind === 'bsod') { updateBsodPower(dt); return; }
+  if (p.specialKind === 'sunray') { updateSunrayPower(dt); return; }
   if (p.skin !== 'base') { updateSkinPower(dt); return; }
   if (p.specialKind === 'sedan') { updateSedanPower(dt); return; }
   if (p.specialKind === 'guitar') { updateGuitarPower(dt); return; }
@@ -538,7 +565,6 @@ function startVarReview() {
   // Play stops for the review: nobody attacks while the referee checks the monitor.
   for (const e of enemies) if (!e.dead && !e.spawning) e.st.stun = Math.max(e.st.stun, VAR_REVIEW.decide + 0.1);
   for (const pr of projs) if (pr.owner === 'e') pr.dead = true;
-  showBanner('VAR!', 'Jogo parado: o juiz rubro-negro vai revisar o lance.', 2);
   AudioSys.sfx('whistle');
 }
 function decideVar(s) {
@@ -829,6 +855,109 @@ function updateJapaPower(dt) {
   if (p.heroT <= dt) cleanupJapaPower();
 }
 
+// ---- Luigi: five green shells in five directions, each ricocheting three times off the walls ----
+const SHELLS = { n: 5, speed: 15, r: 0.5, dmg: 26, bounce: 3, life: 4.8 };
+function startShells() {
+  const p = player; p.shells = [];
+  for (const d of shellDirections(p.face, SHELLS.n)) {
+    p.shells.push(spawnProj({
+      owner: 'p', kind: 'shell', x: p.pos.x + d.x * 0.8, z: p.pos.z + d.z * 0.8, y: 0.38, vx: d.x * SHELLS.speed, vz: d.z * SHELLS.speed,
+      r: SHELLS.r, dmg: SHELLS.dmg, source: 'special', life: SHELLS.life, bounce: SHELLS.bounce, pierce: 999, knock: 7, power: true, layer: pool.active ? 'both' : null,
+    }));
+    burst(p.pos.x + d.x * 0.9, 0.4, p.pos.z + d.z * 0.9, ['#2fb344', '#8ce99a', '#fff4d6'], 5, 3, 0.14, 0.35);
+  }
+  AudioSys.sfx('shell');
+}
+function updateShellsPower() {
+  const p = player;
+  // The shells also bat enemy shots out of the air.
+  for (const sh of p.shells) {
+    if (sh.dead) continue;
+    for (const pr of projs) {
+      if (pr.owner !== 'e' || pr.dead || pr.kind === 'bigball') continue;
+      if (Math.hypot(pr.x - sh.x, pr.z - sh.z) < sh.r + pr.r + 0.1) { pr.dead = true; netCutProj(pr); burst(pr.x, pr.y, pr.z, ['#8ce99a', '#ffffff'], 5, 3, 0.12, 0.3); }
+    }
+  }
+  if (p.heroT <= 0.05 || p.shells.every((sh) => sh.dead)) { cleanupHeroPower(); p.heroT = 0; }
+}
+
+// ---- Shadow Pedro: the blue screen of death; every enemy glitches, then the crash deals 80 ----
+const BSOD = { screen: 1.05, crash: 1.5, end: 2.25, dmg: 80, range: 15 };
+function bsodTargets() { return enemies.filter((e) => !e.dead && !e.spawning && (!br.active || brNear(e, BSOD.range))); }
+function startBsod() {
+  const p = player;
+  p.bsod = { t: 0, crashed: false, pct: -1, tear: false };
+  p.invuln = Math.max(p.invuln, BSOD.crash + 0.2);
+  for (const pr of projs) if (pr.owner === 'e' && !pr.dead) { pr.dead = true; burst(pr.x, pr.y, pr.z, ['#0078d7', '#ffffff', '#4cc9f0'], 4, 2, 0.14, 0.4); }
+  for (const e of bsodTargets()) { e.st.glitch = Math.max(e.st.glitch || 0, BSOD.crash + 0.5); if (br.active) e.st.stun = Math.max(e.st.stun, 1); }
+  bsodOverlay(true);
+  AudioSys.sfx('bsod'); AudioSys.duck(0.2, 1.4);
+}
+function updateBsodPower(dt) {
+  const p = player, s = p.bsod; if (!s) return;
+  s.t += dt;
+  // Enemies that show up mid-crash glitch too.
+  if (!s.crashed) for (const e of bsodTargets()) e.st.glitch = Math.max(e.st.glitch || 0, BSOD.crash - s.t + 0.5);
+  if (Math.random() < 0.6) {
+    const list = bsodTargets(), e = list[Math.floor(Math.random() * list.length)];
+    if (e) particle(e.pos.x + rand(-0.6, 0.6), rand(0.4, 2), e.pos.z + rand(-0.6, 0.6), rand(-2, 2), rand(-1, 1), 0, pick(['#0078d7', '#4cc9f0', '#ff2a6d', '#ffffff']), rand(0.08, 0.2), 0.25, 0, 0);
+  }
+  bsodOverlayUpdate(s);
+  if (!s.crashed && s.t >= BSOD.crash) {
+    s.crashed = true;
+    AudioSys.sfx('glitch'); addShake(0.6); zoomPunch(0.4); hitstop = Math.max(hitstop, 0.08);
+    for (const e of bsodTargets()) {
+      shockRing(e.pos.x, e.pos.z, 1.6 + e.r, 0.3, '#4cc9f0');
+      burst(e.pos.x, 1, e.pos.z, ['#0078d7', '#4cc9f0', '#ffffff', '#ff2a6d'], 12, 4, 0.16, 0.45);
+      damageEnemy(e, BSOD.dmg, 'glitch');
+    }
+  }
+  if (s.t >= BSOD.end || p.heroT <= dt) { cleanupHeroPower(); p.heroT = 0; }
+}
+
+// ---- Matheus: a sun ray hits his bald head and he spins, sweeping the reflection around the screen ----
+const SUNRAY = { windup: 0.75, spin: 4.4, dmg: 20, burn: 7, width: 0.6, hitCd: 0.45, brRange: 16, headY: 2.05 };
+function startSunray() {
+  // The activation cinematic already brought the sun down onto his head: keep that one.
+  const p = player, handed = powerIntro.handoff, rig = handed || buildSunRig();
+  powerIntro.handoff = null; if (!handed) scene.add(rig);
+  p.sun = { t: 0, angle: p.face, hit: new Map(), rig, hum: 0 };
+  AudioSys.sfx('sunray');
+}
+function updateSunrayPower(dt) {
+  const p = player, s = p.sun; if (!s) return;
+  s.t += dt;
+  const spinning = s.t >= SUNRAY.windup;
+  if (spinning) s.angle += SUNRAY.spin * dt * Math.min(1, (s.t - SUNRAY.windup) / 0.35 + 0.25);
+  const reach = br.active ? SUNRAY.brRange : screenReach(p.pos.x, p.pos.z) + 2;
+  updateSunRig(s, p, reach, dt);
+  if ((s.hum -= dt) <= 0) { s.hum = spinning ? 0.42 : 0.6; AudioSys.sfx(spinning ? 'spin' : 'sunray'); }
+  if (!spinning) return endSunrayCheck(p, dt);
+  for (const e of enemies) {
+    if (e.dead || e.spawning || (br.active && !brNear(e, SUNRAY.brRange))) continue;
+    if (game.time < (s.hit.get(e) ?? -1)) continue;
+    if (!beamHits(p.pos.x, p.pos.z, s.angle, reach, SUNRAY.width, e.pos.x, e.pos.z, e.r)) continue;
+    s.hit.set(e, game.time + SUNRAY.hitCd);
+    playerHit(e, SUNRAY.dmg, 'special', { knock: 1.5, kx: Math.sin(s.angle), kz: Math.cos(s.angle) });
+    if (!e.dead) applyBurn(e, SUNRAY.burn);
+    burst(e.pos.x, 1.1, e.pos.z, ['#fff3bf', '#ffd43b', '#ff922b'], 7, 3, 0.14, 0.35);
+  }
+  endSunrayCheck(p, dt);
+}
+function endSunrayCheck(p, dt) { if (p.heroT <= dt) cleanupHeroPower(); }
+function poseSunray(p) {
+  const s = p.sun, rig = p.rig, spinning = s.t >= SUNRAY.windup;
+  // Looks up into the light, then spins with the arms open, aiming the shine off his bald head.
+  p.root.rotation.y = spinning ? s.angle : p.root.rotation.y;
+  p.face = spinning ? s.angle : p.face;
+  const open = Math.min(1, s.t / SUNRAY.windup);
+  rig.head.rotation.x = spinning ? -0.18 : -0.55 * open;
+  rig.arms[0].rotation.set(spinning ? -0.2 : -2.4 * open, 0, spinning ? -1.35 : -0.5 * open);
+  rig.arms[1].rotation.set(spinning ? -0.2 : -2.4 * open, 0, spinning ? 1.35 : 0.5 * open);
+  rig.legs[0].rotation.x = spinning ? Math.sin(s.t * 14) * 0.25 : 0; rig.legs[1].rotation.x = -rig.legs[0].rotation.x;
+  if (p.wMesh) p.wMesh.visible = !spinning;
+}
+
 function startDash(inp) {
   const p = player; let dx = inp.x, dz = inp.z;
   if (!dx && !dz) { dx = Math.sin(p.face); dz = Math.cos(p.face); }
@@ -887,6 +1016,8 @@ function playerHit(e, base, source, o = {}) {
   return dmg;
 }
 function applyBurn(e, dps) { e.st.burn = 3; e.st.burnDps = Math.max(e.st.burnDps || 0, dps); }
+// Shock (Shadow Pedro's circuit board): damage over time plus little twitches that interrupt the enemy.
+function applyShock(e, dps, t = 2.5) { e.st.shock = Math.max(e.st.shock || 0, t); e.st.shockDps = Math.max(e.st.shockDps || 0, dps); }
 function applySlow(e, amt) { e.st.slow = 2.5; e.st.slowAmt = Math.max(e.st.slowAmt || 0, Math.min(0.7, amt)); }
 function stunEnemy(e, t) { if (e.def.boss) t *= 0.35; e.st.stun = Math.max(e.st.stun, t); }
 
@@ -998,9 +1129,18 @@ function projMesh(kind, r) {
     case 'bigball': m = new THREE.Mesh(ballGeo, ballMat); break;
     case 'ball': m = new THREE.Mesh(ballGeo, ballMat); break;
     case 'pad': m = weaponMesh('controle'); break;
+    case 'shell': m = buildShell(); break;
+    case 'board': m = weaponMesh('placa'); break;
+    case 'fireball': {
+      m = new THREE.Group();
+      const core = new THREE.Mesh(projGeo.balloon, M('#fff3bf', { emissive: '#ffd43b', emissiveIntensity: 1 })); core.scale.setScalar(0.62); m.add(core);
+      const shell = new THREE.Mesh(projGeo.balloon, M('#ff6b1a', { emissive: '#ff4500', emissiveIntensity: 0.85, transparent: true, opacity: 0.72 })); m.add(shell);
+      for (let i = 0; i < 4; i++) { const lick = new THREE.Mesh(SG.cone, M('#ff922b', { emissive: '#ff6a00', emissiveIntensity: 0.9 })); lick.scale.set(0.38, 0.85, 0.38); lick.position.set(Math.sin(i * 1.57) * 0.55, 0.35, Math.cos(i * 1.57) * 0.55); lick.rotation.set(Math.cos(i * 1.57) * 0.6, 0, -Math.sin(i * 1.57) * 0.6); m.add(lick); }
+      break;
+    }
     default: m = new THREE.Mesh(projGeo.pebble, M('#fff'));
   }
-  if (kind === 'pad') m.scale.setScalar(r * 2.4);
+  if (kind === 'pad' || kind === 'board') m.scale.setScalar(r * 2.4);
   else if (kind !== 'cigarette') m.scale.setScalar(r * (kind === 'chicken' ? 1.28 : 1));
   m.castShadow = true; m.userData.pk = [kind, r]; scene.add(m); return m;
 }
@@ -1021,8 +1161,10 @@ function updateProjs(dt) {
       if (n) {
         const ricochet = ricochetVelocity(pr.vx, pr.vz, n.x, n.z, pr.bounce);
         pr.x = pp.x; pr.z = pp.z;
-        if (ricochet.type === 'bounce') { pr.vx = ricochet.vx; pr.vz = ricochet.vz; pr.bounce = ricochet.remaining; pr.hit.clear(); }
-        else if (ricochet.type === 'exhausted') { pr.dead = true; burst(pr.x, pr.y, pr.z, pr.burning ? '#ff7b32' : '#e9dcc3', 6, 3, 0.14, 0.35); }
+        if (ricochet.type === 'bounce') {
+          pr.vx = ricochet.vx; pr.vz = ricochet.vz; pr.bounce = ricochet.remaining; pr.hit.clear();
+          if (pr.kind === 'shell') { AudioSys.sfx('shell', pr.x); burst(pr.x, 0.5, pr.z, ['#2fb344', '#fff4d6', '#ffffff'], 8, 4, 0.15, 0.35); addShake(0.08); }
+        } else if (ricochet.type === 'exhausted') { pr.dead = true; burst(pr.x, pr.y, pr.z, pr.burning || pr.kind === 'fireball' ? '#ff7b32' : pr.kind === 'shell' ? ['#2fb344', '#fff4d6'] : '#e9dcc3', pr.kind === 'shell' ? 12 : 6, 3, 0.14, 0.35); }
       }
       if (!pr.dead && !pr.ghost) {
         if (pr.owner === 'b') { if (brAuthority()) brBotProjHits(pr); }
@@ -1032,8 +1174,12 @@ function updateProjs(dt) {
             const dx = e.pos.x - pr.x, dz = e.pos.z - pr.z, rr = e.r + pr.r;
             if (dx * dx + dz * dz < rr * rr) {
               pr.hit.add(e); pr.hitAt.set(e, pr.t);
-              playerHit(e, pr.dmg * (pr.burning ? 1.75 : 1), pr.source, { knock: pr.knock, kx: pr.vx, kz: pr.vz });
+              // Hero-power shots (Luigi's shells) reach every pool layer and follow the power caps.
+              const wasPower = heroPowerHit; heroPowerHit = wasPower || !!pr.power;
+              try { playerHit(e, pr.dmg * (pr.burning ? 1.75 : 1), pr.source, { knock: pr.knock, kx: pr.vx, kz: pr.vz }); } finally { heroPowerHit = wasPower; }
               if (pr.kind === 'chicken') serveChicken(e);
+              if (pr.burnDps && !e.dead) { applyBurn(e, pr.burnDps); burst(pr.x, pr.y, pr.z, ['#ff6b1a', '#ffd43b', '#e63946'], 6, 3, 0.14, 0.35); }
+              if (pr.kind === 'shell') { AudioSys.sfx('kick', e.pos.x); addShake(0.06); }
               burst(pr.x, pr.y, pr.z, pr.kind === 'fizz' ? ['#7a4419', '#f6ead2'] : '#ffffff', 3, 2.5, 0.12, 0.25);
               if (pr.pierce-- <= 0 && pr.kind !== 'tennisball') { pr.dead = true; break; }
             }
@@ -1045,6 +1191,14 @@ function updateProjs(dt) {
         });
       }
       if (pr.kind === 'bigball') { pr.y = pr.r + Math.abs(Math.sin(pr.t * 4)) * 1.2; pr.mesh.rotation.x += dt * 6; pr.mesh.rotation.z += dt * 3; }
+      else if (pr.kind === 'fireball') {
+        // Hops along the ground like a fire flower shot, shedding flames.
+        pr.y = pr.r + Math.abs(Math.sin(pr.t * 11)) * 0.55; pr.mesh.rotation.x += dt * 14;
+        if (Math.random() < 0.8) particle(pr.x + rand(-0.12, 0.12), pr.y, pr.z + rand(-0.12, 0.12), rand(-0.4, 0.4), rand(1, 2.2), rand(-0.4, 0.4), pick(['#ff6b1a', '#ffd43b', '#e63946', '#fff3bf']), pr.r * 0.55, 0.3, 1);
+      } else if (pr.kind === 'shell') {
+        pr.mesh.rotation.y += dt * 16;
+        if (Math.random() < 0.5) particle(pr.x + rand(-0.3, 0.3), 0.2, pr.z + rand(-0.3, 0.3), 0, 0.8, 0, pick(['#8ce99a', '#2fb344', '#ffffff']), 0.1, 0.35, -1);
+      }
       else if (pr.kind === 'stinger') pr.mesh.rotation.y = Math.atan2(pr.vx, pr.vz);
       else pr.mesh.rotation.y += dt * 12;
       if (pr.kind === 'tennisball' && pr.burning && Math.random() < 0.85) particle(pr.x, pr.y, pr.z, rand(-0.5, 0.5), 1.2, rand(-0.5, 0.5), pick(['#ff7b32', '#ffd166', '#d62828']), 0.12, 0.35, -2);
@@ -1218,6 +1372,123 @@ function fishingWhip(special) {
     if (fresh.length) { hitstop = Math.max(hitstop, 0.03); addShake(0.1); }
   }, () => { if (bobber) bobber.visible = true; });
   return o.cd;
+}
+// Luigi's fire flower: fireballs hop out of the bloom and set whoever they touch on fire.
+function shootFireball(angle, big) {
+  const p = player, tip = p.wMesh?.userData.tip, at = new THREE.Vector3();
+  if (tip && p.wMesh.visible) tip.getWorldPosition(at); else at.set(p.pos.x + Math.sin(angle) * 0.7, 0.9, p.pos.z + Math.cos(angle) * 0.7);
+  const speed = big ? 16 : 17.5;
+  spawnProj({
+    owner: 'p', kind: 'fireball', x: at.x, z: at.z, y: 0.6, vx: Math.sin(angle) * speed, vz: Math.cos(angle) * speed, r: big ? 0.34 : 0.25,
+    dmg: big ? 16 : 11, source: big ? 'special' : 'attack', life: big ? 1.35 : 1.15, bounce: 1, pierce: big ? 1 : 0, knock: big ? 2 : 1.3, burnDps: big ? 9 : 6,
+  });
+  burst(at.x, at.y, at.z, ['#ff6b1a', '#ffd43b', '#fff3bf'], big ? 7 : 4, 2.5, 0.12, 0.25);
+}
+// Shadow Pedro's circuit board: a boomerang on a curved loop (see circuitBoardPoint). The special throws two mirrored ones.
+const BOARD_THROW = {
+  attack: { len: CIRCUIT_PATH.len, width: CIRCUIT_PATH.width, dur: CIRCUIT_PATH.dur, out: 15, back: 12, shock: 6 },
+  special: { len: 9.6, width: 3.4, dur: 1.25, out: 22, back: 16, shock: 10 },
+};
+function throwBoard(sign, special) {
+  const p = player, o = special ? BOARD_THROW.special : BOARD_THROW.attack;
+  const mesh = weaponMesh('placa'); mesh.scale.setScalar(1.35); ownMaterials(mesh); scene.add(mesh);
+  const b = { mesh, sign, o, special, main: !special, u: 0, lx: p.pos.x, lz: p.pos.z, face: p.face, x: p.pos.x, z: p.pos.z, vx: 0, vz: 0, hit: new Set(), back: false, homing: false, spin: 0 };
+  mesh.position.set(b.x, 1, b.z);
+  p.boards.push(b);
+  AudioSys.sfx('swing'); burst(b.x, 1, b.z, ['#2b8a3e', '#e0b84a', '#4cc9f0'], 6, 2.5, 0.1, 0.3);
+}
+function updateBoards(dt) {
+  const p = player;
+  for (let i = p.boards.length - 1; i >= 0; i--) {
+    const b = p.boards[i], o = b.o, px = b.x, pz = b.z;
+    b.u += dt / o.dur; b.spin += dt * 22;
+    if (!b.homing) {
+      const pt = circuitBoardPoint(b.u, b.sign, o), fx = Math.sin(b.face), fz = Math.cos(b.face), sx = Math.cos(b.face), sz = -Math.sin(b.face);
+      // On the way back the loop bends towards wherever the thrower is now.
+      const k = Math.max(0, b.u * 2 - 1), pull = k * k * (3 - 2 * k), ox = lerp(b.lx, p.pos.x, pull), oz = lerp(b.lz, p.pos.z, pull);
+      const next = { x: ox + fx * pt.f + sx * pt.s, z: oz + fz * pt.f + sz * pt.s };
+      if (projectileCollide(next, 0.3) || hitBreakablesCircle(next.x, next.z, 0.45) && !b.back) { b.homing = true; if (!b.back) { b.back = true; b.hit.clear(); } burst(next.x, 1, next.z, ['#4cc9f0', '#ffffff'], 6, 3, 0.1, 0.3); AudioSys.sfx('zap', next.x); }
+      b.x = next.x; b.z = next.z;
+      if (!b.back && b.u >= 0.5) { b.back = true; b.hit.clear(); }
+      if (b.u >= 1) b.homing = true;
+    } else {
+      const dx = p.pos.x - b.x, dz = p.pos.z - b.z, d = Math.hypot(dx, dz) || 1, step = Math.min(d, 26 * dt);
+      b.x += dx / d * step; b.z += dz / d * step;
+    }
+    b.vx = (b.x - px) / Math.max(dt, 1e-4); b.vz = (b.z - pz) / Math.max(dt, 1e-4);
+    b.mesh.position.set(b.x, 1 + Math.sin(b.spin * 0.35) * 0.08 + layerOffset(p.layer), b.z);
+    b.mesh.rotation.set(Math.sin(b.spin * 0.2) * 0.25, b.spin, 0);
+    if (Math.random() < 0.7) particle(b.x + rand(-0.2, 0.2), 1, b.z + rand(-0.2, 0.2), rand(-1, 1), rand(-0.5, 1), rand(-1, 1), pick(['#4cc9f0', '#ffffff', '#8ce99a', '#e0b84a']), rand(0.05, 0.1), 0.25, 0, 0);
+    // Swept hit test along this frame's path, like the controller.
+    const segX = b.x - px, segZ = b.z - pz, lenSq = segX * segX + segZ * segZ;
+    for (const e of enemies) {
+      if (e.dead || e.spawning || b.hit.has(e) || !onLayer(e)) continue;
+      const along = lenSq ? clamp(((e.pos.x - px) * segX + (e.pos.z - pz) * segZ) / lenSq, 0, 1) : 0;
+      if (Math.hypot(e.pos.x - (px + segX * along), e.pos.z - (pz + segZ * along)) >= e.r + 0.45) continue;
+      b.hit.add(e);
+      playerHit(e, b.back ? o.back : o.out, b.special ? 'special' : 'attack', { knock: 2.4, kx: b.vx, kz: b.vz });
+      if (!e.dead) applyShock(e, o.shock);
+      AudioSys.sfx('zap', e.pos.x);
+      burst(e.pos.x, 1, e.pos.z, ['#4cc9f0', '#ffffff', '#ffd43b'], 7, 4, 0.1, 0.3);
+    }
+    if (b.homing && Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < 0.75) {
+      scene.remove(b.mesh); disposeOwn(b.mesh); p.boards.splice(i, 1);
+      AudioSys.sfx('coinPick', p.pos.x);
+    }
+  }
+  if (p.wMesh) p.wMesh.visible = !p.boards.some((b) => b.main) && p.introT <= 0;
+}
+// Matheus' molotov: the bottle shatters into a pool of fire that keeps burning whoever stands in it.
+const MOLOTOV = { attack: { r: 2.2, dur: 2.6, hit: 12, dps: 7 }, special: { r: 2.5, dur: 3.0, hit: 16, dps: 9 } };
+function throwMolotov(tx, tz, special, flight = 0.62) {
+  const p = player, o = special ? MOLOTOV.special : MOLOTOV.attack, mesh = weaponMesh('whisky');
+  mesh.scale.setScalar(1.15);
+  lob({ fromX: p.pos.x, fromZ: p.pos.z, toX: tx, toZ: tz, dur: flight, h: 3.8, y0: 1.2, mesh, trail: '#ff8c1a', onLand: (x, z) => {
+    AudioSys.sfx('glass', x); AudioSys.sfx('fire', x);
+    burst(x, 0.5, z, ['#7a3d12', '#f1f3f5', '#c08457'], 10, 5, 0.1, 0.4, -14, 3);
+    burst(x, 0.4, z, ['#ff6b1a', '#ffd43b', '#e63946'], 18, 5, 0.22, 0.5, -4, 5);
+    firePool(x, z, o.r, o.dur, o.hit, o.dps, special ? 'special' : 'attack');
+  } });
+  teleCircle(tx, tz, o.r, flight, '#ff8c1a');
+}
+const _fireRing = new THREE.RingGeometry(0.72, 1, 36).rotateX(-Math.PI / 2); _fireRing.userData.shared = true;
+const _fireCone = new THREE.ConeGeometry(0.22, 0.75, 6); _fireCone.userData.shared = true;
+// Burning pool on the ground. Replays on the other machines are only the picture: damage stays with the thrower.
+// A pool with no damage (a battle royale bot's bottle, which deals its own) is only the picture everywhere.
+function firePool(x, z, r, dur, hit, dps, source) {
+  if (netFx('firePool', arguments)) return;
+  const owner = !net.replaying && (hit > 0 || dps > 0), layer = currentFxLayer();
+  const g = new THREE.Group(); g.position.set(x, 0.06, z);
+  const glowMat = basicMat('#ff6b1a', 0.5), ringMat = basicMat('#ffd43b', 0.75), flameMat = new THREE.MeshBasicMaterial({ color: '#ff8c1a', transparent: true, opacity: 0.85, depthWrite: false });
+  glowMat.blending = THREE.AdditiveBlending; ringMat.blending = THREE.AdditiveBlending;
+  const glow = new THREE.Mesh(circGeo, glowMat); glow.scale.setScalar(0.2); g.add(glow);
+  const ring = new THREE.Mesh(_fireRing, ringMat); ring.scale.setScalar(0.2); ring.position.y = 0.02; g.add(ring);
+  const flames = [];
+  for (let i = 0; i < 9; i++) {
+    const f = new THREE.Mesh(_fireCone, flameMat), a = i * 2.4, d = i ? Math.sqrt(i / 9) * r * 0.82 : 0;
+    f.position.set(Math.sin(a) * d, 0.3, Math.cos(a) * d); f.userData.ph = Math.random() * 9; g.add(f); flames.push(f);
+  }
+  let tick = 0, first = true;
+  addFx(g, dur, (fx, step) => {
+    const grow = Math.min(1, fx.t / 0.18), fade = Math.min(1, (fx.dur - fx.t) / 0.4);
+    glow.scale.setScalar(r * grow); ring.scale.setScalar(r * grow * (1 + Math.sin(fx.t * 9) * 0.03));
+    glowMat.opacity = 0.42 * fade + Math.sin(fx.t * 23) * 0.05; ringMat.opacity = 0.7 * fade;
+    for (const f of flames) { const k = 0.6 + Math.abs(Math.sin(fx.t * 11 + f.userData.ph)) * 0.7; f.scale.set(grow * fade, k * grow * fade, grow * fade); f.position.y = 0.3 * k * fade; }
+    flameMat.opacity = 0.85 * fade;
+    if (Math.random() < 0.9) { const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * r; particle(x + Math.sin(a) * d, 0.2, z + Math.cos(a) * d, rand(-0.3, 0.3), rand(2, 3.5), rand(-0.3, 0.3), pick(['#ff6b1a', '#ffd43b', '#e63946', '#fff3bf']), rand(0.1, 0.2), rand(0.3, 0.55), 1.5); }
+    if (Math.random() < 0.12) particle(x + rand(-r, r) * 0.5, 1.2, z + rand(-r, r) * 0.5, 0, 1.2, 0, '#6c757d', 0.22, 0.7, 0.5);
+    if (!owner || (tick -= step) > 0) return;
+    tick = 0.25;
+    withLayer(layer, () => {
+      hitBreakablesCircle(x, z, r);
+      for (const e of enemies) {
+        if (e.dead || e.spawning || !onLayer(e, layer) || Math.hypot(e.pos.x - x, e.pos.z - z) > r + e.r) continue;
+        if (first) playerHit(e, hit, source, { knock: 1.5, kx: e.pos.x - x, kz: e.pos.z - z });
+        if (!e.dead) applyBurn(e, dps);
+      }
+    });
+    first = false;
+  });
 }
 const WEAPONS = {
   bola: {
@@ -1430,6 +1701,37 @@ const WEAPONS = {
         spawnProj({ owner: 'p', kind: 'chicken', x: p.pos.x + Math.sin(a) * 0.65, z: p.pos.z + Math.cos(a) * 0.65, y: 1.0, vx: Math.sin(a) * 18, vz: Math.cos(a) * 18, r: 0.3, dmg: 12, source: 'special', life: 1, knock: 1.6 });
       }
       AudioSys.sfx('shoot'); return 1.1;
+    },
+  },
+  flor: {
+    name: 'Flor de Fogo', icon: '🔥',
+    desc: 'Dispara bolas de fogo que quicam pelo chão e deixam os inimigos <b>em chamas</b> por alguns segundos. <b>Especial:</b> leque com três bolas de fogo maiores.',
+    attack() { shootFireball(player.face, false); AudioSys.sfx('fireball'); player.atkSlow = 0.08; return 0.3; },
+    special() {
+      for (let i = -1; i <= 1; i++) shootFireball(player.face + i * 0.2, true);
+      AudioSys.sfx('fireball'); AudioSys.sfx('fire'); return 1.1;
+    },
+  },
+  placa: {
+    name: 'Placa de Circuito', icon: '💾',
+    desc: 'Arremessa a placa como um bumerangue em curva: ela sai por um lado, volta pelo outro e dá <b>choque</b> em quem atravessa. <b>Especial:</b> duas placas em curvas espelhadas, mais longe e com choque mais forte.',
+    attack() { if (player.boards.some((b) => b.main)) return 0.12; throwBoard(1, false); return 0.3; },
+    special() { throwBoard(1, true); throwBoard(-1, true); AudioSys.sfx('zap'); return 1.3; },
+    update(dt) { updateBoards(dt); },
+    reset() { for (const b of player.boards) { scene.remove(b.mesh); disposeOwn(b.mesh); } player.boards = []; if (player.wMesh) player.wMesh.visible = true; },
+  },
+  whisky: {
+    name: 'Garrafa de Uísque (Molotov)', icon: '🥃',
+    desc: 'Arremessa a garrafa como um coquetel molotov: ela estoura e deixa uma <b>poça de fogo</b> que queima quem estiver na área. <b>Especial:</b> três garrafas em leque.',
+    attack() { const t = aimTarget(8.5); throwMolotov(t.x, t.z, false); AudioSys.sfx('swing'); return 0.72; },
+    special() {
+      const p = player, t = aimTarget(9.5), a = Math.atan2(t.x - p.pos.x, t.z - p.pos.z), sx = Math.cos(a) * 2.6, sz = -Math.sin(a) * 2.6;
+      for (let i = -1; i <= 1; i++) throwMolotov(clamp(t.x + sx * i, -W + 0.5, W - 0.5), clamp(t.z + sz * i, -D + 0.5, D - 0.5), true, 0.62 + Math.abs(i) * 0.08);
+      AudioSys.sfx('swingHeavy'); return 1.6;
+    },
+    update() {
+      const flame = player.wMesh?.userData.flame; if (!flame) return;
+      const k = 0.8 + Math.sin(game.time * 31) * 0.15 + Math.sin(game.time * 17) * 0.1; flame.scale.set(1, k, 1);
     },
   },
 };

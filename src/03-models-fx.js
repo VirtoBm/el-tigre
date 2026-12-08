@@ -150,18 +150,28 @@ const kaiserCanEndMaterial = new THREE.MeshStandardMaterial({ color: '#b5bcc1', 
 kaiserCanEndMaterial.userData.shared = true;
 
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false }, o);
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const legs = [];
   for (const s of [-1, 1]) {
     const piv = new THREE.Group(); piv.position.set(0.14 * s * c.wide, 0.52, 0); body.add(piv);
-    part('cyl', c.pants || c.skin, c.pants ? 0.1 : 0.08, c.pants ? 0.44 : 0.3, c.pants ? 0.1 : 0.08, 0, c.pants ? -0.22 : -0.15, 0, piv);
-    part('cyl', c.socks, 0.095, 0.17, 0.095, 0, -0.36, 0, piv);
+    if (c.baggy) {
+      // Wide, loose trousers that pile up over the sneakers.
+      part('cyl', c.pants, 0.145, 0.46, 0.145, 0, -0.2, 0, piv);
+      part('cyl', shade(c.pants, 0.9), 0.155, 0.08, 0.155, 0, -0.38, 0.005, piv);
+    } else part('cyl', c.pants || c.skin, c.pants ? 0.1 : 0.08, c.pants ? 0.44 : 0.3, c.pants ? 0.1 : 0.08, 0, c.pants ? -0.22 : -0.15, 0, piv);
+    if (!c.baggy) part('cyl', c.socks, 0.095, 0.17, 0.095, 0, -0.36, 0, piv);
+    if (c.shadowSuit) {
+      // Hover-shoe look: red band, white cuff and the golden ring around the ankle.
+      part('cyl', '#d62828', 0.112, 0.05, 0.112, 0, -0.27, 0, piv);
+      part('cyl', '#f5c542', 0.118, 0.04, 0.118, 0, -0.36, 0, piv).material = M('#f5c542', { metalness: 0.6, roughness: 0.3, emissive: '#7a5600', emissiveIntensity: 0.25 });
+      part('box', '#d62828', 0.205, 0.06, 0.2, 0, -0.43, 0.12, piv);
+    }
     part('box', c.shoes, 0.2, 0.12, 0.32, 0, -0.47, 0.05, piv);
     if (c.sole) part('box', c.sole, 0.21, 0.045, 0.33, 0, -0.54, 0.05, piv);
     legs.push(piv);
   }
-  part('cyl', c.pants || c.shorts, 0.29 * c.wide, 0.22, 0.25 * c.wide, 0, 0.56, 0, body);
+  part('cyl', c.pants || c.shorts, (c.baggy ? 0.31 : 0.29) * c.wide, 0.22, (c.baggy ? 0.27 : 0.25) * c.wide, 0, 0.56, 0, body);
   const torso = part('cyl', c.checkeredShirt ? checkeredShirtMaterial : c.shirt, 0.3 * c.wide * (c.slim ? 0.78 : 1), 0.42, 0.25 * c.wide * (c.slim ? 0.82 : 1), 0, 0.84, 0, body);
   if (c.pants) {
     part('cyl', '#493b32', 0.3 * c.wide, 0.065, 0.262 * c.wide, 0, 0.68, 0, body);
@@ -196,8 +206,14 @@ function buildKid(o = {}) {
   for (const s of [-1, 1]) {
     const piv = new THREE.Group(); piv.position.set(0.36 * s * c.wide, 1.0, 0); body.add(piv);
     part('sph', c.shirt, 0.13, 0.13, 0.13, 0, 0, 0, piv);
-    part('cyl', c.skin, 0.065, 0.32, 0.065, 0, -0.2, 0, piv);
-    part('sph', c.skin, 0.085, 0.085, 0.085, 0, -0.38, 0, piv);
+    part('cyl', c.shadowSuit ? c.shirt : c.skin, c.shadowSuit ? 0.075 : 0.065, 0.32, c.shadowSuit ? 0.075 : 0.065, 0, -0.2, 0, piv);
+    part('sph', c.shadowSuit ? '#f8f9fa' : c.skin, c.shadowSuit ? 0.095 : 0.085, c.shadowSuit ? 0.095 : 0.085, c.shadowSuit ? 0.095 : 0.085, 0, -0.38, 0, piv);
+    if (c.shadowSuit) {
+      // Red forearm stripe, white glove cuff and the golden inhibitor ring.
+      part('cyl', '#d62828', 0.08, 0.05, 0.08, 0, -0.14, 0, piv);
+      part('cyl', '#f8f9fa', 0.092, 0.06, 0.092, 0, -0.3, 0, piv);
+      part('cyl', '#f5c542', 0.098, 0.035, 0.098, 0, -0.26, 0, piv).material = M('#f5c542', { metalness: 0.6, roughness: 0.3, emissive: '#7a5600', emissiveIntensity: 0.25 });
+    }
     if (c.rolledSleeves) {
       // Sleeve rolled up to the elbow, with a lighter folded cuff.
       part('cyl', c.shirt, 0.088, 0.16, 0.088, 0, -0.09, 0, piv);
@@ -206,15 +222,37 @@ function buildKid(o = {}) {
     arms.push(piv);
   }
   if (c.polo) {
-    const collar = part('box', '#f2d5a0', 0.16, 0.09, 0.06, 0, 1.04, 0.19, body);
+    const collar = part('box', c.collar || '#f2d5a0', 0.16, 0.09, 0.06, 0, 1.04, 0.19, body);
     collar.rotation.z = 0.2;
+  }
+  if (c.shadowSuit) {
+    // White chest tuft and red streaks down the sides of the black suit.
+    const tuft = new THREE.Group(); tuft.position.set(0, 0.98, 0.215 * c.wide); body.add(tuft);
+    for (const [x, y, sx, rz] of [[0, 0.02, 0.1, 0], [-0.075, -0.02, 0.075, 0.5], [0.075, -0.02, 0.075, -0.5], [-0.04, -0.07, 0.06, 0.25], [0.04, -0.07, 0.06, -0.25]]) {
+      const lock = part('cone', '#f8f9fa', sx, 0.15, 0.05, x, y, 0.02, tuft); lock.rotation.set(Math.PI, 0, rz);
+    }
+    for (const s of [-1, 1]) {
+      const streak = part('box', '#d62828', 0.035, 0.3, 0.2, s * 0.285 * c.wide, 0.8, 0, body); streak.rotation.z = s * 0.12;
+    }
   }
   const hand = new THREE.Group(); hand.position.set(0, -0.4, 0.02); arms[0].add(hand);
   const head = new THREE.Group(); head.position.set(0, 1.42, 0); body.add(head);
   part('sph', c.skin, c.longFace ? 0.36 : 0.42, c.longFace ? 0.47 : 0.4, c.longFace ? 0.38 : 0.4, 0, 0, 0, head);
-  part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12, -0.04, head);
-  if (!c.slickBack) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
-  if (c.slickBack) {
+  if (c.bald) {
+    // Shaved head: a soft shine on the crown (the sun ray bounces off it) and stubble on the sides.
+    const shine = part('sph', M('#ffffff', { transparent: true, opacity: 0.35, roughness: 0.1 }), 0.13, 0.05, 0.1, -0.08, 0.385, 0.08, head);
+    shine.rotation.z = 0.35; shine.castShadow = false;
+    for (const s of [-1, 1]) part('sph', shade(c.skin, 0.84), 0.06, 0.14, 0.2, s * 0.39, 0.02, -0.06, head);
+  } else part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12, -0.04, head);
+  if (!c.slickBack && !c.bald) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
+  if (c.bald) { /* nothing on top */ } else if (c.slickBack && c.slickShort) {
+    // Short-to-medium straight hair combed back: neat volume on top, trimmed at the nape.
+    const top = part('sph', c.hair, 0.37, 0.15, 0.4, 0, 0.28, -0.02, head); top.rotation.x = -0.16;
+    const front = part('sph', c.hair, 0.3, 0.09, 0.16, 0, 0.3, 0.2, head); front.rotation.x = -0.45;
+    part('sph', c.hair, 0.4, 0.24, 0.2, 0, 0.02, -0.25, head);
+    for (const s of [-1, 1]) part('sph', c.hair, 0.1, 0.2, 0.2, s * 0.37, 0.04, -0.1, head);
+    for (const x of [-0.11, 0, 0.11]) { const comb = part('box', shade(c.hair, 1.35), 0.016, 0.016, 0.3, x, 0.425, -0.01, head); comb.rotation.x = -0.14; }
+  } else if (c.slickBack) {
     // Medium-length straight hair combed back: volume on top, length down to the nape.
     const top = part('sph', c.hair, 0.36, 0.14, 0.39, 0, 0.29, -0.02, head); top.rotation.x = -0.18;
     part('sph', c.hair, 0.41, 0.31, 0.24, 0, -0.06, -0.25, head);
@@ -293,8 +331,9 @@ function buildKid(o = {}) {
     }
   }
   if (c.mustache) for (const s of [-1, 1]) {
-    const tip = part('sph', c.mustache, 0.16, 0.055, 0.075, s * 0.11, -0.12, 0.37, head);
-    tip.rotation.z = -s * 0.2;
+    const big = c.thickMustache, thin = c.thinMustache;
+    const tip = part('sph', c.mustache, big ? 0.19 : thin ? 0.12 : 0.16, big ? 0.085 : thin ? 0.035 : 0.055, big ? 0.09 : 0.06, s * (big ? 0.12 : 0.1), big ? -0.125 : -0.12, big ? 0.375 : 0.37, head);
+    tip.rotation.z = -s * (big ? 0.28 : 0.2);
   }
   if (c.scar) {
     const mark = part('box', '#a74442', 0.19, 0.025, 0.02, 0.12, 0.25, 0.34, head);
@@ -376,6 +415,34 @@ function animThiagao(rig, amt, phase) {
   animKid(rig, amt, phase);
   rig.body.rotation.z = Math.sin(phase * 0.5) * 0.045 * amt;
   rig.head.rotation.z = Math.sin(phase * 0.5 + 0.4) * 0.025 * amt;
+}
+// Shadow Pedro glides with the body leaning forward and the free arm swept back.
+function animShadow(rig, amt, phase) {
+  const glide = Math.sin(phase * 0.85);
+  rig.legs[0].rotation.x = glide * 0.75 * amt; rig.legs[1].rotation.x = -glide * 0.75 * amt;
+  rig.arms[1].rotation.x = 0.75 * amt + Math.sin(phase * 0.85) * 0.1 * amt;
+  if (Math.abs(rig.body.rotation.x) < 0.6) rig.body.rotation.x = 0.22 * amt; // not while flipping in a jump
+  rig.body.position.y = Math.abs(glide) * 0.035 * amt;
+}
+// Matheus walks loose in his baggy trousers: a lazy side-to-side sway.
+function animSwagger(rig, amt, phase) {
+  animKid(rig, amt * 0.85, phase);
+  rig.body.rotation.z = Math.sin(phase) * 0.07 * amt;
+  rig.body.rotation.y = Math.sin(phase) * 0.1 * amt;
+}
+// Luigi bounces on his toes: a springier step than the other kids.
+function animSpring(rig, amt, phase) {
+  animKid(rig, amt, phase);
+  rig.body.position.y = Math.abs(Math.sin(phase)) * 0.13 * amt;
+}
+function animHero(hero, rig, amt, phase) {
+  if (hero === 'japa') animJapa(rig, amt, phase);
+  else if (hero === 'bruno') animSamba(rig, amt, phase);
+  else if (hero === 'thiagao') animThiagao(rig, amt, phase);
+  else if (hero === 'shadowpedro') animShadow(rig, amt, phase);
+  else if (hero === 'matheus') animSwagger(rig, amt, phase);
+  else if (hero === 'luigi') animSpring(rig, amt, phase);
+  else animKid(rig, amt, phase);
 }
 function animJapa(rig, amt, phase) {
   const glide = Math.sin(phase * 0.72);
@@ -576,10 +643,74 @@ function weaponMesh(kind) {
     const bone = part('cyl', '#fff1df', 0.055, 0.42, 0.055, 0, -0.03, 0.62, g); bone.rotation.x = Math.PI / 2;
     for (const x of [-0.08, 0.08]) part('sph', '#fff1df', 0.085, 0.085, 0.085, x, -0.03, 0.82, g);
     meat.material = M('#ee9eaa'); bone.material = M('#fff1df');
+  } else if (kind === 'flor') {
+    // Fire flower: green stem with two leaves and a blazing bloom at the tip; `bloom` is where fireballs leave.
+    const stem = part('cyl', '#2f9e44', 0.035, 0.62, 0.035, 0, 0, 0.3, g); stem.rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) { const leaf = part('sph', '#40c057', 0.13, 0.03, 0.07, s * 0.1, 0, 0.26, g); leaf.rotation.y = s * 0.6; }
+    const bloom = new THREE.Group(); bloom.position.set(0, 0.04, 0.66); bloom.rotation.x = -0.35; g.add(bloom); g.userData.tip = bloom;
+    for (let i = 0; i < 7; i++) {
+      const a = i * TAU / 7, petal = part('sph', i % 2 ? '#ff6b1a' : '#ff3b1f', 0.085, 0.12, 0.04, Math.sin(a) * 0.12, Math.cos(a) * 0.12, 0, bloom);
+      petal.rotation.z = -a; petal.material = M(i % 2 ? '#ff6b1a' : '#ff3b1f', { emissive: '#ff4500', emissiveIntensity: 0.45 });
+    }
+    part('cyl', '#ffd43b', 0.1, 0.045, 0.1, 0, 0, 0.012, bloom).rotation.x = Math.PI / 2;
+    const core = part('sph', '#fff3bf', 0.065, 0.065, 0.04, 0, 0, 0.035, bloom); core.material = M('#fff3bf', { emissive: '#ffd43b', emissiveIntensity: 0.9 });
+  } else if (kind === 'placa') {
+    // Circuit board: green PCB with copper traces, chips, capacitors and the gold edge connector.
+    const board = part('box', '#1f7a3a', 0.46, 0.028, 0.34, 0, 0, 0.3, g); board.material = M('#1f7a3a', { roughness: 0.55, emissive: '#0b3d1c', emissiveIntensity: 0.35 });
+    const gold = M('#e0b84a', { metalness: 0.7, roughness: 0.3, emissive: '#5c4400', emissiveIntensity: 0.25 });
+    for (const [x, z, w, d] of [[-0.12, 0.3, 0.012, 0.28], [0.02, 0.3, 0.012, 0.28], [0.1, 0.22, 0.2, 0.012], [-0.04, 0.4, 0.18, 0.012], [0.16, 0.36, 0.012, 0.14]]) part('box', gold, w, 0.006, d, x, 0.017, z, g);
+    for (let i = 0; i < 8; i++) part('box', gold, 0.03, 0.006, 0.035, -0.19 + i * 0.054, 0.017, 0.145, g);
+    part('box', '#1b1d21', 0.14, 0.03, 0.12, -0.06, 0.03, 0.33, g);
+    part('box', '#1b1d21', 0.08, 0.025, 0.08, 0.12, 0.028, 0.4, g);
+    for (const [x, z] of [[0.15, 0.25], [-0.17, 0.42]]) part('cyl', '#4dabf7', 0.025, 0.06, 0.025, x, 0.045, z, g);
+    const led = part('sph', '#ff3b30', 0.02, 0.02, 0.02, 0.18, 0.025, 0.44, g); led.material = M('#ff3b30', { emissive: '#ff3b30', emissiveIntensity: 1 });
+    g.userData.spinFlat = true;
+  } else if (kind === 'whisky') {
+    // Square whiskey bottle turned molotov: dark glass, black label, a rag stuffed in the neck and a small flame.
+    const bottle = new THREE.Group(); bottle.position.set(0, 0.14, 0.14); g.add(bottle);
+    part('box', M('#7a3d12', { transparent: true, opacity: 0.9, roughness: 0.15, metalness: 0.1 }), 0.2, 0.3, 0.2, 0, 0, 0, bottle);
+    part('box', '#4a2208', 0.17, 0.2, 0.17, 0, -0.03, 0, bottle);
+    part('cyl', M('#7a3d12', { transparent: true, opacity: 0.9, roughness: 0.15 }), 0.06, 0.09, 0.14, 0, 0.19, 0, bottle);
+    part('cyl', M('#7a3d12', { transparent: true, opacity: 0.9, roughness: 0.15 }), 0.045, 0.14, 0.045, 0, 0.3, 0, bottle);
+    for (const z of [0.102, -0.102]) {
+      const label = new THREE.Mesh(whiskyLabelGeometry, whiskyLabelMaterial); label.position.set(0, -0.01, z); if (z < 0) label.rotation.y = Math.PI; bottle.add(label);
+    }
+    part('box', '#f1f3f5', 0.205, 0.035, 0.205, 0, 0.13, 0, bottle);
+    const rag = part('cone', '#efe3c8', 0.05, 0.16, 0.05, 0.01, 0.43, 0, bottle); rag.rotation.z = 0.25;
+    const flame = new THREE.Group(); flame.position.set(0.03, 0.53, 0); bottle.add(flame); g.userData.flame = flame;
+    part('cone', M('#ff8c1a', { emissive: '#ff6a00', emissiveIntensity: 1, transparent: true, opacity: 0.9 }), 0.045, 0.13, 0.045, 0, 0.02, 0, flame).castShadow = false;
+    part('cone', M('#ffe066', { emissive: '#ffd43b', emissiveIntensity: 1 }), 0.022, 0.07, 0.022, 0, 0, 0, flame).castShadow = false;
+    g.userData.whisky = true;
   }
   g.userData.wk = kind;
   return g;
 }
+// Black whiskey label (generic: no real brand) shared by every bottle.
+const whiskyLabelGeometry = new THREE.PlaneGeometry(0.17, 0.17); whiskyLabelGeometry.userData.shared = true;
+const whiskyLabelMaterial = new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTexture(128, 128, (ctx) => {
+  ctx.fillStyle = '#111'; ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#f1f3f5'; ctx.lineWidth = 4; roundedRect(ctx, 8, 8, 112, 112, 10); ctx.stroke();
+  ctx.lineWidth = 1.5; roundedRect(ctx, 15, 15, 98, 98, 7); ctx.stroke();
+  ctx.fillStyle = '#f1f3f5'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '900 13px Georgia, serif'; ctx.fillText('OLD', 64, 34);
+  ctx.font = '900 21px Georgia, serif'; ctx.fillText('Nº 10', 64, 56);
+  ctx.font = 'italic 700 15px Georgia, serif'; ctx.fillText('Whisky', 64, 80);
+  ctx.font = '700 8px Arial, sans-serif'; ctx.fillText('DA PRAÇA · 40%', 64, 100);
+}) });
+whiskyLabelMaterial.userData.shared = true;
+// Luigi's green turtle shell: domed green top split in plates, a cream rim and a pale belly.
+function buildShell() {
+  const g = new THREE.Group();
+  const dome = part('sph', '#2fb344', 1, 0.62, 1, 0, 0.12, 0, g); dome.material = M('#2fb344', { roughness: 0.35, emissive: '#0b5d1e', emissiveIntensity: 0.25 });
+  for (let i = 0; i < 6; i++) {
+    const a = i * TAU / 6, plate = part('sph', '#5fd36f', 0.3, 0.12, 0.3, Math.sin(a) * 0.58, 0.48, Math.cos(a) * 0.58, g); plate.rotation.set(Math.cos(a) * 0.7, 0, -Math.sin(a) * 0.7);
+  }
+  part('sph', '#5fd36f', 0.32, 0.14, 0.32, 0, 0.72, 0, g);
+  const rim = new THREE.Mesh(shellRimGeometry, M('#fff4d6', { roughness: 0.5 })); rim.rotation.x = Math.PI / 2; rim.position.y = 0.1; rim.castShadow = true; g.add(rim);
+  part('cyl', '#f3e3b5', 0.95, 0.14, 0.95, 0, -0.02, 0, g);
+  return g;
+}
+const shellRimGeometry = new THREE.TorusGeometry(1, 0.16, 6, 24); shellRimGeometry.userData.shared = true;
 function buildSedan() {
   const root = new THREE.Group();
   part('box', '#f8f9fa', 2.3, 0.65, 4.1, 0, 0.72, 0, root);
