@@ -14,7 +14,7 @@ const POWER_INFO = {
   'japa-base': { title: 'PISCINA DO JAPA!', sub: 'Vire um tubarão e devore os inimigos por 5 segundos.', c1: '#4cc9f0', c2: '#1d3fbb', c3: '#e0fbff' },
   bees: { title: 'ENXAME!', sub: 'Cinco abelhas atacam os inimigos por 5 segundos.', c1: '#ffbe0b', c2: '#2b2b2b', c3: '#fff3b0' },
   sedan: { title: 'SOM NO TALO!', sub: 'Ondas sonoras puxam e fazem a turma dançar.', c1: '#70d6ff', c2: '#3a0ca3', c3: '#ffd166' },
-  guitar: { title: 'RODA DE VIOLÃO!', sub: 'Sentado, afasta e atordoa a praça; andando, golpeia de perto.', c1: '#ffd166', c2: '#8b5e3c', c3: '#fff8e7' },
+  guitar: { title: 'RODA DE VIOLÃO!', sub: 'Vitão senta e toca: afasta e atordoa a praça inteira por 5 segundos.', c1: '#ffd166', c2: '#8b5e3c', c3: '#fff8e7' },
   var: { title: 'VAR!', sub: 'Jogo parado: o juiz rubro-negro vai revisar o lance.', c1: '#e63946', c2: '#151719', c3: '#ffdb2e' },
   pizza: { title: 'PIZZA GIRATÓRIA!', sub: 'A massa sai em espiral até deixar a tela: 50 de dano em cada inimigo.', c1: '#f4a261', c2: '#2f8f5b', c3: '#fffaf0' },
   embarrass: { title: '$&#*!', sub: 'Constrangimento geral: todos congelam com a mão na boca por 5s, inclusive chefes.', c1: '#ff4d4d', c2: '#5c2a1d', c3: '#ffd166' },

@@ -12,7 +12,7 @@ function ricochetVelocity(vx, vz, nx, nz, remaining) {
 
 // Hero powers where the hero stands still for the whole effect also lock the player's movement.
 // Matheus spins in place to aim the sun ray, so he stands still too.
-const MOVEMENT_LOCKING_SPECIALS = ['var', 'embarrass', 'sunray'];
+const MOVEMENT_LOCKING_SPECIALS = ['var', 'embarrass', 'sunray', 'guitar'];
 function specialLocksMovement(kind, remaining) {
   return remaining > 0 && MOVEMENT_LOCKING_SPECIALS.includes(kind);
 }

@@ -25,12 +25,14 @@ test('repeated overlap after a rebound does not spend another ricochet', () => {
   assert.equal(hit.remaining, 2);
 });
 
-test('standing hero powers (VAR and embarrassment) lock movement only while active', () => {
+test('standing hero powers (VAR, embarrassment, sun ray, guitar) lock movement only while active', () => {
   assert.equal(rules.specialLocksMovement('var', 4.2), true);
   assert.equal(rules.specialLocksMovement('embarrass', 0.1), true);
   assert.equal(rules.specialLocksMovement('var', 0), false);
   assert.equal(rules.specialLocksMovement('sunray', 3), true);
-  for (const kind of ['tiger', 'bees', 'japa-base', 'sedan', 'guitar', 'pizza', 'idol', 'honey', 'skate', 'buoy', 'shells', 'bsod', '']) {
+  assert.equal(rules.specialLocksMovement('guitar', 2.5), true);
+  assert.equal(rules.specialLocksMovement('guitar', 0), false);
+  for (const kind of ['tiger', 'bees', 'japa-base', 'sedan', 'pizza', 'idol', 'honey', 'skate', 'buoy', 'shells', 'bsod', '']) {
     assert.equal(rules.specialLocksMovement(kind, 5), false, kind);
   }
 });

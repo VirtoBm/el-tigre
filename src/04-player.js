@@ -398,7 +398,7 @@ function updatePlayer(dt) {
   if (p.specialKind === 'embarrass' && p.heroT > 0) poseCurse(p, 5 - p.heroT);
   if (p.specialKind === 'pizza' && p.pizza) posePizza(p);
   if (p.specialKind === 'sunray' && p.sun) poseSunray(p);
-  const guitarSeated = p.specialKind === 'guitar' && p.heroT > 0 && Math.hypot(p.vel.x, p.vel.z) < 0.4;
+  const guitarSeated = p.specialKind === 'guitar' && p.heroT > 0;
   p.root.visible = !(p.heroT > 0 && ['sedan', 'japa-base'].includes(p.specialKind)) && !(p.hero === 'japa' && p.heroT > 0 && !p.skin.startsWith('piscina')) && !guitarSeated && !(p.hurtBlink > 0 && Math.floor(p.hurtBlink * 18) % 2 === 0);
   if (Wp.update) Wp.update(dt);
   updateAimReticle(dt);
@@ -782,11 +782,11 @@ function updateSedanPower(dt) {
   }
   if (p.heroT <= dt) cleanupHeroPower();
 }
+// Vitão sits down and plays for the whole power: he cannot move (specialLocksMovement), the music does the work.
 function updateGuitarPower(dt) {
   const p = player; p.specialTick -= dt;
   p.specialRig.position.set(p.pos.x + 0.75, 0, p.pos.z + 0.5); p.specialRig.rotation.y = p.face;
-  const seated = Math.hypot(p.vel.x, p.vel.z) < 0.4;
-  p.specialRig.visible = seated;
+  p.specialRig.visible = true;
   const guitarRig = p.specialRig.userData.guitarRig;
   if (guitarRig) { guitarRig.arms[0].rotation.x = -1.2 + Math.sin(game.time * 11) * 0.3; guitarRig.body.rotation.y = Math.sin(game.time * 3) * 0.08; }
   const ring = p.specialRing; ring.position.set(p.pos.x, 0.1, p.pos.z); ring.scale.setScalar(1 + Math.sin(game.time * 4) * 0.08);
@@ -795,11 +795,6 @@ function updateGuitarPower(dt) {
     p.specialTick = 0.85; AudioSys.sfx('guitar'); shockRing(p.pos.x, p.pos.z, 6, 0.2, '#ffd166');
     for (const e of enemies) {
       if (e.dead || e.spawning) continue;
-      if (Math.hypot(p.vel.x, p.vel.z) > 1.5 && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < e.r + 1.8) {
-        if (e.def.boss) damageEnemy(e, Math.min(Math.max(0, e.hp - 1), Math.round(e.maxHp * 0.1)), 'special');
-        else damageEnemy(e, e.hp + 1, 'special');
-        burst(e.pos.x, 1, e.pos.z, ['#ffd166', '#bd7d3c'], 14, 4, 0.15, 0.5); continue;
-      }
       if (e.def.boss) damageEnemy(e, Math.min(Math.max(0, e.hp - 1), 8), 'special');
       else playerHit(e, 10, 'special', { knock: 0.3 });
       e.st.stun = Math.max(e.st.stun, 0.18);
