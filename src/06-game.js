@@ -598,6 +598,7 @@ function shopStall() {
   const goods = ['#ffbe0b', '#fb8500', '#e63946', '#8ac926', '#ffd60a', '#ff006e', '#7a4419'];
   for (let i = 0; i < 26; i++) mk(SPH(rand(0.1, 0.18), 6, 5), pick(goods), rand(-4.2, 4.2), 1.32, rand(-0.6, 0.6), g);
   for (let i = 0; i < 6; i++) mk(CYL(0.1, 0.1, 0.5, 8), M(pick(['#7dd87d', '#ff9f1c', '#e63946']), { transparent: true, opacity: 0.8 }), -3.5 + i * 0.5, 1.45, -0.5, g);
+  bakeStatic(g);
   const rosa = buildKid({ shirt: '#ff70a6', shorts: '#5e548e', hair: '#d9d9d9', skin: '#b07a4f', socks: '#5e548e', stripe: '#ffffff', wide: 1.3 });
   rosa.root.position.set(0.5, 0, -9.1); rosa.root.scale.setScalar(1.25); world.group.add(rosa.root);
   world.animated.push((t) => { rosa.arms[0].rotation.x = -1.2 + Math.sin(t * 4) * 0.5; rosa.head.rotation.z = Math.sin(t * 1.5) * 0.1; });
@@ -888,8 +889,12 @@ function updateGame(dt) {
   else if (net.host) { netCheckExits(dt); netCheckGameOver(); }
 }
 let lastT = performance.now();
+// Phones with 120/144 Hz screens would update and render on every refresh; capping those at 60/72 fps
+// halves the work (and the heat). 60/90 Hz screens and the Quest headset keep every frame.
+const PHONE_FRAME_CAP = IS_ANDROID_APP || !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 // Driven by renderer.setAnimationLoop: window frames normally, headset frames during the Quest XR session.
 function frame(now) {
+  if (PHONE_FRAME_CAP && !XR.on && now - lastT < 10) return;
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   pollGamepad();
   netUpdate(dt);

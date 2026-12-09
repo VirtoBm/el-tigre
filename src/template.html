@@ -25,6 +25,7 @@ canvas{display:block;cursor:crosshair;touch-action:none}
 kbd,.kb{display:inline-block;min-width:1.6em;text-align:center;background:var(--line);color:var(--ink2);border-radius:6px;padding:0 6px;font-weight:900;font-family:var(--font);box-shadow:0 2px 0 rgba(0,0,0,.35);font-size:.92em;line-height:1.5}
 .kb.pad{background:#06d6a0;border-radius:999px}
 .tilt{position:fixed;left:0;right:0;pointer-events:none;backdrop-filter:blur(2.5px);-webkit-backdrop-filter:blur(2.5px)}
+body:not([data-quality="2"]) .tilt{display:none}
 #tiltTop{top:0;height:24%;-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,transparent 100%)}
 #tiltBot{bottom:0;height:16%;-webkit-mask-image:linear-gradient(to top,#000 0%,transparent 100%);mask-image:linear-gradient(to top,#000 0%,transparent 100%)}
 #vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(70,30,10,.45) 100%)}

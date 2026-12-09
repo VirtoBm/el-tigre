@@ -131,6 +131,8 @@ function randomSpawnSpot(minDist = 6) {
 }
 function spawnEnemy(type, x, z) {
   const def = ENEMY_DEFS[type]; const rig = def.build(); const root = rig.root;
+  // Animals and bosses are many small parts per pivot: merge them (meshes the rig names stay separate).
+  bakeRig(root, Object.values(rig).flat().filter((o) => o && o.isMesh));
   root.position.set(x, 0, z); scene.add(root);
   const mats = ownMaterials(root).filter((m) => m.emissive);
   const layer = pool.active ? def.layer || 'surface' : null;

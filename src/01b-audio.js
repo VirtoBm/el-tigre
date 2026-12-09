@@ -9,6 +9,10 @@ const settings = (() => {
 function applyQuality() {
   const q = QUALITY_PRESETS[settings.quality] || QUALITY_PRESETS[2];
   if (!renderer.xr.isPresenting) { renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio)); renderer.setSize(innerWidth, innerHeight); }
+  // Soft shadows and the tilt-shift blur (a full-screen backdrop blur over the 3D view) only on Alta.
+  const shadowType = settings.quality >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  if (renderer.shadowMap.type !== shadowType) { renderer.shadowMap.type = shadowType; renderer.shadowMap.needsUpdate = true; }
+  document.body.dataset.quality = settings.quality;
   if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
 }
 applyQuality();

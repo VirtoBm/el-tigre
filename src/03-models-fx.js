@@ -395,6 +395,8 @@ function buildKid(o = {}) {
   const neckMesh = part('cyl', c.skin, 0.075, 0.24, 0.075, 0, 0.12, 0, neck);
   neckMesh.rotation.x = Math.PI / 2;
   head.position.set(0, 0.24, c.headForward); body.remove(head); neck.add(head);
+  // One merged mesh per pivot and look instead of dozens of parts; the torso keeps its own mesh (powers recolour it).
+  bakeRig(root, [torso]);
   return { root, body, legs, arms, head, hand, torso, tigerMask, neck, neckMesh };
 }
 function animKid(rig, amt, phase) {
