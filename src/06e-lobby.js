@@ -111,7 +111,7 @@ function lobbyStageSync() {
     lobbyRemoveMember(m); lobby.members.delete(id);
   }
   const order = [...roster].sort((a, b) => (a.id === net.id ? -1 : b.id === net.id ? 1 : 0));
-  const slots = lobbySlots(order.length);
+  const slots = lobbySlots(order.length), compact = order.length > 6;
   order.forEach((r, i) => {
     const key = [r.hero, r.skin || 'base', r.weapon].join('|'), slot = slots[i];
     let m = lobby.members.get(r.id);
@@ -126,8 +126,9 @@ function lobbyStageSync() {
       if (live) { burst(LOBBY_POS.x + slot.x, 1, LOBBY_POS.z + slot.z, ['#06d6a0', '#ffffff', '#ffd166'], 22, 4, 0.18, 0.6); AudioSys.sfx('materialize'); }
     }
     m.slot = slot; m.entry = r;
-    const tag = `${r.id === 'H' ? '👑 ' : ''}<b>${netEsc(r.name)}</b>${m.me ? ' <em>você</em>' : ''}${r.ready ? ' ✅' : ''}<small>${HERO_POWER_ICON[r.hero]} ${heroDisplayName(r.hero)} · ${WEAPONS[r.weapon].icon} ${WEAPONS[r.weapon].name.split(' ')[0]}</small>`;
-    if (tag !== m.tag) { m.tag = tag; m.label.el.innerHTML = tag; m.label.el.classList.toggle('ok', !!r.ready); }
+    // big rooms get name-only tags so they do not pile up over the rows
+    const tag = `${r.id === 'H' ? '👑 ' : ''}<b>${netEsc(r.name)}</b>${m.me ? ' <em>você</em>' : ''}${r.ready ? ' ✅' : ''}${compact ? '' : `<small>${HERO_POWER_ICON[r.hero]} ${heroDisplayName(r.hero)} · ${WEAPONS[r.weapon].icon} ${WEAPONS[r.weapon].name.split(' ')[0]}</small>`}`;
+    if (tag !== m.tag) { m.tag = tag; m.label.el.innerHTML = tag; m.label.el.classList.toggle('ok', !!r.ready); m.label.el.classList.toggle('sm', compact); }
     if ((r.emn || 0) !== m.emn) { m.emn = r.emn || 0; if (r.em) lobbyPlayEmote(m, r.em); }
   });
   lobby.width = slots.length ? Math.max(...slots.map((s) => Math.abs(s.x))) * 2 + 0.8 : 0;
