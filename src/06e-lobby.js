@@ -148,7 +148,7 @@ function lobbyAnimMember(m, dt) {
   rig.root.rotation.y = m.slot.face;
   m.label.x = LOBBY_POS.x + m.x; m.label.z = LOBBY_POS.z + m.z; m.label.y = m.y + 2.45 * heroScale(m.hero); m.disc.position.set(m.x, m.y + 0.05, m.z);
   // easy idle: a breath, a look around, gloves up on guard
-  if (m.hero === 'japa') animJapa(rig, 0.1, ph); else if (m.hero === 'bruno') animSamba(rig, 0.12, ph); else if (m.hero === 'thiagao') animThiagao(rig, 0.1, ph); else animKid(rig, 0.1, ph);
+  animHero(m.hero, rig, 0.1, ph);
   rig.head.rotation.y = Math.sin(t * 0.6 + m.seed) * 0.3; rig.head.rotation.z = Math.sin(t * 0.9 + m.seed) * 0.05;
   if (m.weapon === 'luvas') { rig.arms[0].rotation.set(-1.15 + Math.sin(ph) * 0.05, 0.3, 0); rig.arms[1].rotation.set(-1.15 - Math.sin(ph) * 0.05, -0.3, 0); }
   else rig.arms[0].rotation.set(-0.35 + Math.sin(ph) * 0.05, 0, -0.1);

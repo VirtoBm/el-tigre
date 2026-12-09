@@ -9,6 +9,10 @@ const settings = (() => {
 function applyQuality() {
   const q = QUALITY_PRESETS[settings.quality] || QUALITY_PRESETS[2];
   if (!renderer.xr.isPresenting) { renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio)); renderer.setSize(innerWidth, innerHeight); }
+  // Soft shadows and the tilt-shift blur (a full-screen backdrop blur over the 3D view) only on Alta.
+  const shadowType = settings.quality >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  if (renderer.shadowMap.type !== shadowType) { renderer.shadowMap.type = shadowType; renderer.shadowMap.needsUpdate = true; }
+  document.body.dataset.quality = settings.quality;
   if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
 }
 applyQuality();
@@ -294,6 +298,20 @@ const AudioSys = {
       case 'zap': this.noise(0.18, 0.2, 4200, 'highpass', 1.2); this.tone(1800, 0.15, 'sawtooth', 0.06, 0.4); break;
       case 'chomp': this.tone(140, 0.18, 'square', 0.22, 0.4); this.noise(0.12, 0.3, 700, 'bandpass', 1.4); break;
       case 'kiss': this.tone(900, 0.1, 'sine', 0.1, 1.8); this.tone(1300, 0.12, 'sine', 0.08, 0.8, now + 0.08); break;
+      // hero power activation cinematic
+      case 'introCharge': this.tone(110, 1.15, 'sawtooth', 0.05, 4); this.tone(220, 1.15, 'sine', 0.08, 4); this.noise(1.1, 0.12, 260, 'bandpass', 2.2, 0, null, 14); [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.12, 'triangle', 0.035, 1, now + 0.6 + i * 0.12)); break;
+      case 'cutin': this.tone(90, 0.3, 'sine', 0.35, 0.5); this.noise(0.26, 0.28, 2600, 'bandpass', 1.6, 0, null, 3); this.tone(1568, 0.4, 'triangle', 0.06, 1, now + 0.03); this.tone(2349, 0.5, 'sine', 0.04, 1, now + 0.08); break;
+      case 'release': this.tone(70, 0.6, 'sine', 0.5, 0.35); this.noise(0.5, 0.3, 1200, 'lowpass', 0.8, 0, null, 0.3); [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.5, 'sawtooth', 0.03, 1, now + i * 0.012)); this.noise(0.6, 0.06, 6000, 'highpass', 1, now + 0.05); break;
+      case 'hop': this.tone(300, 0.22, 'square', 0.06, 2.6); break;
+      case 'keyfob': this.tone(2200, 0.06, 'square', 0.05); this.tone(2200, 0.07, 'square', 0.05, 1, now + 0.09); break;
+      // Luigi, Shadow Pedro and Matheus
+      case 'fireball': this.tone(880, 0.12, 'square', 0.05, 0.45); this.noise(0.14, 0.12, 1400, 'bandpass', 1.2, 0, null, 0.5); break;
+      case 'fire': this.noise(0.45, 0.16, 500, 'bandpass', 0.8, 0, null, 2.5); [0, 0.07, 0.15, 0.24].forEach((d) => this.noise(0.03, 0.1, 3500, 'highpass', 1, now + d + rand(0, 0.03))); break;
+      case 'glass': [2637, 3136, 3951].forEach((f, i) => this.tone(f * rand(0.97, 1.03), 0.18, 'triangle', 0.05, 0.9, now + i * 0.02)); this.noise(0.25, 0.22, 5000, 'highpass', 1.2); break;
+      case 'shell': this.tone(330, 0.08, 'square', 0.09, 0.6); this.noise(0.2, 0.14, 2200, 'bandpass', 2, 0, null, 0.5); break;
+      case 'bsod': [880, 660].forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.12, 1, now + i * 0.16)); this.tone(220, 0.9, 'sawtooth', 0.05, 0.25, now + 0.3); this.noise(0.9, 0.05, 2000, 'bandpass', 0.6, now + 0.3); break;
+      case 'glitch': for (let i = 0; i < 8; i++) this.tone(rand(200, 2400), 0.035, 'square', 0.05, rand(0.5, 2), now + i * 0.03); this.noise(0.25, 0.14, 3000, 'bandpass', 3, 0, null, 0.3); break;
+      case 'sunray': [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.7, 'sine', 0.04, 1.01, now + i * 0.04)); this.noise(0.6, 0.035, 7000, 'highpass', 1); break;
       case 'lose': [440, 392, 330, 262].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.14, 1, now + i * 0.2)); break;
     }
   },

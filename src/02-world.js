@@ -229,7 +229,7 @@ function facadeRow(len, th, withChurch) {
     house(g, x + w / 2, w, 5, th);
     x += w;
   }
-  return g;
+  return bakeStatic(g);
 }
 
 function bench(x, z, rot = 0) {
@@ -237,6 +237,7 @@ function bench(x, z, rot = 0) {
   for (let i = 0; i < 3; i++) mk(BOX(2.2, 0.08, 0.18), '#a0522d', 0, 0.55, -0.2 + i * 0.2, g);
   mk(BOX(2.2, 0.45, 0.08), '#a0522d', 0, 0.85, -0.32, g).rotation.x = -0.15;
   for (const s of [-1, 1]) { mk(BOX(0.08, 0.55, 0.6), '#2b2d42', s * 0.9, 0.27, -0.05, g); }
+  bakeStatic(g);
   if (Math.abs(Math.sin(rot)) > 0.5) addBox(x, z, 0.4, 1.15); else addBox(x, z, 1.15, 0.4);
 }
 function planter(x, z, w = 2.4, d = 1.4) {
@@ -245,6 +246,7 @@ function planter(x, z, w = 2.4, d = 1.4) {
   mk(BOX(w - 0.2, 0.1, d - 0.2), '#5c4033', 0, 0.6, 0, g, false);
   const cols = ['#e63946', '#ffb703', '#ff70a6', '#ffffff', '#c77dff'];
   for (let i = 0; i < Math.round(w * d * 2.2); i++) mk(ICO(rand(0.15, 0.32)), Math.random() < 0.5 ? '#4f8a3a' : pick(cols), rand(-w / 2 + 0.3, w / 2 - 0.3), 0.75, rand(-d / 2 + 0.3, d / 2 - 0.3), g);
+  bakeStatic(g);
   addBox(x, z, w / 2, d / 2);
 }
 function lamp(x, z) {
@@ -253,6 +255,7 @@ function lamp(x, z) {
   mk(CYL(0.25, 0.18, 0.15, 8), '#1f2a30', 0, 3.45, 0, g);
   mk(BOX(0.34, 0.45, 0.34), M('#ffe08a', { emissive: '#ffb703', emissiveIntensity: 0.6 }), 0, 3.75, 0, g);
   mk(CONE(0.3, 0.3, 4), '#1f2a30', 0, 4.12, 0, g).rotation.y = Math.PI / 4;
+  bakeStatic(g);
   addCircle(x, z, 0.25);
 }
 function palm(x, z, h = rand(4.5, 6), withPlanter = true) {
@@ -265,7 +268,7 @@ function palm(x, z, h = rand(4.5, 6), withPlanter = true) {
     mk(CYL(0.2, 0.26, h / segs + 0.02, 7), i % 2 ? '#a58a65' : '#8f7552', lean * k * k * 2, y, leanZ * k * k * 2, g);
     top.set(lean * k * k * 2, y + h / segs / 2, leanZ * k * k * 2);
   }
-  const crown = new THREE.Group(); crown.position.copy(top); g.add(crown);
+  const crown = new THREE.Group(); crown.position.copy(top); crown.userData.live = true; g.add(crown);
   for (let i = 0; i < 8; i++) {
     const piv = new THREE.Group(); piv.rotation.y = i * TAU / 8 + rand(-0.2, 0.2); crown.add(piv);
     const inner = new THREE.Group(); inner.rotation.x = rand(0.35, 0.7); piv.add(inner);
@@ -274,7 +277,8 @@ function palm(x, z, h = rand(4.5, 6), withPlanter = true) {
   }
   for (let i = 0; i < 3; i++) mk(SPH(0.17, 6, 5), '#6b4f2a', rand(-0.25, 0.25), -0.25, rand(-0.25, 0.25), crown);
   world.animated.push((t) => { crown.rotation.z = Math.sin(t * 1.3 + x) * 0.05; crown.rotation.x = Math.cos(t * 1.1 + z) * 0.04; });
-  makeFadeable(crown, x + top.x, z + top.z, 2.6);
+  makeFadeable(bakeStatic(crown), x + top.x, z + top.z, 2.6);
+  bakeStatic(g);
   addCircle(x, z, withPlanter ? 0.9 : 0.3);
 }
 function fruitCart(x, z) {
@@ -289,6 +293,7 @@ function fruitCart(x, z) {
   const umb = new THREE.Group(); umb.position.set(0, 3.1, 0); g.add(umb);
   mk(CONE(1.5, 0.6, 8), pick(['#e63946', '#ffbe0b', '#3a86ff', '#06d6a0']), 0, 0, 0, umb);
   mk(CONE(0.6, 0.3, 8), '#ffffff', 0, 0.35, 0, umb);
+  bakeStatic(g);
   addBox(x, z, 1.0, 0.6);
 }
 function fountain(x, z, big = 1) {
@@ -296,12 +301,13 @@ function fountain(x, z, big = 1) {
   const stone = '#e3d5b8';
   mk(CYL(2.5, 2.7, 0.7, 16), stone, 0, 0.35, 0, g);
   const water = M('#56cfe1', { emissive: '#1b6f8f', emissiveIntensity: 0.35, roughness: 0.15, flatShading: false });
-  const wat = mk(CYL(2.2, 2.2, 0.1, 20), water, 0, 0.62, 0, g, false);
+  const wat = mk(CYL(2.2, 2.2, 0.1, 20), water, 0, 0.62, 0, g, false); wat.userData.live = true;
   mk(CYL(0.35, 0.55, 1.8, 8), stone, 0, 1.2, 0, g);
   mk(CYL(1.15, 0.4, 0.45, 12), stone, 0, 2.1, 0, g);
   mk(CYL(0.95, 0.95, 0.08, 12), water, 0, 2.3, 0, g, false);
   mk(SPH(0.3, 8, 6), stone, 0, 2.6, 0, g);
-  const jet = mk(CONE(0.3, 1.3, 8), M('#bde0fe', { transparent: true, opacity: 0.65 }), 0, 3.2, 0, g, false);
+  const jet = mk(CONE(0.3, 1.3, 8), M('#bde0fe', { transparent: true, opacity: 0.65 }), 0, 3.2, 0, g, false); jet.userData.live = true;
+  bakeStatic(g);
   world.animated.push((t, dt) => {
     jet.scale.y = 1 + Math.sin(t * 7) * 0.15; wat.position.y = 0.62 + Math.sin(t * 2) * 0.02;
     if (Math.random() < dt * 25) particle(x + rand(-0.4, 0.4) * big, 3.6 * big, z + rand(-0.4, 0.4) * big, rand(-2, 2), rand(1, 3), rand(-2, 2), '#bde0fe', 0.12, 0.8, -10, 0.2);
@@ -320,19 +326,21 @@ function statue(x, z) {
   mk(SPH(0.27, 8, 6), br, 0, 1.45, 0, fig);
   const arm = mk(BOX(0.14, 0.9, 0.14), br, 0.35, 1.4, 0.1, fig); arm.rotation.z = -0.6;
   const sw = mk(BOX(0.06, 1.0, 0.06), '#8fb8a5', 0.75, 2.1, 0.1, fig); sw.rotation.z = -0.2;
-  makeFadeable(fig, x, z, 1.4);
+  makeFadeable(bakeStatic(fig), x, z, 1.4); fig.userData.live = true;
+  bakeStatic(g);
   addBox(x, z, 1.4, 1.4);
 }
 function ceiba(x, z) {
   const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);
   mk(CYL(0.6, 1.1, 5.5, 9), '#8a7968', 0, 2.75, 0, g);
   for (let i = 0; i < 6; i++) { const b = mk(BOX(0.25, 1.2, 1.4), '#7d6c5c', Math.sin(i) * 0.9, 0.6, Math.cos(i) * 0.9, g); b.rotation.y = i; }
-  const can = new THREE.Group(); can.position.y = 6; g.add(can);
+  const can = new THREE.Group(); can.position.y = 6; can.userData.live = true; g.add(can);
   const greens = ['#5a8f3e', '#6aa84f', '#4f7a34', '#7cb35a'];
   for (let i = 0; i < 11; i++) { const a = i / 11 * TAU; const rr = i ? rand(1.8, 3.6) : 0; const c = mk(ICO(rand(1.4, 2.3), 0), pick(greens), Math.sin(a) * rr, rand(-0.4, 1.2), Math.cos(a) * rr, can); c.scale.y = 0.65; }
   for (let i = 0; i < 8; i++) mk(ICO(0.2), '#ff70a6', rand(-3.5, 3.5), rand(-0.6, 0.8), rand(-3.5, 3.5), can);
   world.animated.push((t) => { can.rotation.y = Math.sin(t * 0.6) * 0.03; });
-  makeFadeable(can, x, z, 4.2);
+  makeFadeable(bakeStatic(can), x, z, 4.2);
+  bakeStatic(g);
   addCircle(x, z, 1.2);
 }
 function bunting(z, y = 6.8) {
@@ -340,24 +348,33 @@ function bunting(z, y = 6.8) {
   const g = new THREE.Group(); g.position.set(0, y, z); world.group.add(g);
   const len = 2 * W + 2; const n = 24;
   mk(BOX(len, 0.03, 0.03), '#3b2a1a', 0, 0.05, 0, g, false);
-  const flags = [];
-  for (let i = 0; i < n; i++) {
-    const x = -len / 2 + (i + 0.5) * len / n; const sag = -Math.sin((i + 0.5) / n * Math.PI) * 0.8;
-    const f = mk(CONE(0.28, 0.6, 3), cols[i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : 2], x, sag - 0.3, 0, g);
-    f.rotation.x = Math.PI; f.scale.z = 0.12; flags.push(f);
-  }
-  world.animated.push((t) => { flags.forEach((f, i) => { f.rotation.z = Math.sin(t * 3 + i) * 0.15; }); });
+  // All flags are one instanced mesh (one draw call) that sways flag by flag.
+  const flags = new THREE.InstancedMesh(CONE(0.28, 0.6, 3), M('#ffffff'), n);
+  flags.castShadow = flags.receiveShadow = true; g.add(flags);
+  const dummy = new THREE.Object3D(), col = new THREE.Color();
+  const sway = (t) => {
+    for (let i = 0; i < n; i++) {
+      const x = -len / 2 + (i + 0.5) * len / n, sag = -Math.sin((i + 0.5) / n * Math.PI) * 0.8;
+      dummy.position.set(x, sag - 0.3, 0); dummy.rotation.set(Math.PI, 0, Math.sin(t * 3 + i) * 0.15); dummy.scale.set(1, 1, 0.12);
+      dummy.updateMatrix(); flags.setMatrixAt(i, dummy.matrix);
+    }
+    flags.instanceMatrix.needsUpdate = true;
+  };
+  for (let i = 0; i < n; i++) flags.setColorAt(i, col.set(cols[i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : 2]));
+  sway(0); flags.computeBoundingSphere();
+  world.animated.push(sway);
 }
 function southEdge() {
-  const g = world.group;
+  const g = new THREE.Group(); world.group.add(g);
   mk(BOX(2 * W + 3, 0.55, 0.5), '#e9dcc3', 0, 0.27, D + 1.2, g);
   for (let x = -W; x <= W; x += 2.2) mk(ICO(rand(0.45, 0.7), 0), pick(['#4f8a3a', '#5b9a45', '#3e7a2e']), x + rand(-0.3, 0.3), 0.7, D + 1.8, g);
   for (let x = -W; x <= W; x += 1.3) if (Math.random() < 0.5) mk(ICO(0.18), pick(['#ff70a6', '#ffd166', '#e63946']), x, 1.1, D + 1.7, g);
   // pigeon-free sidewalk props outside arena
   for (const x of [-W + 1, -6, 6, W - 1]) { const l = new THREE.Group(); l.position.set(x, 0, D + 1.6); g.add(l); mk(CYL(0.08, 0.12, 3, 8), '#1f2a30', 0, 1.5, 0, l); mk(BOX(0.32, 0.4, 0.32), M('#ffe08a', { emissive: '#ffb703', emissiveIntensity: 0.6 }), 0, 3.2, 0, l); }
+  bakeStatic(g);
 }
 function plazaEntrance() {
-  const g = world.group, z = D + 1.2;
+  const g = new THREE.Group(), z = D + 1.2; world.group.add(g);
   const fence = W + 1.5 - 4;
   for (const s of [-1, 1]) mk(BOX(fence, 0.55, 0.55), '#e9dcc3', s * (4 + fence / 2), 0.27, z, g);
   for (const x of [-4, 4]) {
@@ -366,6 +383,7 @@ function plazaEntrance() {
   }
   mk(BOX(8.7, 0.7, 0.8), '#f1d8a6', 0, 4.9, z, g);
   mk(BOX(6.7, 0.85, 0.16), '#8c2f39', 0, 4.05, z + 0.5, g);
+  bakeStatic(g);
 }
 function schoolBuilding() {
   const g = new THREE.Group(); g.position.set(0, 0, -D - 8.5); world.group.add(g);
@@ -382,6 +400,7 @@ function schoolBuilding() {
   mk(BOX(2.4, 0.3, 0.09), '#34689a', 0, 5.4, 0.36, g);
   mk(BOX(2.4, 0.3, 0.09), '#b64942', 0, 5.1, 0.36, g);
   flag.position.y = 5.7;
+  bakeStatic(g);
   makeLabel('<span class="ic">🏫</span>ESCUELA DE MONTERÍA', 0, 8, -D - 8.5, { compact: '<span class="ic">🏫</span>', near: 9, z: -D });
 }
 function armyBarricade(x, z, color) {
@@ -389,6 +408,7 @@ function armyBarricade(x, z, color) {
   mk(BOX(3.4, 1.2, 0.45), color, 0, 0.6, 0, g);
   mk(BOX(3.6, 0.16, 0.5), '#f2c14e', 0, 1.23, 0, g);
   for (let i = -1; i <= 1; i++) mk(BOX(0.12, 0.55, 0.52), '#263238', i * 0.95, 0.6, 0.02, g);
+  bakeStatic(g);
   addBox(x, z, 1.7, 0.3);
 }
 
@@ -406,12 +426,14 @@ function buildExit(ex) {
   const floor = mk(new THREE.CircleGeometry(1.6, 24).rotateX(-Math.PI / 2), floorMat, 0, 0.05, 1.4, grp, false); floor.userData.ownMat = true;
   const leaves = [];
   for (const s of [-1, 1]) {
-    const piv = new THREE.Group(); piv.position.set(s * 1.3, 0, 0.12); grp.add(piv);
+    const piv = new THREE.Group(); piv.position.set(s * 1.3, 0, 0.12); piv.userData.live = true; grp.add(piv);
     mk(BOX(1.3, 3.8, 0.14), '#7a4a2a', -s * 0.65, 1.9, 0, piv);
     for (let k = 0; k < 3; k++) mk(BOX(1.2, 0.1, 0.18), '#4e2f1a', -s * 0.65, 0.6 + k * 1.3, 0.02, piv);
     mk(SPH(0.07, 6, 4), '#d4a017', -s * 1.1, 1.8, 0.1, piv);
+    bakeStatic(piv);
     leaves.push(piv);
   }
+  bakeStatic(grp);
   ex.obj = { grp, glowMat, floorMat, leaves, open: 0 };
 }
 function updateExits(dt, t, unlocked) {
@@ -427,9 +449,9 @@ function updateExits(dt, t, unlocked) {
 // ---------- layout obstacles ----------
 const waterMat = M('#3fa7c9', { emissive: '#126b8a', emissiveIntensity: 0.45, roughness: 0.15, flatShading: false });
 function waterPool(o, ducks = false) {
-  const g = world.group;
+  const g = new THREE.Group(); world.group.add(g);
   mk(BOX(o.hw * 2, 0.06, o.hd * 2), '#1d4f5e', o.x, -0.01, o.z, g, false);
-  const surf = mk(BOX(o.hw * 2 - 0.3, 0.05, o.hd * 2 - 0.3), waterMat, o.x, 0.05, o.z, g, false); surf.receiveShadow = true;
+  const surf = mk(BOX(o.hw * 2 - 0.3, 0.05, o.hd * 2 - 0.3), waterMat, o.x, 0.05, o.z, g, false); surf.receiveShadow = true; surf.userData.live = true;
   // stone curb on the edges that are not against the plaza walls
   const curb = '#d9c7a3', t = 0.3, h = 0.3;
   if (o.z - o.hd > -D + 0.1) mk(BOX(o.hw * 2, h, t), curb, o.x, h / 2, o.z - o.hd + t / 2, g);
@@ -442,6 +464,7 @@ function waterPool(o, ducks = false) {
     const pad = mk(CYL(rand(0.25, 0.42), rand(0.25, 0.42), 0.03, 9), '#4f9d4a', px, 0.09, pz, g, false); pad.rotation.y = rand(0, TAU);
     if (Math.random() < 0.4) mk(ICO(0.1), pick(['#ff8fab', '#ffffff', '#ffd166']), px + 0.1, 0.15, pz, g, false);
   }
+  bakeStatic(g);
   const phase = rand(0, 10);
   world.animated.push((tm, dt) => {
     waterMat.emissiveIntensity = 0.42 + Math.sin(tm * 1.4) * 0.07;
@@ -449,7 +472,7 @@ function waterPool(o, ducks = false) {
     surf.position.y = 0.05 + Math.sin(tm * 1.7 + phase) * 0.008;
   });
   if (ducks) for (let i = 0; i < 3; i++) {
-    const duck = new THREE.Group(); g.add(duck);
+    const duck = new THREE.Group(); world.group.add(duck);
     mk(SPH(0.22, 8, 6), '#f7f3e3', 0, 0.18, 0, duck).scale.set(1, 0.7, 1.35);
     mk(SPH(0.12, 8, 6), '#f7f3e3', 0, 0.36, 0.2, duck);
     mk(CONE(0.05, 0.14, 6), '#f4a261', 0, 0.35, 0.34, duck).rotation.x = Math.PI / 2;
@@ -462,7 +485,7 @@ function waterPool(o, ducks = false) {
   addBox(o.x, o.z, o.hw, o.hd, true);
 }
 function hedgeBlock(o) {
-  const g = world.group;
+  const g = new THREE.Group(); world.group.add(g);
   mk(BOX(o.hw * 2, 0.4, o.hd * 2), '#cbb795', o.x, 0.2, o.z, g);
   mk(BOX(o.hw * 2 - 0.25, 0.95, o.hd * 2 - 0.25), '#4f8a3a', o.x, 0.85, o.z, g);
   const greens = ['#5b9a45', '#4a8536', '#68a852'], flowers = ['#ff70a6', '#ffd166', '#e63946', '#ffffff', '#c77dff'];
@@ -472,6 +495,7 @@ function hedgeBlock(o) {
     mk(ICO(rand(0.38, 0.55), 0), pick(greens), o.x - o.hw + 0.25 + (i / nx) * (o.hw * 2 - 0.5), 1.35, o.z - o.hd + 0.25 + (j / nz) * (o.hd * 2 - 0.5), g);
     if (Math.random() < 0.3) mk(ICO(0.13), pick(flowers), o.x - o.hw + 0.25 + (i / nx) * (o.hw * 2 - 0.5) + 0.2, 1.75, o.z - o.hd + 0.25 + (j / nz) * (o.hd * 2 - 0.5), g);
   }
+  bakeStatic(g);
   addBox(o.x, o.z, o.hw, o.hd);
 }
 function stallRow(o) {
@@ -479,7 +503,7 @@ function stallRow(o) {
   const n = Math.max(1, Math.round(o.hw / 2)), seg = o.hw * 2 / n;
   const awnings = [['#e63946', '#ffffff'], ['#2a9d8f', '#fefae0'], ['#ffb703', '#ffffff'], ['#3a86ff', '#fefae0']];
   const goods = ['#ffbe0b', '#fb8500', '#e63946', '#8ac926', '#ffd60a', '#ff006e', '#7a4419'];
-  const tops = new THREE.Group(); g.add(tops);
+  const tops = new THREE.Group(); tops.userData.live = true; g.add(tops);
   for (let i = 0; i < n; i++) {
     const cx = -o.hw + seg * (i + 0.5), [c1, c2] = pick(awnings);
     mk(BOX(seg - 0.2, 0.95, o.hd * 2), '#8c5a3c', cx, 0.475, 0, g);
@@ -489,18 +513,20 @@ function stallRow(o) {
     const stripes = 5;
     for (let k = 0; k < stripes; k++) { const st = mk(BOX((seg - 0.1) / stripes, 0.08, o.hd * 2 + 0.6), k % 2 ? c1 : c2, cx - (seg - 0.1) / 2 + (k + 0.5) * (seg - 0.1) / stripes, 2.55, 0.15, tops); st.rotation.x = 0.2; }
   }
-  makeFadeable(tops, o.x, o.z, o.hw);
+  makeFadeable(bakeStatic(tops), o.x, o.z, o.hw);
+  bakeStatic(g);
   addBox(o.x, o.z, o.hw, o.hd);
 }
 function column(o) {
   const g = new THREE.Group(); g.position.set(o.x, 0, o.z); world.group.add(g);
   const stone = '#e8dcc4';
   mk(BOX(o.r * 2.3, 0.4, o.r * 2.3), '#d4c3a1', 0, 0.2, 0, g);
-  const top = new THREE.Group(); g.add(top);
+  const top = new THREE.Group(); top.userData.live = true; g.add(top);
   mk(CYL(o.r * 0.82, o.r * 0.92, 4.2, 12), stone, 0, 2.5, 0, top);
   mk(BOX(o.r * 2.2, 0.35, o.r * 2.2), '#d4c3a1', 0, 4.75, 0, top);
   if (Math.random() < 0.6) bougainvillea(top, 0, 4.5, o.r * 0.8, 6);
-  makeFadeable(top, o.x, o.z, o.r + 0.4);
+  makeFadeable(bakeStatic(top), o.x, o.z, o.r + 0.4);
+  bakeStatic(g);
   addCircle(o.x, o.z, o.r);
 }
 function buildObstacles(list, layoutId) {
@@ -531,7 +557,7 @@ function breakableMesh(kind) {
     mk(BOX(0.08, 0.72, 0.98), '#7a5230', 0, 0.36, 0, g);
     for (let i = 0; i < 6; i++) mk(SPH(rand(0.11, 0.16), 6, 5), pick(['#ffbe0b', '#fb8500', '#e63946', '#8ac926']), rand(-0.3, 0.3), 0.8, rand(-0.3, 0.3), g);
   }
-  return g;
+  return bakeStatic(g);
 }
 function spawnBreakable(kind, x, z) {
   const def = BREAKABLES[kind], g = breakableMesh(kind);

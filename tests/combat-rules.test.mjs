@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-combat-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, nearestScreenExit, heroPowerCharges, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH })`);
+const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, nearestScreenExit, heroPowerCharges, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH, circuitBoardPoint, CIRCUIT_PATH, shellDirections, beamHits })`);
 
 test('tennis ball consumes exactly three incoming wall contacts', () => {
   let vx = 10, vz = 0, remaining = 3;
@@ -25,11 +25,14 @@ test('repeated overlap after a rebound does not spend another ricochet', () => {
   assert.equal(hit.remaining, 2);
 });
 
-test('standing hero powers (VAR and embarrassment) lock movement only while active', () => {
+test('standing hero powers (VAR, embarrassment, sun ray, guitar) lock movement only while active', () => {
   assert.equal(rules.specialLocksMovement('var', 4.2), true);
   assert.equal(rules.specialLocksMovement('embarrass', 0.1), true);
   assert.equal(rules.specialLocksMovement('var', 0), false);
-  for (const kind of ['tiger', 'bees', 'japa-base', 'sedan', 'guitar', 'pizza', 'idol', 'honey', 'skate', 'buoy', '']) {
+  assert.equal(rules.specialLocksMovement('sunray', 3), true);
+  assert.equal(rules.specialLocksMovement('guitar', 2.5), true);
+  assert.equal(rules.specialLocksMovement('guitar', 0), false);
+  for (const kind of ['tiger', 'bees', 'japa-base', 'sedan', 'pizza', 'idol', 'honey', 'skate', 'buoy', 'shells', 'bsod', '']) {
     assert.equal(rules.specialLocksMovement(kind, 5), false, kind);
   }
 });
@@ -99,4 +102,37 @@ test('air drains on the floor, refills at the surface and stays within 0..1', ()
   assert.equal(air, 0);
   for (let t = 0; t < 1.5; t += 0.1) air = rules.stepAir(air, false, 0.1);
   assert.equal(air, 1);
+});
+
+test('circuit board flies out on one side, back on the other and ends where it started', () => {
+  const start = rules.circuitBoardPoint(0), end = rules.circuitBoardPoint(1), apex = rules.circuitBoardPoint(0.5);
+  assert.ok(Math.abs(start.f) < 1e-9 && Math.abs(start.s) < 1e-9);
+  assert.ok(Math.abs(end.f) < 1e-9 && Math.abs(end.s) < 1e-9);
+  assert.ok(Math.abs(apex.f - rules.CIRCUIT_PATH.len) < 1e-9);
+  assert.ok(Math.abs(apex.s) < 1e-9);
+  // outbound on the right, inbound on the left; the mirrored throw swaps them
+  assert.ok(rules.circuitBoardPoint(0.25).s > 2 && rules.circuitBoardPoint(0.75).s < -2);
+  assert.ok(rules.circuitBoardPoint(0.25, -1).s < -2 && rules.circuitBoardPoint(0.75, -1).s > 2);
+  // clamped outside the flight
+  assert.deepEqual({ ...rules.circuitBoardPoint(1.4) }, { ...rules.circuitBoardPoint(1) });
+});
+
+test('green shells leave in five evenly spread directions, the first where Luigi faces', () => {
+  const dirs = rules.shellDirections(0.3);
+  assert.equal(dirs.length, 5);
+  assert.ok(Math.abs(dirs[0].angle - 0.3) < 1e-12);
+  for (let i = 0; i < 5; i++) {
+    const a = dirs[i], b = dirs[(i + 1) % 5];
+    assert.ok(Math.abs(Math.hypot(a.x, a.z) - 1) < 1e-12);
+    assert.ok(Math.abs(Math.acos(a.x * b.x + a.z * b.z) - 2 * Math.PI / 5) < 1e-9);
+  }
+});
+
+test('sun ray beam reaches along its direction only, with the target radius as slack', () => {
+  // beam pointing +x (angle pi/2), 10 long, 0.5 wide
+  assert.equal(rules.beamHits(0, 0, Math.PI / 2, 10, 0.5, 6, 0.9, 0.5), true);
+  assert.equal(rules.beamHits(0, 0, Math.PI / 2, 10, 0.5, 6, 1.2, 0.5), false);
+  assert.equal(rules.beamHits(0, 0, Math.PI / 2, 10, 0.5, -3, 0, 0.5), false);
+  assert.equal(rules.beamHits(0, 0, Math.PI / 2, 10, 0.5, 10.8, 0, 0.4), true);
+  assert.equal(rules.beamHits(0, 0, Math.PI / 2, 10, 0.5, 11.5, 0, 0.4), false);
 });

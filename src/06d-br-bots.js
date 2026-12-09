@@ -5,8 +5,8 @@
 
 ENEMY_DEFS.brBot = { name: 'Rival', hp: BR_HP, r: 0.5, speed: 6.3, br: true, build: brBuildBot, ai: aiBrBot, anim: animBrBot };
 // Preferred distance to a target and time between attacks, per weapon.
-const BR_BOT_RANGE = { luvas: 1.9, vara: 4.6, bola: 7, pet: 3.6, controle: 6.2, lata: 7.5, raquete: 7.5, frango: 8 };
-const BR_BOT_CD = { luvas: 0.55, vara: 0.85, bola: 0.8, pet: 0.55, controle: 0.75, lata: 1.15, raquete: 0.7, frango: 0.85 };
+const BR_BOT_RANGE = { luvas: 1.9, vara: 4.6, bola: 7, pet: 3.6, controle: 6.2, lata: 7.5, raquete: 7.5, frango: 8, flor: 7.5, placa: 6.5, whisky: 7.5 };
+const BR_BOT_CD = { luvas: 0.55, vara: 0.85, bola: 0.8, pet: 0.55, controle: 0.75, lata: 1.15, raquete: 0.7, frango: 0.85, flor: 0.6, placa: 0.8, whisky: 1.2 };
 
 // Authority, at the start: who the bots are (seeded so names and looks repeat for the same match).
 function brPlanBots() {
@@ -60,7 +60,7 @@ function brBotSetWeapon(e, w, r) {
 function animBrBot(e, dt) {
   const v = Math.hypot(e.vel.x, e.vel.z), mv = Math.min(1, v / 6), rig = e.rig, h = e.brHero;
   e.data.ph = (e.data.ph || 0) + v * dt * 1.7;
-  if (h === 'japa') animJapa(rig, mv, e.data.ph); else if (h === 'bruno') animSamba(rig, mv, e.data.ph); else if (h === 'thiagao') animThiagao(rig, mv, e.data.ph); else animKid(rig, mv, e.data.ph);
+  animHero(h, rig, mv, e.data.ph);
   // boxing gloves punch with alternate hands (ss flips in brBotFire); the other glove stays up on guard
   const side = e.data.ss || 1, arm = swingArm(rig, e.bot?.w, side), off = arm === rig.arms[0] ? null : rig.arms[0];
   e.data.swingT = (e.data.swingT || 0) - dt;
@@ -250,14 +250,28 @@ function brBotFire(e) {
       if (Math.hypot(LOCAL_PLAYER.pos.x - x, LOCAL_PLAYER.pos.z - z) < 14) addShake(0.15);
       brBotArea(e, (f) => Math.hypot(f.pos.x - x, f.pos.z - z) < r + 0.4, dd, 5, x, z);
     } });
+  } else if (w === 'whisky') {
+    // Molotov: the bottle bursts into a fire pool that keeps setting fighters inside it on fire.
+    const r = sp ? 2.5 : 2.2, d = Math.min(sp ? 9.5 : 8.5, Math.hypot(tx - e.pos.x, tz - e.pos.z)), dd = dmg(sp ? 16 : 12);
+    const lx = clamp(e.pos.x + Math.sin(a) * d, -BR_MAP.W + 0.5, BR_MAP.W - 0.5), lz = clamp(e.pos.z + Math.cos(a) * d, -BR_MAP.D + 0.5, BR_MAP.D - 0.5);
+    const mesh = weaponMesh('whisky'); mesh.scale.setScalar(1.15);
+    teleCircle(lx, lz, r, 0.62, '#ff8c1a'); AudioSys.sfx('swing', e.pos.x);
+    lob({ fromX: e.pos.x, fromZ: e.pos.z, toX: lx, toZ: lz, dur: 0.62, h: 3.8, y0: 1.2, mesh, trail: '#ff8c1a', onLand: (x, z) => {
+      AudioSys.sfx('glass', x); AudioSys.sfx('fire', x);
+      burst(x, 0.4, z, ['#ff6b1a', '#ffd43b', '#e63946'], 16, 5, 0.22, 0.5, -4, 5);
+      firePool(x, z, r, sp ? 3 : 2.6, 0, 0, 'attack'); // the picture only: the bot's own ticks below deal the damage
+      const fire = { burn: 3, burnDps: sp ? 9 : 7 };
+      brBotArea(e, (f) => Math.hypot(f.pos.x - x, f.pos.z - z) < r + 0.4, dd, 1.5, x, z);
+      for (let k = 1; k <= 4; k++) later(k * 0.55, () => { if (!e.dead) for (const f of brFighterTargets(e)) if (Math.hypot(f.pos.x - x, f.pos.z - z) < r + 0.4) brDealFromBot(e, f, 1, { knock: 0, st: fire }); });
+    } });
   } else if (w === 'pet') {
     for (let i = 0; i < 3; i++) { const aa = a + rand(-0.3, 0.3), s = rand(15, 19); shot({ kind: 'fizz', vx: Math.sin(aa) * s, vz: Math.cos(aa) * s, r: rand(0.14, 0.24), dmg: dmg(4), life: 0.34, knock: 0.8, y: 0.9 }); }
     AudioSys.sfx('spray', e.pos.x);
   } else {
-    const [kind, r, speed, base, bounce, life] = { bola: ['ball', 0.28, 22, 17, 2, 0.9], controle: ['pad', 0.3, 21, 16, 0, 0.45], raquete: ['tennisball', 0.2, 20, 15, 3, 1], frango: ['chicken', 0.28, 19, 9, 0, 1] }[w] || ['pebble', 0.2, 18, 10, 0, 1];
-    const n = sp ? 3 : 1;
-    for (let i = 0; i < n; i++) { const aa = a + (i - (n - 1) / 2) * 0.16; shot({ kind, r, vx: Math.sin(aa) * speed, vz: Math.cos(aa) * speed, dmg: dmg(sp ? Math.round(base * 1.3) : base), bounce, life, knock: 2.5, poison: w === 'frango' }); }
-    AudioSys.sfx(w === 'bola' ? 'kick' : 'shoot', e.pos.x);
+    const [kind, r, speed, base, bounce, life] = { bola: ['ball', 0.28, 22, 17, 2, 0.9], controle: ['pad', 0.3, 21, 16, 0, 0.45], raquete: ['tennisball', 0.2, 20, 15, 3, 1], frango: ['chicken', 0.28, 19, 9, 0, 1], flor: ['fireball', 0.26, 17, 11, 1, 1.15], placa: ['board', 0.3, 18, 15, 0, 0.6] }[w] || ['pebble', 0.2, 18, 10, 0, 1];
+    const n = sp ? (w === 'placa' ? 2 : 3) : 1, st = w === 'flor' ? { burn: 3, burnDps: sp ? 9 : 6 } : w === 'placa' ? { shock: 2.5, shockDps: sp ? 10 : 6 } : null;
+    for (let i = 0; i < n; i++) { const aa = a + (i - (n - 1) / 2) * (w === 'placa' ? 0.3 : 0.16); shot({ kind, r, vx: Math.sin(aa) * speed, vz: Math.cos(aa) * speed, dmg: dmg(sp ? Math.round(base * 1.3) : base), bounce, life, knock: 2.5, poison: w === 'frango', st }); }
+    AudioSys.sfx(w === 'bola' ? 'kick' : w === 'flor' ? 'fireball' : w === 'placa' ? 'zap' : 'shoot', e.pos.x);
   }
   b.atkCd = (BR_BOT_CD[w] || 0.8) * rand(1, 1.45) / (0.7 + b.skill * 0.3);
   if (sp) b.spCd = rand(5, 8);
@@ -310,7 +324,7 @@ function brBotProjHits(pr) {
     const dx = f.pos.x - pr.x, dz = f.pos.z - pr.z, rr = (f.r || 0.5) * 0.85 + pr.r;
     if (dx * dx + dz * dz >= rr * rr) continue;
     pr.hit.add(f);
-    const st = pr.poison ? { poison: 3, poisonDps: 5, stun: 0.6 } : null;
+    const st = pr.st || (pr.poison ? { poison: 3, poisonDps: 5, stun: 0.6 } : null);
     if (brDealFromBot(e, f, pr.dmg, { knock: pr.knock, fromX: pr.x - pr.vx * 0.05, fromZ: pr.z - pr.vz * 0.05, st })) {
       burst(pr.x, pr.y, pr.z, pr.kind === 'fizz' ? ['#7a4419', '#f6ead2'] : '#ffffff', 3, 2.5, 0.12, 0.25);
       if (pr.pierce-- <= 0) { pr.dead = true; break; }
@@ -320,11 +334,12 @@ function brBotProjHits(pr) {
 // Crowd control on bots follows the same caps as on heroes (from updateEnemy, before the bot acts).
 function brCapStatus(e, dt) {
   const st = e.st, now = game.time;
-  const req = Math.max(st.stun, st.embarrass, st.food);
+  const req = Math.max(st.stun, st.embarrass, st.food, st.glitch || 0);
   if (req > 0 && now >= (e.brStunEnd || 0) && now >= (e.brImmune || 0)) { e.brStunEnd = now + Math.min(BR_STUN_MAX, req); e.brImmune = now + BR_STUN_IMMUNE; }
   st.stun = Math.max(0, (e.brStunEnd || 0) - now); st.embarrass = 0; st.food = Math.min(st.food, st.stun);
   st.slowAmt = Math.min(st.slowAmt, BR_SLOW_MAX); st.slow = Math.min(st.slow, 2.5);
-  st.burnDps = Math.min(st.burnDps, BR_DOT_MAX); st.poisonDps = Math.min(st.poisonDps, BR_DOT_MAX);
+  st.burnDps = Math.min(st.burnDps, BR_DOT_MAX); st.poisonDps = Math.min(st.poisonDps, BR_DOT_MAX); st.shockDps = Math.min(st.shockDps || 0, BR_DOT_MAX);
+  st.glitch = Math.min(st.glitch || 0, st.stun);
   const l = Math.hypot(e.kb.x, e.kb.z); if (l > BR_KNOCK_MAX) { e.kb.x *= BR_KNOCK_MAX / l; e.kb.z *= BR_KNOCK_MAX / l; }
 }
 // A bot fell (killEnemyFx on every machine; the authority announces it and drops its loot).

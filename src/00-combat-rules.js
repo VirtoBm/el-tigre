@@ -11,7 +11,8 @@ function ricochetVelocity(vx, vz, nx, nz, remaining) {
 }
 
 // Hero powers where the hero stands still for the whole effect also lock the player's movement.
-const MOVEMENT_LOCKING_SPECIALS = ['var', 'embarrass'];
+// Matheus spins in place to aim the sun ray, so he stands still too.
+const MOVEMENT_LOCKING_SPECIALS = ['var', 'embarrass', 'sunray', 'guitar'];
 function specialLocksMovement(kind, remaining) {
   return remaining > 0 && MOVEMENT_LOCKING_SPECIALS.includes(kind);
 }
@@ -64,4 +65,27 @@ function layerRenderOffset(view, layer, depth = POOL_DEPTH) {
 const AIR = { drain: 1 / 9, refill: 1 / 1.4 };
 function stepAir(air, deep, dt) {
   return deep ? Math.max(0, air - AIR.drain * dt) : Math.min(1, air + AIR.refill * dt);
+}
+
+// ---- Shadow Pedro's circuit board: a boomerang that flies out on one side and comes back on the other ----
+// `u` runs 0 → 1 over the flight; `f` is the distance ahead of the launch point, `s` the sideways offset
+// (positive = the thrower's right when `sign` is 1). Out along the right, back along the left: a closed loop.
+const CIRCUIT_PATH = { len: 7.6, width: 2.5, dur: 1.05 };
+function circuitBoardPoint(u, sign = 1, o = CIRCUIT_PATH) {
+  const k = Math.max(0, Math.min(1, u));
+  return { f: o.len * Math.sin(Math.PI * k), s: sign * o.width * Math.sin(2 * Math.PI * k) };
+}
+
+// ---- Luigi's green shells: `n` directions evenly spread around the circle, the first one where he faces ----
+function shellDirections(face, n = 5) {
+  return Array.from({ length: n }, (_, i) => {
+    const a = face + i * 2 * Math.PI / n;
+    return { angle: a, x: Math.sin(a), z: Math.cos(a) };
+  });
+}
+
+// ---- Matheus' sun ray: does the reflected beam (from the bald head, along `angle`) touch a circle? ----
+function beamHits(px, pz, angle, len, width, ex, ez, er) {
+  const bx = px + Math.sin(angle) * len, bz = pz + Math.cos(angle) * len;
+  return segmentDistance(ex, ez, px, pz, bx, bz) <= width + er;
 }

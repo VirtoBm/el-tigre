@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        // No extra hardware layer: it makes every WebGL frame go through one more off-screen copy.
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);

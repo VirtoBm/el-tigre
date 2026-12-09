@@ -5,7 +5,7 @@
 const HUB_CAM_OFF = new THREE.Vector3(0, 35, 24.5);
 const HUB_THEME = { name: 'Pátio de Treino', tiles: ['#d9ab7b', '#c69466'], accent: '#a8473a', walls: ['#f6e7c8', '#f2c14e', '#e9a07a', '#fff1d0', '#a7c957', '#f4978e'] };
 const HUB_SPAWN = { x: 0, z: 2.4 };
-const HUB_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber'];
+const HUB_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber', 'luigi', 'shadowpedro', 'matheus'];
 const HUB_UPGRADE_X = [-8.6, -5.8, -3.0, 3.0, 5.8, 8.6];
 const HUB_DUMMY = { x: 7.6, z: -7.2 };
 const HUB_RADIO = { x: -4.7, z: 2.4 };
@@ -59,6 +59,7 @@ function brazier(x, z) {
   mk(CYL(0.42, 0.25, 0.3, 10), '#6b4226', 0, 1.2, 0, g);
   const flame = mk(CONE(0.3, 0.75, 7), M('#ff9f1c', { emissive: '#ff6b00', emissiveIntensity: 1.2 }), 0, 1.72, 0, g, false);
   const core = mk(CONE(0.16, 0.45, 6), M('#ffe066', { emissive: '#ffd166', emissiveIntensity: 1.3 }), 0, 1.62, 0, g, false);
+  flame.userData.live = core.userData.live = true; bakeStatic(g);
   world.animated.push((t, dt) => {
     const k = Math.sin(t * 13 + x * 3 + z) * 0.12;
     flame.scale.set(1 - k * 0.5, 1 + k, 1 - k * 0.5); core.scale.y = 1 - k;
@@ -67,7 +68,7 @@ function brazier(x, z) {
   addCircle(x, z, 0.42);
 }
 function buildHubPath() {
-  const g = world.group, len = 16, cz = -D + len / 2;
+  const g = new THREE.Group(), len = 16, cz = -D + len / 2; world.group.add(g);
   mk(BOX(2.6, 0.05, len), '#8c2f39', 0, 0.03, cz, g, false);
   for (const s of [-1, 1]) mk(BOX(0.16, 0.06, len), '#e0a943', s * 1.38, 0.035, cz, g, false);
   const arrow = M('#ffd166', { emissive: '#ffb703', emissiveIntensity: 0.55 });
@@ -75,6 +76,7 @@ function buildHubPath() {
     const bar = mk(BOX(0.95, 0.04, 0.18), arrow, s * 0.32, 0.07, z, g, false);
     bar.rotation.y = s * 0.7;
   }
+  bakeStatic(g);
   for (const z of [-8.6, -3.6, 1.2]) for (const s of [-1, 1]) brazier(s * 2.4, z);
 }
 function buildPiggyBank() {
@@ -93,7 +95,7 @@ function buildPiggyBank() {
   part('box', '#3b2a1a', 0.5, 0.06, 0.12, 0, 0.82, 0, body);
   const coin = part('cyl', M('#ffd166', { metalness: 0.6, roughness: 0.3 }), 0.2, 0.04, 0.2, 0, 0.98, 0, body); coin.rotation.x = Math.PI / 2;
   const tail = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 6, 12, 4.8), M(pink)); tail.position.set(0, 0.15, -1.1); body.add(tail);
-  return g;
+  return bakeStatic(g);
 }
 function upgradeItemMesh(id) {
   const g = new THREE.Group();
@@ -118,7 +120,7 @@ function upgradeItemMesh(id) {
   } else if (id === 'trompo') {
     const top = trompoMesh(); top.scale.setScalar(1.2); g.add(top);
   }
-  return g;
+  return bakeStatic(g);
 }
 function weaponDisplay(id) {
   const g = new THREE.Group();
@@ -128,7 +130,7 @@ function weaponDisplay(id) {
   else if (id === 'vara') { weapon.rotation.set(-1.15, 0, 0); weapon.scale.setScalar(0.85); weapon.position.set(0, -0.55, -0.45); }
   else { weapon.rotation.x = -Math.PI / 2; weapon.scale.multiplyScalar(1.1); weapon.position.y = -0.42; }
   g.add(weapon);
-  return g;
+  return bakeStatic(g);
 }
 
 // ---------- heroes ----------
@@ -145,28 +147,29 @@ function animateStatue(statue, t) {
   if (id === 'japa') animJapa(rig, 0.6, ph * 1.6);
   else if (id === 'bruno') animSamba(rig, 0.35, ph * 1.4);
   else if (id === 'thiagao') animThiagao(rig, 0.2, ph);
-  else animKid(rig, id === 'vitao' ? 0.1 : 0.15, ph * (id === 'vitao' ? 0.6 : 1.2));
+  else animHero(id, rig, id === 'vitao' ? 0.1 : 0.15, ph * (id === 'vitao' ? 0.6 : 1.2));
   rig.head.rotation.y = Math.sin(t * 0.9 + statue.phase) * 0.25;
 }
 function heroStationHtml(id, near) {
   const hero = HEROES[id], selected = meta.hero === id, w = WEAPONS[HERO_WEAPON_AFFINITY[id]];
   const badge = selected ? '<span class="pill">EM CAMPO</span>' : '';
   if (!near) return `${badge}${hero.name}`;
-  return `<span class="ic">${HERO_POWER_ICON[id]}</span><b>${hero.name}</b><div class="st-desc">${hero.desc}</div><div class="st-aff">Afinidade: ${w.icon} ${w.name} · +${Math.round(WEAPON_AFFINITY_BONUS * 100)}% dano básico</div>${selected ? badge : keyHint('escolher')}`;
+  return `<span class="ic">${HERO_POWER_ICON[id]}</span><b>${hero.name}</b><div class="st-desc">${hero.desc}</div><div class="st-aff">Afinidade: ${w.icon} ${w.name} · +${Math.round(WEAPON_AFFINITY_BONUS * 100)}% dano básico</div>${selected ? `${badge} ${keyHint('ver visual')}` : keyHint('ver e escolher')}`;
 }
 function buildHeroGallery() {
   HUB_HERO_ORDER.forEach((id, i) => {
-    // Eight pedestals end just north-west of the first Cofrinho table, so no hero station is shadowed by it.
-    const x = -12.7, z = -6.6 + i * 2.0;
+    // Eleven pedestals in one column along the west wall; the last ends just north-west of the first Cofrinho table.
+    const x = -12.7, z = -9.0 + i * 1.64;
     const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);
-    mk(CYL(0.84, 0.92, 0.45, 18), '#e9dcc3', 0, 0.225, 0, g);
-    mk(CYL(0.86, 0.86, 0.06, 18), '#d4a017', 0, 0.47, 0, g);
-    const glow = new THREE.Mesh(ringGeo, basicMat('#ffd166', 0.3)); glow.userData.ownMat = true; glow.scale.setScalar(0.78); glow.position.y = 0.52; g.add(glow);
-    const holder = new THREE.Group(); holder.position.y = 0.5; holder.rotation.y = 1.05; g.add(holder);
-    addCircle(x, z, 0.9);
+    mk(CYL(0.7, 0.77, 0.45, 18), '#e9dcc3', 0, 0.225, 0, g);
+    mk(CYL(0.72, 0.72, 0.06, 18), '#d4a017', 0, 0.47, 0, g);
+    const glow = new THREE.Mesh(ringGeo, basicMat('#ffd166', 0.3)); glow.userData.ownMat = true; glow.scale.setScalar(0.66); glow.position.y = 0.52; g.add(glow);
+    const holder = new THREE.Group(); holder.position.y = 0.5; holder.rotation.y = 1.05; holder.userData.live = true; g.add(holder);
+    bakeStatic(g);
+    addCircle(x, z, 0.76);
     hub.heroStatues[id] = { id, group: g, holder, glow, rig: null, phase: i * 0.9 };
     buildHeroStatue(id);
-    addStation({ kind: 'hero', id, x, z, ax: x + 1.75, az: z, r: 2.05, labelY: 3.3, pick: g, html: (near) => heroStationHtml(id, near), action: () => chooseHubHero(id) });
+    addStation({ kind: 'hero', id, x, z, ax: x + 1.6, az: z, r: 1.7, labelY: 3.3, pick: g, html: (near) => heroStationHtml(id, near), action: () => openHeroPick(id) });
   });
   world.animated.push((t) => {
     for (const id in hub.heroStatues) {
@@ -175,11 +178,6 @@ function buildHeroGallery() {
       statue.glow.material.opacity = meta.hero === id ? 0.65 + Math.sin(t * 4) * 0.25 : 0.25;
     }
   });
-}
-function chooseHubHero(id) {
-  if (meta.hero === id) { toast(`${HERO_POWER_ICON[id]} ${HEROES[id].name} já está em campo.`, 1.6); return; }
-  meta.hero = id; saveMeta();
-  swapHubLoadout(`${HERO_POWER_ICON[id]} ${HEROES[id].name} entrou em campo!`);
 }
 
 // ---------- weapons ----------
@@ -191,18 +189,20 @@ function weaponStationHtml(id, near) {
 }
 function buildArsenal() {
   Object.keys(WEAPONS).forEach((id, i) => {
-    const x = 12.7, z = -5.5 + i * 2.0;
+    // Eleven stands in one column along the east wall.
+    const x = 12.7, z = -9.0 + i * 1.7;
     const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);
-    mk(BOX(1.0, 0.9, 1.0), '#7a4a2a', 0, 0.45, 0, g);
-    mk(BOX(1.1, 0.08, 1.1), '#d4a017', 0, 0.93, 0, g);
-    for (const s of [-1, 1]) mk(BOX(0.08, 1.9, 0.08), '#5a3620', s * 0.42, 1.4, -0.42, g);
-    mk(BOX(0.92, 0.08, 0.08), '#5a3620', 0, 2.35, -0.42, g);
+    mk(BOX(0.95, 0.9, 0.95), '#7a4a2a', 0, 0.45, 0, g);
+    mk(BOX(1.05, 0.08, 1.05), '#d4a017', 0, 0.93, 0, g);
+    for (const s of [-1, 1]) mk(BOX(0.08, 1.9, 0.08), '#5a3620', s * 0.4, 1.4, -0.4, g);
+    mk(BOX(0.88, 0.08, 0.08), '#5a3620', 0, 2.35, -0.4, g);
     const glow = new THREE.Mesh(ringGeo, basicMat('#ffd166', 0.3)); glow.userData.ownMat = true; glow.scale.setScalar(0.5); glow.position.y = 0.98; g.add(glow);
-    const holder = new THREE.Group(); holder.position.y = 1.6; g.add(holder);
+    const holder = new THREE.Group(); holder.position.y = 1.6; holder.userData.live = true; g.add(holder);
+    bakeStatic(g);
     holder.add(noShadow(weaponDisplay(id)));
     addCircle(x, z, 0.62);
     hub.weaponStands[id] = { holder, glow, phase: i };
-    addStation({ kind: 'weapon', id, x, z, ax: x - 1.55, az: z, r: 1.95, labelY: 2.8, pick: g, html: (near) => weaponStationHtml(id, near), action: () => chooseHubWeapon(id) });
+    addStation({ kind: 'weapon', id, x, z, ax: x - 1.55, az: z, r: 1.75, labelY: 2.8, pick: g, html: (near) => weaponStationHtml(id, near), action: () => chooseHubWeapon(id) });
   });
   world.animated.push((t) => {
     for (const id in hub.weaponStands) {
@@ -256,9 +256,10 @@ function buildCofrinho() {
     const g = new THREE.Group(); g.position.set(x, 0, z); world.group.add(g);
     mk(CYL(0.62, 0.7, 0.85, 14), '#8c5a3c', 0, 0.425, 0, g);
     mk(CYL(0.72, 0.66, 0.1, 14), '#f6e7c8', 0, 0.9, 0, g);
-    const item = noShadow(upgradeItemMesh(u.id)); item.position.y = 1.35; g.add(item);
+    const item = noShadow(upgradeItemMesh(u.id)); item.position.y = 1.35; item.userData.live = true; g.add(item);
     const pips = [];
-    for (let k = 0; k < u.max; k++) { const a = (k - (u.max - 1) / 2) * 0.32; pips.push(mk(SPH(0.075, 8, 6), '#4a3628', Math.sin(a) * 0.7, 0.62, Math.cos(a) * 0.7, g)); }
+    for (let k = 0; k < u.max; k++) { const a = (k - (u.max - 1) / 2) * 0.32; const pip = mk(SPH(0.075, 8, 6), '#4a3628', Math.sin(a) * 0.7, 0.62, Math.cos(a) * 0.7, g); pip.userData.live = true; pips.push(pip); }
+    bakeStatic(g);
     addCircle(x, z, 0.72);
     hub.upgradeItems[u.id] = { item, pips, phase: i };
     addStation({ kind: 'upgrade', id: u.id, x, z, ax: x, az: z - 1.5, r: 1.95, labelY: 2.35, nearAnchor: x < 0 ? 'left' : 'right', nearY: 1.3, pick: g, html: (near) => upgradeHtml(u, near), action: () => buyHubUpgrade(u) });
@@ -309,7 +310,8 @@ function buildWardrobe() {
   });
   mk(CYL(0.75, 0.8, 0.25, 16), '#e9dcc3', 0, 0.125, 0.45, g);
   mk(CYL(0.77, 0.77, 0.05, 16), '#d4a017', 0, 0.26, 0.45, g);
-  const holder = new THREE.Group(); holder.position.set(0, 0.27, 0.45); g.add(holder);
+  const holder = new THREE.Group(); holder.position.set(0, 0.27, 0.45); holder.userData.live = true; g.add(holder);
+  bakeStatic(g);
   addBox(x, z - 0.5, 1.45, 0.25); addCircle(x, z + 0.45, 0.8);
   hub.wardrobe = { holder, rig: null };
   buildMannequin();
@@ -334,6 +336,8 @@ function buildRadioProp() {
   const ant = new THREE.Group(); ant.position.set(0.42, 0.66, -0.1); ant.rotation.z = -0.5; radio.add(ant);
   mk(CYL(0.012, 0.012, 1.1, 6), '#c9c9c9', 0, 0.55, 0, ant, false); mk(SPH(0.03, 6, 5), '#c9c9c9', 0, 1.12, 0, ant, false);
   const led = mk(SPH(0.03, 6, 5), M('#ff3b30', { emissive: '#ff3b30', emissiveIntensity: 0.9 }), 0.44, 0.52, 0.19, radio, false);
+  needle.userData.live = led.userData.live = ant.userData.live = radio.userData.live = true;
+  bakeStatic(radio); bakeStatic(g);
   addCircle(x, z, 0.62);
   world.animated.push((t, dt) => {
     const on = AudioSys.radioOn && AudioSys.radio, lvl = on ? AudioSys.radioLevel : 0;
@@ -432,7 +436,7 @@ function buildPhasePad(phase, i, n) {
   const ring = new THREE.Mesh(ringGeo, holoMat(col, 0.85)); ring.userData.ownMat = true; ring.scale.setScalar(1.05); ring.position.y = 0.53; g.add(ring);
   const disc = new THREE.Mesh(circGeo, holoMat(col, 0.2)); disc.userData.ownMat = true; disc.position.y = 0.52; g.add(disc);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 3.6, 20, 1, true), holoMat(col, status === 'soon' ? 0.05 : 0.1)); beam.userData.ownMat = true; beam.position.y = 2.3; g.add(beam);
-  const holder = new THREE.Group(); holder.position.y = 0.95; g.add(holder);
+  const holder = new THREE.Group(); holder.position.y = 0.95; holder.userData.live = true; g.add(holder);
   const mat = holoMat(col, status === 'soon' ? 0.32 : 0.6);
   holder.add(hologramize(phaseHologramModel(phase), mat));
   if (status === 'locked') {
@@ -440,8 +444,10 @@ function buildPhasePad(phase, i, n) {
     part('box', M('#ffd166', { metalness: 0.6, roughness: 0.35 }), 0.5, 0.42, 0.18, 0, 0, 0, lock);
     const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.05, 6, 14, Math.PI), M('#d9d9d9', { metalness: 0.8, roughness: 0.3 })); shackle.position.y = 0.2; lock.add(shackle);
     part('box', '#3b2a1a', 0.07, 0.14, 0.02, 0, -0.04, 0.1, lock);
+    lock.userData.live = true; bakeStatic(lock);
     hub.pads.push({ lock });
   }
+  bakeStatic(g);
   addCircle(x, z, 1.35);
   const pad = { phase, status, x, z, col, holder, ring, beam, mat, i };
   hub.pads.push(pad);
@@ -449,7 +455,7 @@ function buildPhasePad(phase, i, n) {
   st.label.el.classList.add('phase-' + status); st.phase = phase; st.status = status;
 }
 function warpWalls() {
-  const g = world.group, wall = '#3d3561', trim = '#272140', glow = M('#4cc9f0', { emissive: '#4cc9f0', emissiveIntensity: 0.9 });
+  const g = new THREE.Group(), wall = '#3d3561', trim = '#272140', glow = M('#4cc9f0', { emissive: '#4cc9f0', emissiveIntensity: 0.9 }); world.group.add(g);
   const northZ = -D - 1.9, sideX = W + 1.9, h = 5.2;
   mk(BOX(2 * W + 4.4, h, 1.2), wall, 0, h / 2, northZ, g);
   for (const s of [-1, 1]) mk(BOX(1.2, h, 2 * D + 4.4), wall, s * sideX, h / 2, 0.4, g);
@@ -457,6 +463,7 @@ function warpWalls() {
   for (const s of [-1, 1]) mk(BOX(0.2, 0.14, 2 * D + 4.4), glow, s * (sideX - 0.62), h - 0.4, 0.4, g, false);
   for (let x = -W; x <= W; x += 4) mk(BOX(0.7, h, 0.35), trim, x, h / 2, northZ + 0.7, g);
   for (const s of [-1, 1]) for (let z = -D + 2; z <= D; z += 4.4) mk(BOX(0.35, h, 0.7), trim, s * (sideX - 0.7), h / 2, z, g);
+  bakeStatic(g);
 }
 function buildWarpCenter() {
   const g = world.group;
@@ -474,6 +481,7 @@ function buildWarpDoor() {
   mk(BOX(3.2, 3.4, 0.1), '#d9ab7b', 0, 1.7, 0.2, g, false);
   const arrow = M('#ffd166', { emissive: '#ffb703', emissiveIntensity: 0.55 });
   for (const s of [-1, 1]) mk(BOX(0.8, 0.04, 0.16), arrow, s * 0.27, 0.07, -1.6, g, false).rotation.y = -s * 0.7;
+  bakeStatic(g);
   addStation({ kind: 'door', id: 'patio', x: 0, z: D - 0.6, lx: 0, lz: D + 0.6, ax: 0, az: D - 0.3, r: 0, labelY: 4.4, pick: g, html: () => '🏠 Voltar ao pátio' });
 }
 function buildWarpRoom() {
@@ -593,7 +601,7 @@ function switchHubRoom(mode) {
 
 // Lightweight colonial courtyard walls (the hub camera sees the whole yard, so full facades would be costly).
 function hubWalls() {
-  const g = world.group, wall = '#f1d8a6', trim = '#a8473a', roof = '#b5523b';
+  const g = new THREE.Group(), wall = '#f1d8a6', trim = '#a8473a', roof = '#b5523b'; world.group.add(g);
   const northZ = -D - 1.9, sideX = W + 1.9, h = 5.2;
   mk(BOX(2 * W + 4.4, h, 1.2), wall, 0, h / 2, northZ, g);
   for (const s of [-1, 1]) mk(BOX(1.2, h, 2 * D + 4.4), wall, s * sideX, h / 2, 0.4, g);
@@ -612,6 +620,7 @@ function hubWalls() {
     mk(BOX(1.2, 1.6, 0.12), '#4a3326', x, 3.2, northZ + 0.62, g, false);
     mk(BOX(1.45, 0.16, 0.25), '#fff4d6', x, 4.08, northZ + 0.68, g, false);
   }
+  bakeStatic(g);
 }
 
 // ---------- assembly ----------
@@ -677,8 +686,10 @@ function quickStartPhase() {
 
 // ---------- input & per-frame update ----------
 function stationFromRay(ray) {
-  const hit = ray.intersectObjects(hub.pickables, true).find((h) => h.object.userData.station);
-  return hit ? hit.object.userData.station : null;
+  // Baked scenery meshes are added after the station is tagged, so look up the tag on their parents too.
+  const stationOf = (o) => { for (; o; o = o.parent) if (o.userData.station) return o.userData.station; return null; };
+  for (const h of ray.intersectObjects(hub.pickables, true)) { const st = stationOf(h.object); if (st) return st; }
+  return null;
 }
 // Touch: tap a station to walk to it and use it, or tap/drag on the floor to walk there.
 function hubTouchAt(x, y, first) {
@@ -774,4 +785,4 @@ $('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop, lobby, lobbyEmote, brApplyWin, brDeclareWinner };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner };
