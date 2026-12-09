@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-hub-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ buyMetaUpgrade, applySkinStation, skinStationAction })`);
+const rules = vm.runInNewContext(`${source}\n({ buyMetaUpgrade, applySkinStation, skinStationAction, heroPickAction, applyHeroPick })`);
 const vitamina = { id: 'forca', max: 2, cost: (level) => 15 + level * 12 };
 const idol = { id: 'idol', cost: 120 };
 
@@ -39,4 +39,20 @@ test('wardrobe keeps locked skins locked without enough marbles', () => {
   assert.equal(rules.applySkinStation(meta, 'jorgito', idol), 'poor');
   assert.equal(meta.unlockedSkins.idol, undefined);
   assert.equal(rules.skinStationAction(meta, 'vitao', undefined), 'none');
+});
+test('character select popup picks the hero with the chosen look, buying it when needed', () => {
+  const meta = { canicas: 130, hero: 'jorgito', unlockedSkins: {}, equippedSkins: {} };
+  assert.equal(rules.heroPickAction(meta, 'jorgito', null), 'same');
+  assert.equal(rules.heroPickAction(meta, 'japa', null), 'choose');
+  assert.equal(rules.applyHeroPick(meta, 'jorgito', idol), 'buy');
+  assert.deepEqual({ canicas: meta.canicas, hero: meta.hero, skin: meta.equippedSkins.jorgito, owned: meta.unlockedSkins.idol }, { canicas: 10, hero: 'jorgito', skin: 'idol', owned: true });
+  assert.equal(rules.heroPickAction(meta, 'jorgito', idol), 'same');
+  // back to the normal look: no cost
+  assert.equal(rules.applyHeroPick(meta, 'jorgito', null), 'choose');
+  assert.equal(meta.equippedSkins.jorgito, 'base');
+  // another hero keeps its own look; a locked look without marbles changes nothing
+  assert.equal(rules.applyHeroPick(meta, 'japa', { id: 'piscina', cost: 100 }), 'poor');
+  assert.deepEqual({ canicas: meta.canicas, hero: meta.hero }, { canicas: 10, hero: 'jorgito' });
+  assert.equal(rules.applyHeroPick(meta, 'japa', null), 'choose');
+  assert.deepEqual({ hero: meta.hero, japa: meta.equippedSkins.japa, jorgito: meta.equippedSkins.jorgito }, { hero: 'japa', japa: 'base', jorgito: 'base' });
 });

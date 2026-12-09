@@ -25,4 +25,19 @@ function applySkinStation(meta, hero, skin) {
   } else if (action === 'equip') meta.equippedSkins[hero] = skin.id;
   else if (action === 'unequip') meta.equippedSkins[hero] = 'base';
   return action;
+}// Character select popup: what the confirm button does for a hero and the look picked in it.
+// skin is null for the hero's normal look, otherwise { id, cost }.
+function heroPickAction(meta, hero, skin) {
+  const skinId = skin ? skin.id : 'base';
+  if (skin && !meta.unlockedSkins?.[skin.id]) return meta.canicas >= skin.cost ? 'buy' : 'poor';
+  return meta.hero === hero && (meta.equippedSkins?.[hero] || 'base') === skinId ? 'same' : 'choose';
+}
+function applyHeroPick(meta, hero, skin) {
+  const action = heroPickAction(meta, hero, skin);
+  if (action === 'poor') return action;
+  if (action === 'buy') { meta.canicas -= skin.cost; meta.unlockedSkins[skin.id] = true; }
+  meta.hero = hero;
+  meta.equippedSkins ||= {};
+  meta.equippedSkins[hero] = skin ? skin.id : 'base';
+  return action;
 }

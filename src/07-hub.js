@@ -152,7 +152,7 @@ function heroStationHtml(id, near) {
   const hero = HEROES[id], selected = meta.hero === id, w = WEAPONS[HERO_WEAPON_AFFINITY[id]];
   const badge = selected ? '<span class="pill">EM CAMPO</span>' : '';
   if (!near) return `${badge}${hero.name}`;
-  return `<span class="ic">${HERO_POWER_ICON[id]}</span><b>${hero.name}</b><div class="st-desc">${hero.desc}</div><div class="st-aff">Afinidade: ${w.icon} ${w.name} · +${Math.round(WEAPON_AFFINITY_BONUS * 100)}% dano básico</div>${selected ? badge : keyHint('escolher')}`;
+  return `<span class="ic">${HERO_POWER_ICON[id]}</span><b>${hero.name}</b><div class="st-desc">${hero.desc}</div><div class="st-aff">Afinidade: ${w.icon} ${w.name} · +${Math.round(WEAPON_AFFINITY_BONUS * 100)}% dano básico</div>${selected ? `${badge} ${keyHint('ver visual')}` : keyHint('ver e escolher')}`;
 }
 function buildHeroGallery() {
   HUB_HERO_ORDER.forEach((id, i) => {
@@ -166,7 +166,7 @@ function buildHeroGallery() {
     addCircle(x, z, 0.76);
     hub.heroStatues[id] = { id, group: g, holder, glow, rig: null, phase: i * 0.9 };
     buildHeroStatue(id);
-    addStation({ kind: 'hero', id, x, z, ax: x + 1.6, az: z, r: 1.7, labelY: 3.3, pick: g, html: (near) => heroStationHtml(id, near), action: () => chooseHubHero(id) });
+    addStation({ kind: 'hero', id, x, z, ax: x + 1.6, az: z, r: 1.7, labelY: 3.3, pick: g, html: (near) => heroStationHtml(id, near), action: () => openHeroPick(id) });
   });
   world.animated.push((t) => {
     for (const id in hub.heroStatues) {
@@ -175,11 +175,6 @@ function buildHeroGallery() {
       statue.glow.material.opacity = meta.hero === id ? 0.65 + Math.sin(t * 4) * 0.25 : 0.25;
     }
   });
-}
-function chooseHubHero(id) {
-  if (meta.hero === id) { toast(`${HERO_POWER_ICON[id]} ${HEROES[id].name} já está em campo.`, 1.6); return; }
-  meta.hero = id; saveMeta();
-  swapHubLoadout(`${HERO_POWER_ICON[id]} ${HEROES[id].name} entrou em campo!`);
 }
 
 // ---------- weapons ----------

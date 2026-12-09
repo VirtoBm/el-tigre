@@ -937,6 +937,7 @@ function frame(now) {
   updateExits(dt, game.time, game.cleared);
   if (game.state !== 'pause' && game.state !== 'modal') { updateParticles(gdt); updateFx(gdt); }
   updateTouchUI(); powerIntroFrame();
+  if (heroPick.open) updateHeroPick(dt);
   updateCamera(dt); updateFloaters(dt); updateLabels(); updateHUD(dt); updateHubHud(dt);
   if (XR.on) xrRender(dt); else renderer.render(scene, camera);
   clearPressed();
