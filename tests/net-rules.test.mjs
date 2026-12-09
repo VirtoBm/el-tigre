@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ NET_MAX_PLAYERS, makeRoomCode, normalizeRoomCode, validRoomCode, joinRoster, applyPick, rosterValid, coopHpScale, coopWaveScale, exitVote, EXIT_WAIT })`);
+const rules = vm.runInNewContext(`${source}\n({ NET_MAX_PLAYERS, makeRoomCode, normalizeRoomCode, validRoomCode, joinRoster, applyPick, rosterValid, coopHpScale, coopWaveScale, exitVote, EXIT_WAIT, LOBBY_EMOTES })`);
 
 test('room codes use 5 unambiguous characters and survive sloppy typing', () => {
   for (let i = 0; i < 50; i++) assert.ok(rules.validRoomCode(rules.makeRoomCode()));
@@ -36,6 +36,22 @@ test('a hero or weapon held by someone else cannot be picked', () => {
   assert.equal(rules.applyPick(roster, 'a', { hero: 'japa' }).ok, true, 'keeping your own pick is fine');
   assert.equal(rules.applyPick(roster, 'a', { weapon: 'espada' }).reason, 'invalid');
   assert.ok(rules.rosterValid(roster));
+});
+
+test('ready flags and lobby emotes ride on the same pick, emotes counted so repeats still play', () => {
+  const roster = [];
+  rules.joinRoster(roster, { id: 'a', name: 'Ana', hero: 'japa', weapon: 'lata' });
+  assert.equal(rules.applyPick(roster, 'a', { ready: true }).ok, true);
+  assert.equal(roster[0].ready, true);
+  rules.applyPick(roster, 'a', { ready: 'sim' });
+  assert.equal(roster[0].ready, true, 'only a real boolean changes the flag');
+  rules.applyPick(roster, 'a', { em: 'dance' });
+  rules.applyPick(roster, 'a', { em: 'dance' });
+  assert.deepEqual({ em: roster[0].em, n: roster[0].emn }, { em: 'dance', n: 2 });
+  rules.applyPick(roster, 'a', { em: 'moonwalk' });
+  assert.deepEqual({ em: roster[0].em, n: roster[0].emn }, { em: 'dance', n: 2 }, 'unknown emotes are ignored');
+  assert.ok(rules.LOBBY_EMOTES.includes('wave'));
+  assert.equal(roster[0].hero, 'japa', 'a pick without hero or weapon keeps them');
 });
 
 test('co-op scaling grows with the party', () => {

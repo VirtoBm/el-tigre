@@ -413,8 +413,8 @@ function collectReward(rw) {
 const Menu = {
   items: [], idx: 0, onBack: null, repeatT: 0, lockT: 0, horizontal: false,
   get active() { return !$('modal').classList.contains('hidden'); },
-  open(html, { actions = {}, onBack = null, focus = 0, lock = 0, horizontal = false } = {}) {
-    const m = $('modal'); m.innerHTML = html; m.classList.remove('hidden', 'show'); void m.offsetWidth; m.classList.add('show');
+  open(html, { actions = {}, onBack = null, focus = 0, lock = 0, horizontal = false, cls = '' } = {}) {
+    const m = $('modal'); m.innerHTML = html; m.classList.remove('hidden', 'show'); m.classList.toggle('lobby', cls === 'lobby'); void m.offsetWidth; m.classList.add('show');
     this.onBack = onBack; this.lockT = lock; this.horizontal = horizontal; this.repeatT = 0.25; this.actions = actions;
     this.items = [...m.querySelectorAll('[data-nav]')];
     this.items.forEach((it, i) => {
@@ -427,7 +427,7 @@ const Menu = {
     AudioSys.setMuffle(true);
     mouse.left = mouse.right = false;
   },
-  close() { $('modal').classList.add('hidden'); this.items = []; this.onBack = null; AudioSys.setMuffle(false); mouse.left = mouse.right = false; },
+  close() { $('modal').classList.add('hidden'); $('modal').classList.remove('lobby'); this.items = []; this.onBack = null; AudioSys.setMuffle(false); mouse.left = mouse.right = false; },
   focus(i, sound = false) {
     if (!this.items.length) return;
     i = (i + this.items.length) % this.items.length;
@@ -818,11 +818,13 @@ function updateCamera(dt) {
     const t = game.time * 0.12;
     camTarget.x = damp(camTarget.x, Math.sin(t) * 3, 2, dt); camTarget.z = damp(camTarget.z, -2 + Math.cos(t * 0.8) * 1.5, 2, dt);
     camera.position.copy(camTarget).add(camOffset(HUB_CAM_OFF));
+  } else if (game.state === 'hub' && (lobby.on || lobby.k > 0.001)) {
+    lobbyCamera(dt);
   } else if (game.state === 'hub' || game.state === 'warp' || (game.state === 'pause' && game.pausedFrom === 'hub')) {
     // In portrait the yard is wider than the view, so the camera follows the hero sideways.
     const wide = viewFit() > 1.2, lim = wide ? Math.max(2, W - 3) : 2;
     const tx = clamp(player.pos.x * (wide ? 0.9 : 0.2), -lim, lim), tz = clamp(player.pos.z * 0.3 - 2.2, -4.5, -0.6);
-    camTarget.x = damp(camTarget.x, tx, 4, dt); camTarget.z = damp(camTarget.z, tz, 4, dt);
+    camTarget.x = damp(camTarget.x, tx, 4, dt); camTarget.z = damp(camTarget.z, tz, 4, dt); camTarget.y = 0;
     camera.position.copy(camTarget).add(camOffset(HUB_CAM_OFF));
   } else if (game.state === 'pause' || game.state === 'modal') {
     camera.position.copy(camTarget).add(camOffset(CAM_OFF));
@@ -924,6 +926,7 @@ function frame(now) {
     else updateHub(gdt);
   } else if (game.state === 'pause' && pressed.KeyP) closePause();
   if (net.inRun) netUpdateAvatars(dt);
+  lobbyUpdate(dt);
   if (br.active) brFrame(dt);
   for (const f of world.animated) f(game.time, dt);
   updateFadeables(dt, player.pos.x, player.pos.z);

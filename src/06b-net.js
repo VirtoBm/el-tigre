@@ -40,6 +40,7 @@ function netShutdown() {
   Object.assign(net, { active: false, host: false, client: false, inRun: false, id: '', code: '', hostConn: null, status: '', roster: [], inbox: [], fxOut: [], efx: new Map(), exitInfo: null, exitWait: 0, spectate: null, lobbyOpen: false, welcomed: false });
   net.conns.clear(); net.lastHeard.clear(); net.byNid.clear();
   $('party').classList.add('hidden');
+  lobbyClearStage();
 }
 function netCreateRoom(attempt = 0) {
   netShutdown();
@@ -308,7 +309,7 @@ const _avBallGeo = new THREE.SphereGeometry(0.28, 14, 10); _avBallGeo.userData.s
 function netMakeAvatar(entry) {
   const rig = buildKid(heroLook(entry.hero, entry.skin || 'base'));
   const root = rig.root; root.scale.setScalar(heroScale(entry.hero)); scene.add(root);
-  const wMesh = weaponMesh(entry.weapon); rig.hand.add(wMesh);
+  const wMesh = equipWeapon(rig, entry.weapon);
   const av = {
     id: entry.id, name: entry.name, hero: entry.hero, weapon: entry.weapon, skin: entry.skin, remote: true, connected: true,
     rig, root, wMesh, label: null, pos: new THREE.Vector3(0, 0, D - 1.5), vel: new THREE.Vector3(), r: 0.5, face: Math.PI, alive: true, layer: pool.active ? 'surface' : null,
@@ -319,7 +320,7 @@ function netMakeAvatar(entry) {
 }
 function netRemoveAvatar(av) {
   scene.remove(av.root); disposeOwn(av.root);
-  if (av.wMesh.parent) av.wMesh.parent.remove(av.wMesh);
+  unequipWeapon(av.wMesh);
   if (av.ball) scene.remove(av.ball);
   for (const t of av.trompos) scene.remove(t);
   removeLabel(av.label);
@@ -368,9 +369,9 @@ function netUpdateAvatars(dt) {
       if (av.hero === 'japa') animJapa(rig, amt, av.walkPhase); else if (av.hero === 'bruno') animSamba(rig, amt, av.walkPhase); else if (av.hero === 'thiagao') animThiagao(rig, amt, av.walkPhase); else animKid(rig, amt, av.walkPhase);
       const arm = rig.arms[0];
       if (s.fl & 2) arm.rotation.set(-2.2 + Math.sin(game.time * 30) * 0.6, 0, 0);
-      else if (s.fl & 1) { av.swingK = (av.swingK || 0) + dt * 6; arm.rotation.set(-1.4, (s.ss || 1) * Math.cos(av.swingK * 6) * 1.3, 0); }
+      else if (s.fl & 1) { av.swingK = (av.swingK || 0) + dt * 6; const sw = swingArm(rig, av.weapon, s.ss || 1); sw.rotation.set(-1.4, (s.ss || 1) * Math.cos(av.swingK * 6) * 1.3, 0); if (sw !== arm) arm.rotation.set(-1.5, 0.35, 0); }
       else if (s.fl & 4) { rig.body.rotation.y += dt * 20; arm.rotation.set(-1.5, 0, 0); }
-      else { rig.body.rotation.y = damp(rig.body.rotation.y, 0, 20, dt); arm.rotation.set(s.fl & 8 ? -1.3 : -Math.sin(av.walkPhase) * 0.7 * amt - 0.2, 0, 0); }
+      else { rig.body.rotation.y = damp(rig.body.rotation.y, 0, 20, dt); arm.rotation.set(s.fl & 8 ? -1.3 : -Math.sin(av.walkPhase) * 0.7 * amt - 0.2, 0, 0); settleOffArm(rig, dt); }
       if ((s.fl & 32) && Math.random() < 0.5) particle(av.pos.x + rand(-0.2, 0.2), 0.15, av.pos.z + rand(-0.2, 0.2), 0, rand(0.5, 1.5), 0, '#efe3c8', rand(0.15, 0.3), 0.35, -2);
     }
     // the thrown controller flies on its own; otherwise it sits in the hand
@@ -419,18 +420,27 @@ function netCameraSubject() {
 
 // ---------- run flow ----------
 function netStartRun() {
-  if (!net.host || net.inRun) return;
+  if (!net.host || net.inRun || lobby.cd > 0) return;
   const royale = !!PHASE_BY_ID[net.phase]?.br;
   if (!royale && !rosterValid(net.roster)) {
     toast(net.roster.length > NET_MAX_PLAYERS ? `O co-op aceita até ${NET_MAX_PLAYERS} jogadores: escolha o Battle Royale.` : 'Há personagens ou armas repetidos: no co-op cada um precisa de um diferente.', 3);
     return;
   }
+  const waiting = net.roster.filter((p) => p.id !== 'H' && !p.ready).length;
+  if (waiting && !net.startAnyway) { net.startAnyway = true; toast(`⏳ ${waiting} jogador${waiting > 1 ? 'es' : ''} ainda não marcou "Pronto". Aperte de novo para começar mesmo assim.`, 3.2); AudioSys.sfx('deny'); return; }
+  net.startAnyway = false;
+  lobbyStartCountdown(3);
+  openLobby();
+}
+// After the countdown: the host deals the run to the room.
+function netLaunchRun() {
+  if (!net.host || net.inRun) return;
   net.brSeed = Math.floor(Math.random() * 2 ** 31);
   netBroadcast({ t: 'start', ph: net.phase, r: net.roster, sd: net.brSeed, bo: net.brBots ?? 'fill' });
   netBeginRun(net.phase);
 }
 function netBeginRun(phase) {
-  net.lobbyOpen = false; Menu.close();
+  net.lobbyOpen = false; Menu.close(); lobbyClearStage();
   netClearAvatars(); net.byNid.clear(); net.efx = new Map(); net.fxOut = []; net.exitInfo = null; net.exitWait = 0; net.endShown = false;
   net.inRun = true;
   for (const r of net.roster) if (r.id !== net.id) netMakeAvatar(r);
@@ -510,13 +520,14 @@ function netHandleAtHost(from, m, conn) {
       if (res.entry.hero !== m.hero) res.entry.skin = 'base';
       net.conns.set(from, conn);
       netSendTo(conn, { t: 'welcome', id: from, code: net.code });
-      netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code });
+      netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code, joined: res.entry.name });
+      toast(`👥 ${res.entry.name} entrou na sala`, 2.2); AudioSys.sfx('pickup');
       toast(`👥 ${res.entry.name} entrou na sala`, 2);
       openLobby();
       return;
     }
     case 'pick': {
-      const res = applyPick(net.roster, from, { hero: m.hero, weapon: m.weapon, skin: m.skin }, !netRoyale());
+      const res = applyPick(net.roster, from, { hero: m.hero, weapon: m.weapon, skin: m.skin, ready: m.ready, em: m.em }, !netRoyale());
       if (!res.ok) netSendTo(conn, { t: 'nope', why: res.reason === 'taken' ? `${res.kind === 'hero' ? 'Personagem' : 'Arma'} já é de ${res.owner}.` : 'Escolha inválida.' });
       netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code });
       openLobby();
@@ -564,6 +575,7 @@ function netHandleAtGuest(m) {
     case 'roster': {
       net.roster = m.r || []; net.phase = m.ph || net.phase; net.code = m.code || net.code;
       if (m.left) toast(`👥 ${m.left} saiu da sala`, 2.4);
+      if (m.joined && m.joined !== netName()) { toast(`👥 ${m.joined} entrou na sala`, 2.2); AudioSys.sfx('pickup'); }
       if (net.inRun) for (const av of [...net.avatars.values()]) if (!net.roster.some((r) => r.id === av.id)) netRemoveAvatar(av);
       openLobby();
       return;
@@ -571,6 +583,7 @@ function netHandleAtGuest(m) {
     case 'bye': netFail('O anfitrião fechou a sala.'); return;
     case '_close': netFail('A conexão com a sala caiu.'); return;
     case 'start': net.roster = m.r || net.roster; net.brSeed = m.sd >>> 0; net.brBots = m.bo ?? 'fill'; netBeginRun(m.ph); return;
+    case 'cd': if (!net.inRun) lobbyStartCountdown(m.n | 0); return;
     case 'ping': return;
   }
   if (!net.inRun) return;
@@ -700,6 +713,13 @@ function openMultiplayer(error = '') {
   netWireInput($('mpName'), () => $('mpCode').focus());
   netWireInput($('mpCode'), netTryJoin);
 }
+// The room code to the clipboard (and the phone's share sheet when there is one).
+function netCopyCode() {
+  const text = `Entra na minha sala do El Tigre Adventures: código ${net.code}`;
+  const done = () => toast(`📋 Código ${net.code} copiado — mande para os amigos!`, 2.4);
+  if (navigator.share && touch.on) { navigator.share({ text }).catch(() => {}); return; }
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(net.code).then(done, () => toast(`Código da sala: ${net.code}`, 3)); else toast(`Código da sala: ${net.code}`, 3);
+}
 function netSaveName() {
   const el = $('mpName'); if (!el) return;
   net.name = el.value.replace(/[<>]/g, '').trim().slice(0, 14);
@@ -733,6 +753,7 @@ function netRelayGuestFx(list, from) {
 }
 function netPick(kind, value) {
   const me = netMe(); if (!me) return;
+  if (kind === 'ready') { if (net.host) applyPick(net.roster, 'H', { ready: value }, false); else { me.ready = value; netToHost({ t: 'pick', ready: value }); } AudioSys.sfx(value ? 'ready' : 'back'); if (net.host) netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code }); openLobby(); return; }
   const owner = netRoyale() ? null : net.roster.find((p) => p.id !== me.id && p[kind] === value);
   if (owner) { AudioSys.sfx('deny'); toast(`🙅 ${kind === 'hero' ? 'Personagem' : 'Arma'} já é de ${owner.name}.`, 2); return; }
   const change = { [kind]: value };
@@ -748,14 +769,15 @@ function openLobby(force = false) {
   net.lobbyOpen = true;
   const focus = Menu.active ? Math.max(0, Menu.idx) : 0;
   const leave = () => netLeave();
+  const close = () => { net.lobbyOpen = false; Menu.close(); };
   if (net.status || !netMe()) {
-    Menu.open(`<h1>👥 Multiplayer</h1><h3>${netEsc(net.status || 'Conectando…')}</h3><div class="mp-wait"><span></span><span></span><span></span></div>
-      <div class="btns"><button class="btn alt" data-nav="cancel">Cancelar</button></div>${navHelp()}`, { actions: { cancel: leave }, onBack: leave });
+    Menu.open(`<div class="lb-panel"><div class="lb-head"><div class="lb-code">👥 Sala</div><div class="lb-sub">${netEsc(net.status || 'Conectando…')}</div></div><div class="mp-wait"><span></span><span></span><span></span></div>
+      <div class="btns"><button class="btn alt" data-nav="cancel">Cancelar</button></div>${navHelp()}</div>`, { actions: { cancel: leave }, onBack: leave, cls: 'lobby' });
+    lobbyStageSync();
     return;
   }
-  const me = netMe();
-  const roster = net.roster.map((p) => `<div class="mp-p${p.id === me.id ? ' me' : ''}"><span class="ic">${HERO_POWER_ICON[p.hero]}</span><b>${netEsc(p.name)}</b>${p.id === 'H' ? ' 👑' : ''}<span class="mp-w">${WEAPONS[p.weapon].icon} ${WEAPONS[p.weapon].name}</span><small>${heroDisplayName(p.hero)}</small></div>`).join('');
-  const royale = netRoyale(), max = netRoomMax();
+  const me = netMe(), royale = netRoyale(), max = netRoomMax();
+  const roster = net.roster.map((p) => `<div class="lb-row${p.id === me.id ? ' me' : ''}${p.ready ? ' ok' : ''}" title="${heroDisplayName(p.hero)} · ${WEAPONS[p.weapon].name}"><span class="ic">${HERO_POWER_ICON[p.hero]}</span>${p.id === 'H' ? '👑 ' : ''}<b>${netEsc(p.name)}</b> <span class="lb-rw">${WEAPONS[p.weapon].icon}</span>${p.ready ? ' ✅' : ''}</div>`).join('');
   const taken = (kind, v) => (royale ? null : net.roster.find((p) => p.id !== me.id && p[kind] === v));
   const heroes = NET_HERO_ORDER.map((h) => { const o = taken('hero', h); return `<button class="mp-c${me.hero === h ? ' on' : ''}${o ? ' taken' : ''}" data-nav="hero" data-v="${h}" title="${o ? 'Escolhido por ' + netEsc(o.name) : HEROES[h].desc}"><span class="ic">${HERO_POWER_ICON[h]}</span>${heroDisplayName(h).split(' ')[0]}${o ? `<small>${netEsc(o.name)}</small>` : ''}</button>`; }).join('');
   const weapons = NET_WEAPON_ORDER.map((w) => { const o = taken('weapon', w); return `<button class="mp-c${me.weapon === w ? ' on' : ''}${o ? ' taken' : ''}" data-nav="weapon" data-v="${w}" title="${o ? 'Escolhida por ' + netEsc(o.name) : WEAPONS[w].name}"><span class="ic">${WEAPONS[w].icon}</span>${WEAPONS[w].name.split(' ')[0]}${o ? `<small>${netEsc(o.name)}</small>` : ''}</button>`; }).join('');
@@ -763,13 +785,20 @@ function openLobby(force = false) {
   const phases = net.host
     ? PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open').map((p) => `<button class="mp-c wide${p.id === net.phase ? ' on' : ''}" data-nav="phase" data-v="${p.id}"><span class="ic">${p.icon}</span>${p.name}</button>`).join('')
     : `<div class="mp-c wide on"><span class="ic">${ph.icon}</span>${ph.name}</div>`;
-  Menu.open(`<h1>👥 Sala <span class="mp-code">${net.code}</span></h1><h3>${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · ${net.roster.length}/${max} jogadores${royale ? ' · personagens podem repetir' : ''}</h3>
-    <div class="mp-roster">${roster}</div>
+  const emotes = LOBBY_EMOTES.map((k) => `<button class="mp-c em" data-nav="em" data-v="${k}"><span class="ic">${LOBBY_EMOTE_UI[k][0]}</span>${LOBBY_EMOTE_UI[k][1]}</button>`).join('');
+  const ready = net.roster.filter((p) => p.ready || p.id === 'H').length;
+  const mainBtn = net.host
+    ? `<button class="btn" data-nav="start">${lobby.cd > 0 ? 'Começando…' : `Começar ▶${net.roster.length > 1 ? ` <small>${ready}/${net.roster.length} prontos</small>` : ''}`}</button>`
+    : `<button class="btn${me.ready ? ' ok' : ''}" data-nav="ready">${me.ready ? '✅ Pronto!' : 'Marcar pronto'}</button>`;
+  Menu.open(`<div class="lb-panel">
+    <div class="lb-head"><div class="lb-code">Sala <span class="mp-code" data-nav="copy" title="Copiar o código">${net.code}</span></div><div class="lb-sub">${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · 👥 ${net.roster.length}/${max}${royale ? ' · personagens podem repetir' : ''}</div></div>
+    <div class="lb-list">${roster}</div>
     <div class="mp-sec">Seu personagem</div><div class="mp-grid">${heroes}</div>
     <div class="mp-sec">Sua arma</div><div class="mp-grid">${weapons}</div>
     <div class="mp-sec">Fase</div><div class="mp-grid">${phases}</div>${royale && net.host ? `
     <div class="mp-sec">Bots no battle royale</div><div class="mp-grid">${BR_BOT_OPTIONS.map((o) => `<button class="mp-c${(net.brBots ?? 'fill') === o ? ' on' : ''}" data-nav="bots" data-v="${o}"><span class="ic">🤖</span>${o === 'fill' ? `Completar ${BR_MAX_PLAYERS}<small>${brBotCount(net.roster.length, 'fill')} bots</small>` : o ? `${o} bots` : 'Sem bots'}</button>`).join('')}</div>` : ''}
-    <div class="btns h">${net.host ? '<button class="btn" data-nav="start">Começar ▶</button>' : ''}<button class="btn alt" data-nav="hide">Esconder</button><button class="btn danger" data-nav="leave">Sair da sala</button></div>${navHelp(true)}`,
+    <div class="mp-sec">Emotes</div><div class="mp-grid">${emotes}</div>
+    <div class="btns h">${mainBtn}<button class="btn alt" data-nav="hide">Esconder</button><button class="btn danger" data-nav="leave">Sair da sala</button></div>${navHelp(true)}</div>`,
   { actions: {
     hero: (el) => netPick('hero', el.dataset.v), weapon: (el) => netPick('weapon', el.dataset.v),
     phase: (el) => {
@@ -777,6 +806,10 @@ function openLobby(force = false) {
       net.phase = el.dataset.v; netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code }); openLobby();
     },
     bots: (el) => { const v = el.dataset.v; net.brBots = v === 'fill' ? 'fill' : +v; openLobby(); },
-    start: netStartRun, leave, hide: () => { net.lobbyOpen = false; Menu.close(); toast('👥 A sala continua aberta: use o botão 👥 para voltar.', 2.6); },
-  }, onBack: () => { net.lobbyOpen = false; Menu.close(); }, focus });
+    em: (el) => lobbyEmote(el.dataset.v),
+    copy: () => netCopyCode(),
+    ready: () => netPick('ready', !netMe()?.ready),
+    start: netStartRun, leave, hide: () => { close(); toast('👥 A sala continua aberta: use o botão 👥 para voltar.', 2.6); },
+  }, onBack: close, focus, cls: 'lobby' });
+  lobbyStageSync();
 }

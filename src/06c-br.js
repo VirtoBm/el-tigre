@@ -49,7 +49,7 @@ function brStart() {
     active: true, seed: room ? net.brSeed >>> 0 : Math.floor(Math.random() * 2 ** 31), t: 0, phase: 'pick', zoneKey: '', rarity: 0, armor: 0, kills: 0, placement: 0,
     nextItemId: 10000, nearItem: null, promptKey: '', sendT: 0, lastHit: null, lastAtk: -9, hidden: false, mapOpen: false, endShown: false, deathShown: false,
     winner: null, zoneTick: 0.5, prevHeroT: 0, feed: [], spectate: null, deathLine: '', hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
-    subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill',
+    subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill', topN: {}, cheerT: 0,
   });
   brResetStatus();
   br.items.clear(); br.pending.clear(); br.proxies.clear(); br.fighters.clear(); br.bots.clear(); br.out.clear(); br.powerDealt.clear(); br.umbrellas.clear();
@@ -314,6 +314,8 @@ function brTakeHit(h) {
   }
   if (h.st) brApplyStatus(h.st);
   if (h.k && !zone && !dot) br.lastHit = { k: h.k, n: h.n, ic: h.ic, t: game.time };
+  // where the blow came from: a red chevron around the hero points at the attacker for a moment
+  if (!zone && !dot && Number.isFinite(h.x) && Number.isFinite(h.z) && (dmg > 0 || soaked > 0)) br.hitDir = { deg: Math.atan2(h.x - p.pos.x, -(h.z - p.pos.z)) * 180 / Math.PI, t: game.time };
   if (dmg <= 0 && soaked <= 0) return true;
   if (!dot) p.safeT = 0;
   p.hp -= dmg; p.hurtBlink = Math.max(p.hurtBlink, 0.2);
@@ -412,6 +414,13 @@ function brApplyWin(m) {
   if (won) { br.placement = 1; brFeed(`👑 ${netEsc(m.name)} venceu!`); }
   showBanner(won ? '👑 VOCÊ VENCEU!' : `👑 ${netEsc(m.name || 'Ninguém')} venceu`, won ? 'Último de pé na Associação Viking!' : 'Fim de partida', 2.6);
   AudioSys.sfx(won ? 'win' : 'clear');
+  // confetti over whoever is left standing (the camera is on them)
+  const w = brFighterObject(m.w);
+  if (w) for (let i = 0; i < 9; i++) setTimeout(() => {
+    if (!br.active || !w.pos) return;
+    netQuietly(() => { burst(w.pos.x + rand(-2.5, 2.5), 2.8 + rand(0, 1.5), w.pos.z + rand(-2.5, 2.5), ['#ffd166', '#ff70a6', '#4cc9f0', '#06d6a0', '#ffffff'], 16, 3.5, 0.16, 1.1, -6, 3); if (i % 3 === 0) AudioSys.sfx('coin', w.pos.x); });
+  }, 150 + i * 220);
+  if (won) zoomPunch(0.5);
   setTimeout(() => brShowEnd(), 2200);
 }
 function brAuthorityUpdate(dt) {
@@ -482,7 +491,7 @@ function brItemColor(it) {
 function brItemMesh(it) {
   const g = new THREE.Group(), body = new THREE.Group(); body.position.y = 0.75; g.add(body);
   const col = brItemColor(it);
-  if (it.k === 'w') { const m = weaponMesh(it.w); m.scale.setScalar(1.4); m.rotation.z = 0.45; body.add(m); }
+  if (it.k === 'w') { const m = weaponShowMesh(it.w); m.scale.setScalar(1.4); m.rotation.z = 0.45; body.add(m); }
   else if (it.k === 'h' && it.h === 'pinhao') {
     // pinhão cozido in a paper cone
     const cone = part('cone', '#f1e3c6', 0.22, 0.34, 0.22, 0, -0.12, 0, body); cone.rotation.x = Math.PI;
@@ -620,9 +629,9 @@ function brEquip(w, r) {
   if (p.pad?.mesh) p.pad.mesh.parent?.remove(p.pad.mesh);
   p.pad = null;
   if (p.ball) { scene.remove(p.ball.mesh); p.ball = null; }
-  if (p.wMesh) p.wMesh.parent?.remove(p.wMesh);
+  unequipWeapon(p.wMesh);
   p.weapon = w; br.rarity = clamp(r | 0, 0, 4);
-  p.wMesh = weaponMesh(w); p.rig.hand.add(p.wMesh);
+  p.wMesh = equipWeapon(p.rig, w);
   if (WEAPONS[w].init) WEAPONS[w].init();
   p.atkCd = 0.2; p.spCd = Math.max(p.spCd, 0.4); p.combo = 0; p.whipT = 0; p.swingT = 0;
 }
@@ -691,6 +700,9 @@ function brUpdateSupplies(dt) {
 // ---------- per frame (visuals: every frame while the match is on) ----------
 function brFrame(dt) {
   const p = LOCAL_PLAYER, subj = netCameraSubject();
+  const hd = $('brHitDir'), age = br.hitDir ? game.time - br.hitDir.t : 9;
+  if (age < 1 && p.alive) { hd.style.opacity = (1 - age).toFixed(2); hd.style.transform = `translate(-50%,-50%) rotate(${br.hitDir.deg.toFixed(0)}deg) translateY(-${touch.on ? 70 : 96}px)`; }
+  else if (hd.style.opacity !== '0') hd.style.opacity = '0';
   // see-through and roofs around the hero the camera follows
   vkSee.uSeeP.value.set(subj.pos.x, (subj === p ? p.root.position.y : 0) || 0, subj.pos.z);
   vkSee.uSeeD.value.copy(camera.position).sub(camTarget).normalize();
@@ -708,7 +720,7 @@ function brFrame(dt) {
   for (const av of net.avatars.values()) {
     const s = av.s;
     if (s && s.w && s.w !== av.weapon && WEAPONS[s.w]) {
-      av.wMesh.parent?.remove(av.wMesh); av.weapon = s.w; av.wMesh = weaponMesh(s.w); av.rig.hand.add(av.wMesh);
+      unequipWeapon(av.wMesh); av.weapon = s.w; av.wMesh = equipWeapon(av.rig, s.w);
     }
     if (s && s.fl & 15) av.brAtkT = game.time;
     const stale = !s || game.time - av.sT > 0.8;
@@ -834,7 +846,14 @@ function brHud(dt) {
   else if (z.state === 'shrink') zt = `❄️ Fechando · ${brTimeText(z.left)}`;
   else zt = '❄️ Círculo final';
   const out = br.phase === 'live' && p.alive && z && brOutside(z, p.pos.x, p.pos.z);
-  const html = `<span>👥 ${br.alive}</span><span>💀 ${br.kills}</span><span class="${out ? 'out' : ''}">${out ? '⚠️ FORA DO CÍRCULO · ' : ''}${zt}</span>${br.hidden ? '<span class="hid">🌿 escondido</span>' : ''}${!p.alive && br.phase !== 'over' ? `<span>👀 ${netEsc(brSubjectName())}</span>` : ''}`;
+  // outside the circle: an arrow towards the safe zone (screen up is north) and how far it is
+  let outHtml = '';
+  if (out) { const dx = z.x - p.pos.x, dz = z.z - p.pos.z, deg = Math.round(Math.atan2(dx, -dz) * 180 / Math.PI / 5) * 5; outHtml = `⚠️ FORA DO CÍRCULO <i class="arr" style="transform:rotate(${deg}deg)">⬆</i> ${Math.max(1, Math.round(Math.hypot(dx, dz) - z.r))}m · `; }
+  const html = `<span>👥 ${br.alive}</span><span>💀 ${br.kills}</span><span class="${out ? 'out' : ''}">${outHtml}${zt}</span>${br.hidden ? '<span class="hid">🌿 escondido</span>' : ''}${!p.alive && br.phase !== 'over' ? `<span>👀 ${netEsc(brSubjectName())}</span>` : ''}`;
+  if (p.alive && br.phase === 'live') for (const n of [10, 5, 3]) if (br.alive <= n && br.total > n && !br.topN[n]) {
+    br.topN[n] = true;
+    netQuietly(() => showBanner(`🔝 TOP ${n}!`, br.alive > 2 ? `Faltam ${br.alive - 1} rivais` : 'Só mais um rival!', 1.8)); AudioSys.sfx('whistle');
+  }
   const top = $('brTop'); if (top._html !== html) { top._html = html; top.innerHTML = html; }
   // coat and weapon under the health bar
   setStyle($('brArmorFill'), 'width', (br.armor / BR_ARMOR_MAX * 100).toFixed(0) + '%');

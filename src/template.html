@@ -338,6 +338,8 @@ body.br #brWeapon{display:block}
 #brTop span{background:rgba(36,24,16,.72);border:2px solid var(--line-dim);border-radius:999px;padding:3px 11px;font-weight:900;font-size:14px;text-shadow:0 1px 0 #000}
 #brTop span.out{background:rgba(160,20,30,.85);border-color:#ff8fa3;animation:lowBar .8s ease-in-out infinite}
 #brTop span.hid{background:rgba(30,90,40,.8);border-color:#7bf1a8}
+#brHitDir{position:absolute;left:50%;top:50%;opacity:0;transform:translate(-50%,-50%);color:#ff3b30;font-size:34px;line-height:1;text-shadow:0 0 10px rgba(255,59,48,.9),0 2px 0 #3b0a0a;transition:opacity .1s}
+#brTop i.arr{display:inline-block;font-style:normal;transition:transform .15s;color:#ffd166}
 #brMini{position:absolute;right:14px;top:12px;width:150px;height:130px;border:2px solid var(--line);border-radius:10px;background:#20301c;pointer-events:auto;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.25)}
 #brFeed{position:absolute;right:14px;top:152px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;max-width:44vw}
 #brFeed div{background:rgba(36,24,16,.72);border-radius:8px;padding:2px 9px;font-size:12.5px;font-weight:800;text-shadow:0 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;animation:brFeedIn .25s ease-out}
@@ -389,6 +391,45 @@ body.touch #brWeapon{font-size:10.5px}
 body.touch #party{top:auto;bottom:calc(150px + var(--sab));right:calc(8px + var(--sar));min-width:120px}
 body.touch #mpBtn{left:calc(10px + var(--sal));top:8px;font-size:13px;padding:4px 10px;border-width:3px;box-shadow:0 3px 0 #3b2a1a}
 @media(max-width:700px){.mp-c{min-width:72px;font-size:11.5px}.mp-c .ic{font-size:18px}#party{top:auto;bottom:96px}}
+/* multiplayer lobby: the menu docks to the side and the party's heroes stand on a stage behind it */
+.overlay.lobby{background:none;flex-direction:row;justify-content:flex-end;align-items:stretch;padding:0;pointer-events:none;overflow:hidden}
+.overlay.lobby>:first-child{margin-top:0}.overlay.lobby>:last-child{margin-bottom:0}
+.lb-panel{pointer-events:auto;width:min(430px,44vw);height:100%;overflow-y:auto;overflow-x:hidden;padding:14px 16px calc(14px + var(--sab,0px));background:linear-gradient(180deg,rgba(17,14,30,.86),rgba(12,10,22,.93));border-left:3px solid rgba(255,209,102,.4);box-shadow:-12px 0 32px rgba(0,0,0,.4);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;gap:2px;scrollbar-width:thin}
+.lb-head{text-align:center;margin-bottom:4px}
+.lb-code{font-family:var(--display);font-size:28px;line-height:1.1;color:#ffd166;-webkit-text-stroke:1.5px #2a1c12;text-shadow:0 4px 0 #8c2f39;letter-spacing:2px}
+.lb-code .mp-code{font-size:36px}
+.lb-sub{font-size:12.5px;font-weight:800;color:#f6e7c8;opacity:.9;margin-top:2px}
+.lb-list{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:4px 0 2px;max-width:100%}
+.lb-row{display:flex;align-items:center;gap:5px;background:rgba(255,250,240,.1);border:2px solid var(--line-dim);border-radius:999px;padding:2px 9px 2px 5px;font-size:12.5px;font-weight:800;white-space:nowrap}
+.lb-row .ic{font-size:16px}
+.lb-row b{max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.lb-row.me{border-color:#ffd166;background:rgba(255,209,102,.18)}
+.lb-row.ok{border-color:#06d6a0}
+.lb-panel .mp-sec{margin:7px 0 3px;font-size:11.5px}
+.lb-panel .mp-grid{gap:5px;max-width:100%}
+.lb-panel .mp-c{min-width:62px;font-size:11px;padding:4px 6px;border-width:2px;border-radius:10px;box-shadow:0 2px 0 #3b2a1a}
+.lb-panel .mp-c .ic{font-size:19px}
+.lb-panel .mp-c.wide{min-width:124px}
+.lb-panel .mp-c.em{min-width:58px;background:#c7e9f6}
+.lb-panel .btns{margin-top:10px;gap:6px}
+.lb-panel .btn{font-size:15px;padding:8px 16px}
+.lb-panel .btn small{display:block;font-size:11px;font-weight:800;opacity:.85}
+.lb-panel .btn.ok{background:#06d6a0;border-color:#0b6b52;color:#06352a}
+.lb-panel .navhelp{margin-top:8px}
+body.lobby #hubHud{display:none}
+.wl.lb-tag{background:rgba(17,14,30,.84);border-color:#4cc9f0;font-size:13px;padding:3px 10px 4px;text-align:center;line-height:1.25;white-space:nowrap}
+.wl.lb-tag.me{border-color:#ffd166;background:rgba(84,58,20,.9)}
+.wl.lb-tag.ok{border-color:#06d6a0}
+.wl.lb-tag em{font-style:normal;font-size:10.5px;color:#ffd166;letter-spacing:1px;text-transform:uppercase}
+.wl.lb-tag small{display:block;font-size:10.5px;opacity:.8;font-weight:700}
+.wl.lb-head{font-family:var(--display);font-size:34px;color:#ffd166;background:none;border:0;box-shadow:none;padding:0;-webkit-text-stroke:1.5px #2a1c12;text-shadow:0 5px 0 #8c2f39,0 10px 22px rgba(0,0,0,.5);letter-spacing:2px;white-space:nowrap;text-align:center;line-height:1.05}
+.wl.lb-head small{display:block;font-family:inherit;font-size:16px;letter-spacing:1px;color:#f6e7c8;-webkit-text-stroke:1px #2a1c12;text-shadow:0 3px 0 #2a1c12}
+.wl.lb-head small b{color:#4cc9f0}
+#lbCount{position:fixed;left:28vw;top:30%;transform:translate(-50%,-50%);font-family:var(--display);font-size:140px;line-height:1;color:#ffd166;-webkit-text-stroke:3px #2a1c12;text-shadow:0 10px 0 #8c2f39,0 16px 34px rgba(0,0,0,.55);z-index:12;pointer-events:none}
+#lbCount.pop{animation:countPop .9s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes countPop{0%{transform:translate(-50%,-50%) scale(1.8);opacity:0}30%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
+@media(max-aspect-ratio:1/1){.overlay.lobby{flex-direction:column;justify-content:flex-end}.lb-panel{width:100%;height:auto;max-height:56vh;border-left:0;border-top:3px solid rgba(255,209,102,.4);border-radius:18px 18px 0 0;padding-top:10px}#lbCount{left:50%;top:22%;font-size:96px}.wl.lb-head{font-size:26px}.wl.lb-head small{font-size:13px}}
+@media(max-height:520px){.lb-panel{width:min(400px,46vw);padding:8px 12px calc(8px + var(--sab,0px))}.lb-code{font-size:22px}.lb-code .mp-code{font-size:28px}.lb-panel .mp-c{min-width:54px;font-size:10px;padding:3px 5px}.lb-panel .mp-c .ic{font-size:16px}.lb-panel .btn{font-size:13px;padding:6px 12px}.lb-panel .mp-sec{margin:5px 0 2px}#lbCount{font-size:100px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}
 </style>
 </head>
@@ -430,9 +471,10 @@ body.touch #mpBtn{left:calc(10px + var(--sal));top:8px;font-size:13px;padding:4p
 <div id="warpFx"><div class="tunnel"></div><div class="stars"></div><div class="warp-name"></div><div class="flash"></div></div>
 <div id="party" class="hidden"></div>
 <div id="brFrost"></div>
-<div id="brHud" class="hidden"><div id="brTop"></div><canvas id="brMini" width="150" height="130"></canvas><div id="brFeed"></div></div>
+<div id="brHud" class="hidden"><div id="brHitDir">▲</div><div id="brTop"></div><canvas id="brMini" width="150" height="130"></canvas><div id="brFeed"></div></div>
 <div id="brMap" class="hidden"><div class="bm-box"><div id="brMapHd"></div><canvas id="brMapCv" width="869" height="750"></canvas></div></div>
 <div id="modal" class="overlay hidden"></div>
+<div id="lbCount" class="hidden"></div>
 <div id="hubHud" class="hidden">
   <button id="mpBtn" class="btn alt" type="button">👥 Multiplayer</button>
   <div id="hubBrand"><div class="hub-logo"></div><div class="hub-title">Pátio de Treino</div><div class="hub-sub">Lendas da Praça — um roguelike de infância</div></div>

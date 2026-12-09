@@ -3,6 +3,7 @@
 // A room holds up to 8 players: one per hero and one per weapon, so nobody shares either.
 const NET_MAX_PLAYERS = 8;
 const NET_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber'];
+const LOBBY_EMOTES = ['wave', 'dance', 'punch', 'jump'];
 const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango'];
 // Room codes skip look-alike characters (0/O, 1/I/L) so they can be read aloud or typed from a phone.
 const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -52,6 +53,9 @@ function applyPick(roster, id, change, unique = true) {
   if (change.hero !== undefined) me.hero = change.hero;
   if (change.weapon !== undefined) me.weapon = change.weapon;
   if (change.skin !== undefined) me.skin = change.skin;
+  if (typeof change.ready === 'boolean') me.ready = change.ready;
+  // a lobby emote: the counter tells every machine it is a new one, even when the kind repeats
+  if (LOBBY_EMOTES.includes(change.em)) { me.em = change.em; me.emn = (me.emn || 0) + 1; }
   return { ok: true, entry: me };
 }
 // The co-op campaign needs everybody on a different hero and weapon (and at most 8 players).

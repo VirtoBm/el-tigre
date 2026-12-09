@@ -208,7 +208,7 @@ function cleanupHeroPower() {
     p.originalTorsoMaterial = null;
   }
   p.specialVictims = []; p.specialKind = ''; p.specialTick = 0; p.pizza = null;
-  if (p.wMesh) p.wMesh.visible = true;
+  weaponVisible(p.wMesh, true);
   if (p.rig) { p.rig.root.visible = true; p.rig.arms[1].rotation.set(0, 0, 0); p.rig.head.rotation.x = 0; }
 }
 
@@ -231,7 +231,7 @@ function setupPlayer(weapon, heroOverride = null) {
   player.maxHp = 100 + meta.up.vida * 10; player.hp = player.maxHp;
   player.revives = meta.up.reza;
   player.dashCharges = stat.dashMax();
-  player.wMesh = weaponMesh(weapon); player.rig.hand.add(player.wMesh);
+  player.wMesh = equipWeapon(player.rig, weapon);
   if (WEAPONS[weapon].init) WEAPONS[weapon].init();
 }
 // Gamepad aim gets a gentle magnet towards the closest enemy inside a narrow cone.
@@ -373,9 +373,18 @@ function updatePlayer(dt) {
     const lift = k < w ? k / w : 0, snap = k < w ? 0 : Math.min(1, (k - w) / 0.18);
     arm.rotation.set(k < w ? lerp(-1.2, -2.95, lift) : lerp(-2.95, -1.3, snap * snap * (3 - 2 * snap)), 0, 0);
     p.rig.body.rotation.y = k < w ? -0.25 * lift : damp(p.rig.body.rotation.y, 0, 20, dt);
-  } else if (p.swingT > 0) { const k = 1 - p.swingT / 0.16; arm.rotation.set(-1.4, p.swingSide * (1 - 2 * k) * 1.3, 0); p.rig.body.rotation.y = p.swingSide * (1 - 2 * k) * 0.5; }
-  else if (p.spinT > 0) { p.rig.body.rotation.y = (1 - p.spinT / 0.3) * TAU; arm.rotation.set(-1.5, 0, 0); }
-  else { p.rig.body.rotation.y = damp(p.rig.body.rotation.y, 0, 20, dt); arm.rotation.set(p.aimLock > 0 ? -1.3 : -Math.sin(p.walkPhase) * 0.7 * Math.min(1, spd / 6) - 0.2, 0, 0); }
+  } else if (p.swingT > 0) {
+    // boxing gloves punch with alternate hands; the other glove stays up on guard
+    const k = 1 - p.swingT / 0.16, sw = swingArm(p.rig, p.weapon, p.swingSide);
+    sw.rotation.set(-1.4, p.swingSide * (1 - 2 * k) * 1.3, 0); if (sw !== arm) arm.rotation.set(-1.5, 0.35, 0);
+    p.rig.body.rotation.y = p.swingSide * (1 - 2 * k) * 0.5;
+  } else if (p.spinT > 0) { p.rig.body.rotation.y = (1 - p.spinT / 0.3) * TAU; arm.rotation.set(-1.5, 0, 0); }
+  else {
+    p.rig.body.rotation.y = damp(p.rig.body.rotation.y, 0, 20, dt);
+    const guard = p.weapon === 'luvas' && p.comboT > 0;
+    arm.rotation.set(guard ? -1.5 : p.aimLock > 0 ? -1.3 : -Math.sin(p.walkPhase) * 0.7 * Math.min(1, spd / 6) - 0.2, guard ? 0.35 : 0, 0);
+    if (guard) p.rig.arms[1].rotation.set(-1.5, -0.35, 0); else settleOffArm(p.rig, dt);
+  }
   poseSwimmer(p);
   if (p.specialKind === 'embarrass' && p.heroT > 0) poseCurse(p, 5 - p.heroT);
   if (p.specialKind === 'pizza' && p.pizza) posePizza(p);
@@ -663,7 +672,7 @@ function posePizza(p) {
     const k = (s.t - PIZZA_WINDUP) / 0.35;
     rodArm.rotation.set(lerp(-1.7, -0.3, k), 0, lerp(-1.1, 0, k)); freeArm.rotation.set(lerp(-1.7, -0.3, k), 0, lerp(1.1, 0, k));
   }
-  if (p.wMesh) p.wMesh.visible = s.t >= PIZZA_WINDUP + 0.2;
+  weaponVisible(p.wMesh, s.t >= PIZZA_WINDUP + 0.2);
 }
 function poseCurse(p, t) {
   const shouting = t < 1.8, shake = shouting ? Math.sin(t * 34) * 0.16 : 0;

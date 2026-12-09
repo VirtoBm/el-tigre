@@ -35,7 +35,7 @@ function brBuildBot() {
   const s = brBotSpec || { hero: 'jorgito', w: 'luvas' };
   const rig = buildKid(heroLook(s.hero, 'base'));
   rig.root.scale.setScalar(heroScale(s.hero));
-  const wm = weaponMesh(s.w); rig.hand.add(wm); rig.brWMesh = wm;
+  rig.brWMesh = equipWeapon(rig, s.w);
   return rig;
 }
 // On every machine, once the bot exists: its name, look and (on the authority) its brain.
@@ -52,8 +52,8 @@ function brBotAttach(e, spec) {
 function brBotSetWeapon(e, w, r) {
   if (!WEAPONS[w] || e.dead) return;
   const old = e.rig.brWMesh;
-  if (old) { old.parent?.remove(old); disposeOwn(old); }
-  const m = weaponMesh(w); e.rig.hand.add(m); e.rig.brWMesh = m;
+  if (old) { unequipWeapon(old); disposeOwn(old); if (old.userData.twin) disposeOwn(old.userData.twin); }
+  e.rig.brWMesh = equipWeapon(e.rig, w);
   e.brW = w; e.brR = clamp(r | 0, 0, 4);
   if (e.bot) { e.bot.w = w; e.bot.r = e.brR; }
 }
@@ -61,11 +61,12 @@ function animBrBot(e, dt) {
   const v = Math.hypot(e.vel.x, e.vel.z), mv = Math.min(1, v / 6), rig = e.rig, h = e.brHero;
   e.data.ph = (e.data.ph || 0) + v * dt * 1.7;
   if (h === 'japa') animJapa(rig, mv, e.data.ph); else if (h === 'bruno') animSamba(rig, mv, e.data.ph); else if (h === 'thiagao') animThiagao(rig, mv, e.data.ph); else animKid(rig, mv, e.data.ph);
-  const arm = rig.arms[0];
+  // boxing gloves punch with alternate hands (ss flips in brBotFire); the other glove stays up on guard
+  const side = e.data.ss || 1, arm = swingArm(rig, e.bot?.w, side), off = arm === rig.arms[0] ? null : rig.arms[0];
   e.data.swingT = (e.data.swingT || 0) - dt;
-  if (e.windup) arm.rotation.set(-2.5 + Math.sin(e.anim * 30) * 0.15, 0, 0);
-  else if (e.data.swingT > 0) arm.rotation.set(-1.4, Math.cos(e.data.swingT * 30) * 1.2, 0);
-  else arm.rotation.set(-Math.sin(e.data.ph) * 0.7 * mv - 0.2, 0, 0);
+  if (e.windup) { arm.rotation.set(-2.5 + Math.sin(e.anim * 30) * 0.15, 0, 0); if (off) off.rotation.set(-1.5, 0.35, 0); }
+  else if (e.data.swingT > 0) { arm.rotation.set(-1.4, side * Math.cos(e.data.swingT * 30) * 1.2, 0); if (off) off.rotation.set(-1.5, 0.35, 0); }
+  else { rig.arms[0].rotation.set(-Math.sin(e.data.ph) * 0.7 * mv - 0.2, 0, 0); settleOffArm(rig, dt); }
 }
 
 // ---------- targets ----------
@@ -233,6 +234,7 @@ function brBotFire(e) {
   const shot = (o) => spawnProj(Object.assign({ owner: 'b', bot: e, x: ox, z: oz, y: 1, life: 1, knock: 2, pierce: 0, bounce: 0 }, o));
   if (w === 'luvas') {
     const range = sp ? 3.2 : 2.5, arc = sp ? TAU : 2.0;
+    e.data.ss = sp ? 1 : -(e.data.ss || 1);
     swingArc(e.pos.x, e.pos.z, a, range, arc, sp ? '#e63946' : '#ff3b30', 0.25); AudioSys.sfx('punch', e.pos.x);
     if (sp) shockRing(e.pos.x, e.pos.z, 3.2, 0.3, '#e63946');
     brBotArea(e, (f) => { const dx = f.pos.x - e.pos.x, dz = f.pos.z - e.pos.z, d = Math.hypot(dx, dz); return d < range + 0.5 && (arc >= TAU - 0.01 || Math.abs(angDiff(a, Math.atan2(dx, dz))) < arc / 2 + 0.25); }, dmg(sp ? 38 : 15), sp ? 9 : 3.5);

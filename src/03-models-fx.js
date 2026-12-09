@@ -210,6 +210,8 @@ function buildKid(o = {}) {
     collar.rotation.z = 0.2;
   }
   const hand = new THREE.Group(); hand.position.set(0, -0.4, 0.02); arms[0].add(hand);
+  // the other hand: boxing gloves come as a pair (see equipWeapon)
+  const hand2 = new THREE.Group(); hand2.position.set(0, -0.4, 0.02); arms[1].add(hand2);
   const head = new THREE.Group(); head.position.set(0, 1.42, 0); body.add(head);
   part('sph', c.skin, c.longFace ? 0.36 : 0.42, c.longFace ? 0.47 : 0.4, c.longFace ? 0.38 : 0.4, 0, 0, 0, head);
   part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12, -0.04, head);
@@ -356,7 +358,7 @@ function buildKid(o = {}) {
   const neckMesh = part('cyl', c.skin, 0.075, 0.24, 0.075, 0, 0.12, 0, neck);
   neckMesh.rotation.x = Math.PI / 2;
   head.position.set(0, 0.24, c.headForward); body.remove(head); neck.add(head);
-  return { root, body, legs, arms, head, hand, torso, tigerMask, neck, neckMesh };
+  return { root, body, legs, arms, head, hand, hand2, torso, tigerMask, neck, neckMesh };
 }
 function animKid(rig, amt, phase) {
   const s = Math.sin(phase) * amt;
@@ -532,11 +534,13 @@ function weaponMesh(kind) {
     }
     part('box', '#b9c1cb', 0.12, 0.035, 0.08, 0, 0.1, -0.01, g);
   } else if (kind === 'luvas') {
-    for (const s of [-1, 1]) {
-      const glove = part('sph', '#d62828', 0.22, 0.2, 0.25, s * 0.17, 0, 0.38, g);
-      glove.rotation.x = -0.2;
-      part('box', '#f8f9fa', 0.12, 0.1, 0.1, s * 0.17, -0.16, 0.43, g);
-    }
+    // One glove (thumb on the inside): equipWeapon mirrors a twin onto the other hand.
+    const glove = part('sph', '#d62828', 0.22, 0.2, 0.25, 0, 0, 0.38, g);
+    glove.rotation.x = -0.2;
+    part('sph', '#d62828', 0.09, 0.09, 0.11, 0.17, -0.02, 0.3, g);
+    part('box', '#f8f9fa', 0.14, 0.12, 0.12, 0, -0.16, 0.4, g);
+    for (const y of [-0.13, -0.19]) part('box', '#e63946', 0.15, 0.012, 0.13, 0, y, 0.4, g);
+    g.userData.pair = true;
   } else if (kind === 'lata') {
     const body = new THREE.Mesh(kaiserCanGeometry, [kaiserCanMaterial, kaiserCanEndMaterial, kaiserCanEndMaterial]);
     body.scale.set(0.19, 0.63, 0.19); body.position.set(0, 0.35, 0.35); body.rotation.y = Math.PI; body.castShadow = true; g.add(body);
@@ -580,6 +584,25 @@ function weaponMesh(kind) {
   g.userData.wk = kind;
   return g;
 }
+// Puts a weapon in a rig's right hand. A paired weapon (boxing gloves) gets its mirrored twin on the left hand.
+function equipWeapon(rig, kind) {
+  const m = weaponMesh(kind); rig.hand.add(m);
+  if (m.userData.pair && rig.hand2) { const twin = weaponMesh(kind); twin.scale.x = -1; rig.hand2.add(twin); m.userData.twin = twin; }
+  return m;
+}
+function unequipWeapon(m) { if (!m) return; m.parent?.remove(m); const twin = m.userData.twin; if (twin) twin.parent?.remove(twin); }
+function weaponVisible(m, on) { if (!m) return; m.visible = on; if (m.userData.twin) m.userData.twin.visible = on; }
+// The pair side by side, for stands and loot on the ground.
+function weaponShowMesh(kind) {
+  const m = weaponMesh(kind); if (!m.userData.pair) return m;
+  const g = new THREE.Group(); m.position.x = -0.17; g.add(m);
+  const twin = weaponMesh(kind); twin.scale.x = -1; twin.position.x = 0.17; g.add(twin);
+  return g;
+}
+// Which arm throws the blow: boxing gloves alternate hands, every other weapon stays in the right hand.
+function swingArm(rig, weapon, side) { return weapon === 'luvas' && side < 0 && rig.arms[1] ? rig.arms[1] : rig.arms[0]; }
+// Eases the left arm's yaw back after a left-handed punch (the walk animations only drive the arms' pitch).
+function settleOffArm(rig, dt) { const a = rig.arms[1]; if (a && a.rotation.y) a.rotation.y = Math.abs(a.rotation.y) < 0.02 ? 0 : damp(a.rotation.y, 0, 20, dt); }
 function buildSedan() {
   const root = new THREE.Group();
   part('box', '#f8f9fa', 2.3, 0.65, 4.1, 0, 0.72, 0, root);

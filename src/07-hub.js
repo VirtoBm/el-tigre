@@ -123,7 +123,7 @@ function upgradeItemMesh(id) {
 function weaponDisplay(id) {
   const g = new THREE.Group();
   if (id === 'bola') { const ball = new THREE.Mesh(ballGeo, ballMat); ball.scale.setScalar(0.34); ball.castShadow = true; g.add(ball); return g; }
-  const weapon = weaponMesh(id);
+  const weapon = weaponShowMesh(id);
   if (id === 'lata') { weapon.scale.setScalar(0.95); weapon.position.set(0, -0.33, -0.33); }
   else if (id === 'vara') { weapon.rotation.set(-1.15, 0, 0); weapon.scale.setScalar(0.85); weapon.position.set(0, -0.55, -0.45); }
   else { weapon.rotation.x = -Math.PI / 2; weapon.scale.multiplyScalar(1.1); weapon.position.y = -0.42; }
@@ -712,7 +712,7 @@ function updateHub(dt) {
     if (d < st.r && d < bestD) { best = st; bestD = d; }
   }
   // Only stations around the hero keep their label: the yard stays readable (the gate is always marked).
-  for (const st of hub.stations) st.label.visible = st.kind === 'gate' || st.kind === 'phase' || st.kind === 'door' || st === best || Math.hypot(player.pos.x - st.x, player.pos.z - st.z) < 6.5;
+  for (const st of hub.stations) st.label.visible = !lobby.on && (st.kind === 'gate' || st.kind === 'phase' || st.kind === 'door' || st === best || Math.hypot(player.pos.x - st.x, player.pos.z - st.z) < 6.5);
   if (best !== hub.nearest) {
     const prev = hub.nearest; hub.nearest = best;
     if (prev) { prev.near = false; prev.render(); }
@@ -774,4 +774,4 @@ $('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop, lobby, lobbyEmote, brApplyWin, brDeclareWinner };
