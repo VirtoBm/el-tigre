@@ -854,6 +854,8 @@ function updateCamera(dt) {
   }
   applyCameraFeedback(dt, game.time);
   camera.lookAt(introCamLook(camTarget));
+  // The tree crowns of the plaza dissolve between the camera and the hero (the battle royale sets its own subject).
+  if (!br.active) { const s = netCameraSubject(); vkSee.uSeeP.value.set(s.pos.x, 0, s.pos.z); vkSee.uSeeD.value.copy(camera.position).sub(camTarget).normalize(); }
   sun.position.set(camTarget.x - 14, 28, camTarget.z + 12); sun.target.position.copy(camTarget);
 }
 function runTimers(dt) {
