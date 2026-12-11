@@ -67,7 +67,7 @@ function animBrBot(e, dt) {
   e.data.swingT = (e.data.swingT || 0) - dt;
   if (e.windup) { arm.rotation.set(-2.5 + Math.sin(e.anim * 30) * 0.15, 0, 0); if (off) off.rotation.set(-1.5, 0.35, 0); }
   else if (e.data.swingT > 0) { arm.rotation.set(-1.4, side * Math.cos(e.data.swingT * 30) * 1.2, 0); if (off) off.rotation.set(-1.5, 0.35, 0); }
-  else { rig.arms[0].rotation.set(-Math.sin(e.data.ph) * 0.7 * mv - 0.2, 0, 0); settleOffArm(rig, dt); }
+  else { rig.arms[0].rotation.set(carryArmX(e.bot?.w, e.data.ph, mv), 0, 0); settleOffArm(rig, dt); }
 }
 
 // ---------- targets ----------
