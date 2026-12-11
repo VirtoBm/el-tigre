@@ -124,7 +124,7 @@ function updateTouchUI() {
   ui.attack.classList.toggle('hidden', !hubMode);
   if (hubMode && ui.attack.classList.contains('down')) { touch.aim.x = Math.sin(player.face); touch.aim.y = Math.cos(player.face); }
   ui.attack.querySelector('.ti').textContent = WEAPONS[player.weapon].icon;
-  const p = player, ready = p.safeT >= 15 && p.heroT <= 0;
+  const p = player, ready = p.safeT >= HERO_POWER_CHARGE && p.heroT <= 0;
   ui.special.classList.toggle('ready', ready);
   ui.special.classList.toggle('cd', p.spCd > 0 && !ready);
   ui.special.querySelector('.ti').textContent = ready ? HERO_POWER_ICON[p.hero] || '⭐' : WEAPONS[p.weapon].icon;

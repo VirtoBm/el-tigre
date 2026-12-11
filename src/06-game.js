@@ -103,12 +103,12 @@ function updateHUD(dt) {
   $('hpFill').classList.toggle('low', hpK <= 0.3);
   setText($('hpText'), `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`);
   // hero power meter
-  const intro = p.introT > 0, ready = p.safeT >= 15 && !intro, active = p.heroT > 0 || intro;
-  const powerK = intro ? 1 : active ? p.heroT / 5 : Math.min(1, p.safeT / 15);
+  const intro = p.introT > 0, ready = p.safeT >= HERO_POWER_CHARGE && !intro, active = p.heroT > 0 || intro;
+  const powerK = intro ? 1 : active ? p.heroT / 5 : Math.min(1, p.safeT / HERO_POWER_CHARGE);
   setStyle($('powerFill'), 'width', (powerK * 100).toFixed(1) + '%');
   const pb = $('powerBar'); pb.classList.toggle('ready', ready && !active); pb.classList.toggle('active', active);
   // The charge only fills during fights; outside them it shows as paused.
-  setText($('powerText'), intro ? `${HERO_POWER_ICON[p.hero] || '⭐'} ATIVANDO…` : active ? 'PODER ATIVO!' : ready ? `PODER PRONTO — ${shortGlyph('special')}` : p.charging ? `PODER · ${Math.ceil(15 - p.safeT)}s sem dano` : `PODER · ⏸ carrega em combate`);
+  setText($('powerText'), intro ? `${HERO_POWER_ICON[p.hero] || '⭐'} ATIVANDO…` : active ? 'PODER ATIVO!' : ready ? `PODER PRONTO — ${shortGlyph('special')}` : p.charging ? `PODER · ${Math.ceil(HERO_POWER_CHARGE - p.safeT)}s sem dano` : `PODER · ⏸ carrega em combate`);
   pb.classList.toggle('paused', !ready && !active && !p.charging);
   const skinIcon = p.skin === 'idol' ? '🎤' : p.skin === 'abelha' ? '🍯' : p.skin === 'skatista' ? '🛹' : p.skin === 'piscina' ? '🛟' : HERO_POWER_ICON[p.hero] || '🐯';
   setText($('portrait'), skinIcon);
@@ -120,7 +120,10 @@ function updateHUD(dt) {
   setStyle($('slotSp').querySelector('.cd'), 'height', (Math.max(0, p.spCd) / (p.spMax || 1) * 100).toFixed(0) + '%');
   setText($('slotSp').querySelector('small'), ready ? '⭐' : shortGlyph('special'));
   $('slotSp').classList.toggle('ready', p.spCd <= 0);
-  $('slotSp').title = `Especial da arma (${W.name}). Com o poder pronto, o mesmo botão ativa o poder do personagem.`;
+  // In the battle royale the slot glows in the colour of the weapon's rarity (brHud sets the border).
+  const rar = br.active ? BR_RARITY[weaponRarity()] : null;
+  setStyle($('slotSp'), 'boxShadow', rar && rar.id > 0 ? `0 0 ${4 + rar.id * 3}px ${rar.color}` : '');
+  $('slotSp').title = `Especial da arma (${W.name}${rar ? ` · ${rar.name}` : ''}). Com o poder pronto, o mesmo botão ativa o poder do personagem.`;
   setStyle($('slotCast').querySelector('.cd'), 'height', (Math.max(0, p.castCd) / p.castMax * 100).toFixed(0) + '%');
   setText($('slotCast').querySelector('small'), shortGlyph('cast'));
   $('slotCast').classList.toggle('ready', p.castCd <= 0);
@@ -534,7 +537,7 @@ function openControls(back) {
     <tr><td>Interagir</td><td><kbd>E</kbd> / <kbd>Enter</kbd></td><td><span class="kb pad">A</span></td></tr>
     <tr><td>Pausa</td><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td><span class="kb pad">Start</span></td></tr>
     <tr><td>Som</td><td><kbd>M</kbd></td><td>—</td></tr></table>
-    <div class="ctrl">O <b>poder do personagem</b> carrega após <b>15 segundos sem sofrer dano</b>. Com ele pronto, o botão do especial ativa o poder.</div>
+    <div class="ctrl">O <b>poder do personagem</b> carrega após <b>${HERO_POWER_CHARGE} segundos sem sofrer dano</b>. Com ele pronto, o botão do especial ativa o poder.</div>
     <div class="btns"><button class="btn alt" data-nav="back">Voltar</button></div>${navHelp()}`,
   { actions: { back }, onBack: back });
 }

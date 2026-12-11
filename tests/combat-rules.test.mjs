@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-combat-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, nearestScreenExit, heroPowerCharges, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH, circuitBoardPoint, CIRCUIT_PATH, shellDirections, beamHits })`);
+const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, nearestScreenExit, heroPowerCharges, HERO_POWER_CHARGE, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH, circuitBoardPoint, CIRCUIT_PATH, shellDirections, beamHits })`);
 
 test('tennis ball consumes exactly three incoming wall contacts', () => {
   let vx = 10, vz = 0, remaining = 3;
@@ -135,4 +135,8 @@ test('sun ray beam reaches along its direction only, with the target radius as s
   assert.equal(rules.beamHits(0, 0, Math.PI / 2, 10, 0.5, -3, 0, 0.5), false);
   assert.equal(rules.beamHits(0, 0, Math.PI / 2, 10, 0.5, 10.8, 0, 0.4), true);
   assert.equal(rules.beamHits(0, 0, Math.PI / 2, 10, 0.5, 11.5, 0, 0.4), false);
+});
+
+test('the hero power takes about forty seconds without damage to charge', () => {
+  assert.equal(rules.HERO_POWER_CHARGE, 40);
 });
