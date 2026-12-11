@@ -606,6 +606,14 @@ function hitBreakablesCircle(x, z, r) {
   for (let i = world.breakables.length - 1; i >= 0; i--) { const b = world.breakables[i]; if (Math.hypot(b.x - x, b.z - z) < b.r + r && damageBreakable(b)) hit = true; }
   return hit;
 }
+// Props along a line (the fishing line's crack): `seen` keeps a prop from being hit twice by the same crack.
+function hitBreakablesSegment(x1, z1, x2, z2, width, seen) {
+  for (let i = world.breakables.length - 1; i >= 0; i--) {
+    const b = world.breakables[i];
+    if (seen?.has(b) || segmentDistance(b.x, b.z, x1, z1, x2, z2) > width + b.r) continue;
+    seen?.add(b); damageBreakable(b);
+  }
+}
 function hitBreakablesArc(px, pz, face, range, arc) {
   for (let i = world.breakables.length - 1; i >= 0; i--) {
     const b = world.breakables[i], dx = b.x - px, dz = b.z - pz, d = Math.hypot(dx, dz);
