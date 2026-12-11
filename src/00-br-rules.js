@@ -81,9 +81,9 @@ const BR_WEAPONS = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete
 // Curitiba snacks and the cold: pinhão and pastel heal, a coat is armour that soaks hits from other players.
 const BR_HEALS = { pinhao: { name: 'Pinhão cozido', icon: '🌰', heal: 15 }, pastel: { name: 'Pastel de feira', icon: '🥟', heal: 35 } };
 const BR_ARMOR_PIECE = 25, BR_ARMOR_MAX = 75, BR_HP = 100;
-// The Curitiba fog ("neblina") limits how far a hero sees: everything past this radius (world units, about
-// metres) is hidden. Each spyglass ("luneta") picked up during the match adds a step, up to the maximum,
-// which is roughly the whole screen. Tweak here: base radius, metres per spyglass and the ceiling.
+// Limited vision: the camera starts close to the hero (base / max of its normal distance) and pulls back with
+// each spyglass ("luneta") picked up during the match, until it reaches the normal view at the maximum.
+// Tweak here: base radius, metres per spyglass and the ceiling (the camera zoom is radius / max).
 const BR_VISION = { base: 12, step: 4, max: 24, icon: '🔭', name: 'Luneta' };
 const BR_VISION_STEPS = Math.round((BR_VISION.max - BR_VISION.base) / BR_VISION.step);
 function brVisionRadius(lunetas = 0) { return Math.min(BR_VISION.max, BR_VISION.base + BR_VISION.step * Math.max(0, lunetas | 0)); }

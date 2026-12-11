@@ -83,7 +83,7 @@ body:not([data-quality="2"]) .tilt{display:none}
 @keyframes bob{0%,100%{margin-top:0}50%{margin-top:-5px}}
 
 /* ---------- combat HUD ---------- */
-#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
+#hud{position:fixed;inset:0;pointer-events:none}
 .panel{background:var(--panel);border:2px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 #hudTL{position:absolute;left:14px;top:12px;display:flex;gap:10px;align-items:flex-start;padding:8px 10px 8px 8px}
 #portrait{position:relative;width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3d6,#e9b664 60%,#a8693a);border:3px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:34px;flex:none;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2)}
@@ -347,9 +347,6 @@ body.br #brWeapon{display:block}
 #brFeed{position:absolute;right:14px;top:152px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;max-width:44vw}
 #brFeed div{background:rgba(36,24,16,.72);border-radius:8px;padding:2px 9px;font-size:12.5px;font-weight:800;text-shadow:0 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;animation:brFeedIn .25s ease-out}
 @keyframes brFeedIn{from{opacity:0;transform:translateX(16px)}}
-#brVision{--vx:50vw;--vy:50vh;--vrx:300px;--vry:220px;--fog:214,226,232;position:fixed;inset:0;pointer-events:none;opacity:0;z-index:1;transition:opacity .6s;background:radial-gradient(var(--vrx) var(--vry) at var(--vx) var(--vy),rgba(var(--fog),0) 0%,rgba(var(--fog),0) 72%,rgba(var(--fog),.55) 86%,rgba(var(--fog),.97) 100%)}
-#brVision::after{content:"";position:absolute;inset:0;background:radial-gradient(var(--vrx) var(--vry) at var(--vx) var(--vy),rgba(255,255,255,0) 80%,rgba(255,255,255,.35) 100%);mix-blend-mode:screen;animation:brFogBreath 3.2s ease-in-out infinite}
-@keyframes brFogBreath{0%,100%{opacity:.5}50%{opacity:1}}
 #brFrost{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:1;background:radial-gradient(ellipse at center,transparent 38%,rgba(214,240,255,.55) 78%,rgba(240,250,255,.9) 100%);transition:opacity .35s}
 #brMap{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(8,16,24,.55);pointer-events:auto}
 #brMap .bm-box{display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -616,7 +613,6 @@ body.lobby #hubHud{display:none}
 <div id="fade"></div>
 <div id="warpFx"><div class="tunnel"></div><div class="stars"></div><div class="warp-name"></div><div class="flash"></div></div>
 <div id="party" class="hidden"></div>
-<div id="brVision"></div>
 <div id="brFrost"></div>
 <div id="brHud" class="hidden"><div id="brHitDir">▲</div><div id="brTop"></div><canvas id="brMini" width="150" height="130"></canvas><div id="brFeed"></div></div>
 <div id="brMap" class="hidden"><div class="bm-box"><div id="brMapHd"></div><canvas id="brMapCv" width="869" height="750"></canvas></div></div>
