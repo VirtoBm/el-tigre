@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 // ================= models =================
 const SG = { sph: SPH(1, 12, 10), box: BOX(1, 1, 1), cyl: CYL(1, 1, 1, 10), cone: CONE(1, 1, 8), ico: ICO(1, 0), glasses: new THREE.TorusGeometry(0.105, 0.018, 6, 14) };
 for (const k in SG) SG[k].userData.shared = true;
@@ -21,7 +22,7 @@ const checkeredShirtMaterial = (() => {
     ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(128, p); ctx.stroke();
   }
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88, flatShading: true });
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88 });
   material.userData.shared = true; return material;
 })();
 const varScreenMaterial = (() => {
@@ -96,6 +97,18 @@ function part(geo, color, sx, sy, sz, x, y, z, parent) {
   m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true;
   parent.add(m); return m;
 }
+// Characters (buildKid) are built from rounder, smooth-shaded parts: more segments, soft normals and boxes with
+// rounded edges, so heads, limbs and shoes stop looking faceted up close (hub, hero pick, Quest maquete) while
+// scenery and props keep the flat low-poly look. Tiny parts (eyes, highlights) stay on the light geometries, and
+// every geometry is shared, so a kid still costs the same draw calls after bakeRig merges each pivot.
+const KG = { sph: SPH(1, 18, 14), box: new RoundedBoxGeometry(1, 1, 1, 2, 0.16), cyl: CYL(1, 1, 1, 18), cone: CONE(1, 1, 12), ico: ICO(1, 1), glasses: new THREE.TorusGeometry(0.105, 0.018, 8, 24) };
+for (const k in KG) KG[k].userData.shared = true;
+const MK = (color, extra) => M(color, Object.assign({ flatShading: false }, extra || {}));
+function kidPart(geo, color, sx, sy, sz, x, y, z, parent) {
+  const m = new THREE.Mesh(Math.max(sx, sy, sz) < 0.1 ? SG[geo] : KG[geo], typeof color === 'string' ? MK(color) : color);
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true;
+  parent.add(m); return m;
+}
 function ownMaterials(root) {
   const mats = [];
   root.traverse((o) => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone(); o.userData.ownMat = true; mats.push(...(Array.isArray(o.material) ? o.material : [o.material])); } });
@@ -151,6 +164,7 @@ kaiserCanEndMaterial.userData.shared = true;
 
 function buildKid(o = {}) {
   const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false }, o);
+  const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const legs = [];
   for (const s of [-1, 1]) {
@@ -300,7 +314,7 @@ function buildKid(o = {}) {
     const frames = M('#302b32');
     if (c.swimGoggles) {
       for (const s of [-1, 1]) {
-        const lens = new THREE.Mesh(SG.glasses, M('#168aad')); lens.position.set(s * 0.14, 0.005, 0.405); lens.scale.set(1.35, 1.15, 1); head.add(lens);
+        const lens = new THREE.Mesh(KG.glasses, M('#168aad')); lens.position.set(s * 0.14, 0.005, 0.405); lens.scale.set(1.35, 1.15, 1); head.add(lens);
       }
       part('box', '#168aad', 0.12, 0.035, 0.03, 0, 0.005, 0.405, head);
     } else if (c.glassesRect) {
@@ -312,7 +326,7 @@ function buildKid(o = {}) {
         part('box', frames, 0.025, 0.13, 0.025, x + 0.08, 0, 0.405, head);
       }
     } else for (const s of [-1, 1]) {
-      const lens = new THREE.Mesh(SG.glasses, frames); lens.position.set(s * 0.14, 0.005, 0.405); head.add(lens);
+      const lens = new THREE.Mesh(KG.glasses, frames); lens.position.set(s * 0.14, 0.005, 0.405); head.add(lens);
     }
     part('box', frames, 0.12, 0.025, 0.025, 0, 0.005, 0.405, head);
     for (const s of [-1, 1]) part('box', frames, 0.1, 0.018, 0.018, s * 0.28, 0.015, 0.385, head);
