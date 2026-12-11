@@ -69,9 +69,14 @@ function brZoneAt(circles, t) {
 function brOutside(zone, x, z) { return Math.hypot(x - zone.x, z - zone.z) > zone.r; }
 
 // ---------- loot ----------
-// Weapons come in five rarities (WEAPON_RARITY in 00-arsenal-rules.js, shared with the campaign); the colour shows
-// on the ground beam and in the HUD.
-const BR_RARITY = WEAPON_RARITY;
+// Weapons come in five rarities; the colour shows on the ground beam and in the HUD.
+const BR_RARITY = [
+  { id: 0, name: 'Comum', color: '#c9cdd2', mult: 1 },
+  { id: 1, name: 'Incomum', color: '#57cc99', mult: 1.12 },
+  { id: 2, name: 'Raro', color: '#4cc9f0', mult: 1.25 },
+  { id: 3, name: 'Épico', color: '#c77dff', mult: 1.4 },
+  { id: 4, name: 'Lendário', color: '#ffb703', mult: 1.6 },
+];
 const BR_WEAPONS = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango', 'flor', 'placa', 'whisky'];
 // Curitiba snacks and the cold: pinhão and pastel heal, a coat is armour that soaks hits from other players.
 const BR_HEALS = { pinhao: { name: 'Pinhão cozido', icon: '🌰', heal: 15 }, pastel: { name: 'Pastel de feira', icon: '🥟', heal: 35 } };

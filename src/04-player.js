@@ -119,7 +119,7 @@ let player = {
   rig: null, root: null, pos: new THREE.Vector3(), vel: new THREE.Vector3(), face: Math.PI, r: 0.5, yOff: 0,
   hp: 100, maxHp: 100, alive: true, invuln: 0, hurtBlink: 0, dashT: 0, dashDir: new THREE.Vector3(), dashCharges: 1, dashRegen: 0, dashHit: null,
   atkCd: 0, spCd: 0, spMax: 1, castCd: 0, castMax: 4.5, combo: 0, comboT: 0, aimLock: 0, swingT: 0, swingSide: 1, spinT: 0, jumpT: 0, jumpDur: 0.4, atkSlow: 0,
-  walkPhase: 0, weapon: 'luvas', weaponLvl: 0, rarity: 0, boons: {}, pesos: 0, revives: 0, kills: 0, ball: null, pad: null, wMesh: null,
+  walkPhase: 0, weapon: 'luvas', weaponLvl: 0, boons: {}, pesos: 0, revives: 0, kills: 0, ball: null, pad: null, wMesh: null,
   hero: 'jorgito', layer: null, layerView: 0, air: 1, safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, whipDur: 0.3, whipWindup: 0.25, bees: [], japaPool: null, sharkRig: null, poolVictims: [], jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null, introT: 0, boards: [], shells: [], sun: null,
 };
 const LOCAL_PLAYER = player;
@@ -228,8 +228,8 @@ function cleanupHeroPower() {
 }
 
 // ---------- weapon rarity ----------
-// The rarity of the weapon in hand: the battle royale keeps it on the match (loot), the campaign on the hero (rewards).
-function weaponRarity() { return br.active ? br.rarity : player.rarity; }
+// Weapon rarity only exists in the battle royale (loot); outside it every weapon is common.
+function weaponRarity() { return br.active ? clamp(br.rarity | 0, 0, 4) : 0; }
 // Rarer weapons glow in their colour: an additive halo around the mesh and sparks that drift up from it.
 // The halo is a child of the weapon mesh (rebuilt whenever the mesh or the rarity changes) so it follows the grip.
 const _auraPos = new THREE.Vector3();
@@ -240,7 +240,7 @@ function updateWeaponAura(p, dt) {
     if (m.userData.aura) { m.remove(m.userData.aura); m.userData.aura.material.dispose(); m.userData.aura = null; }
     m.userData.auraR = r;
     if (r > 0) {
-      const info = rarityInfo(r);
+      const info = BR_RARITY[r];
       const halo = new THREE.Mesh(SG.sph, new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.16 + r * 0.06, depthWrite: false, blending: THREE.AdditiveBlending }));
       // Centred on the weapon's body (not on the fist) and sized in world units, since meshes come in all scales.
       const box = new THREE.Box3().setFromObject(m), size = box.getSize(_auraPos).length();
@@ -257,22 +257,9 @@ function updateWeaponAura(p, dt) {
   halo.scale.setScalar(halo.userData.baseScale * (1 + Math.sin(game.time * (3 + r)) * 0.12));
   if (halo.visible && Math.random() < dt * (3 + r * 2.5)) {
     halo.getWorldPosition(_auraPos);
-    particle(_auraPos.x + rand(-0.2, 0.2), _auraPos.y + rand(-0.1, 0.2), _auraPos.z + rand(-0.2, 0.2), rand(-0.3, 0.3), rand(0.8, 1.6), rand(-0.3, 0.3), rarityInfo(r).color, 0.05 + r * 0.012, 0.6, 0, 1);
+    particle(_auraPos.x + rand(-0.2, 0.2), _auraPos.y + rand(-0.1, 0.2), _auraPos.z + rand(-0.2, 0.2), rand(-0.3, 0.3), rand(0.8, 1.6), rand(-0.3, 0.3), BR_RARITY[r].color, 0.05 + r * 0.012, 0.6, 0, 1);
   }
 }
-// Campaign: the weapon climbs one rarity step (reward orb or shop). Returns the new rarity.
-function raiseWeaponRarity() {
-  const p = player, next = rarityUp(p.rarity);
-  if (next === p.rarity) return p.rarity;
-  p.rarity = next;
-  const info = rarityInfo(next);
-  toast(`${WEAPON_RARITY_ICON} Polimento! ${WEAPONS[p.weapon].name} agora é <b style="color:${info.color}">${info.name}</b> (dano ×${info.mult.toFixed(2).replace('.', ',')})`);
-  floatText(p.pos.x, 2.8, p.pos.z, `${WEAPONS[p.weapon].icon} ${info.name}!`, next >= 3 ? 'crit' : 'info');
-  burst(p.pos.x, 1.3, p.pos.z, [info.color, '#ffffff'], 24, 4, 0.18, 0.7); shockRing(p.pos.x, p.pos.z, 2.4, 0.35, info.color);
-  AudioSys.sfx('boon'); refreshBoonList();
-  return next;
-}
-
 function setupPlayer(weapon, heroOverride = null) {
   cleanupHeroPower();
   if (player.root) { scene.remove(player.root); disposeOwn(player.root); }
@@ -289,7 +276,7 @@ function setupPlayer(weapon, heroOverride = null) {
   Object.assign(player, {
     alive: true, invuln: 0, hurtBlink: 0, dashT: 0, dashRegen: 0, atkCd: 0, spCd: 0, castCd: 0, combo: 0, comboT: 0, aimLock: 0, swingT: 0, spinT: 0, jumpT: 0, atkSlow: 0,
     safeT: 0, charging: false, heroT: 0, pizza: null, whipT: 0, bees: [], japaPool: null, sharkRig: null, poolVictims: [], specialRig: null, specialRing: null, specialVictims: [], specialKind: '', specialTick: 0, jerseyOverlay: null, originalTorsoMaterial: null, varScene: null, autoMove: null, introT: 0, boards: [], shells: [], sun: null,
-    weapon, weaponLvl: 0, rarity: 0, boons: {}, pesos: 0, kills: 0, yOff: 0,
+    weapon, weaponLvl: 0, boons: {}, pesos: 0, kills: 0, yOff: 0,
   });
   player.maxHp = 100 + meta.up.vida * 10; player.hp = player.maxHp;
   player.revives = meta.up.reza;
@@ -1040,7 +1027,7 @@ function playerHit(e, base, source, o = {}) {
   let dmg = base, crit;
   if (e.def.br) ({ dmg, crit } = brPlayerDamage(base, source));
   else {
-    if (source === 'attack' || source === 'special') dmg *= stat.weaponMult() * rarityMult(player.rarity);
+    if (source === 'attack' || source === 'special') dmg *= stat.weaponMult();
     if (source === 'attack' && HERO_WEAPON_AFFINITY[player.hero] === player.weapon) dmg *= 1 + WEAPON_AFFINITY_BONUS;
     if (source === 'attack') dmg *= 1 + P('chute_forte');
     if (source === 'special') dmg *= 1 + P('especial_forte');
