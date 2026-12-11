@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
-  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
+  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
 const net = vm.runInNewContext(`${netSource}\n({ joinRoster, applyPick, rosterValid })`);
 
@@ -49,7 +49,7 @@ test('loot rolls give valid items and chests always hold a weapon', () => {
   for (let i = 0; i < 200; i++) {
     const floor = br.brRollLoot('floor', rng, ['tinto']);
     assert.equal(floor.length, 1);
-    assert.ok(['w', 'h', 'a', 'v'].includes(floor[0].k));
+    assert.ok(['w', 'h', 'a', 'v', 'd'].includes(floor[0].k));
     const chest = br.brRollLoot('chest', rng, ['tinto', 'pique']);
     assert.equal(chest[0].k, 'w');
     assert.ok(chest[0].r >= 0 && chest[0].r < br.BR_RARITY.length);
@@ -113,4 +113,17 @@ test('battle royale rooms allow repeated picks up to 20 players', () => {
   assert.equal(net.joinRoster(roster, { id: 'x', name: 'X' }, br.BR_MAX_PLAYERS, false).reason, 'full');
   assert.equal(net.applyPick(roster, 'p1', { hero: 'japa' }, false).ok, true);
   assert.equal(net.rosterValid(roster), false, 'the co-op campaign still needs unique picks');
+});
+
+test('running shoes (dashes) show up on the floor, in chests and in every supply crate', () => {
+  assert.ok(br.BR_DASH.max >= 2);
+  const rng = br.brRng(23);
+  let floor = 0, chest = 0;
+  for (let i = 0; i < 400; i++) {
+    if (br.brRollLoot('floor', rng)[0].k === 'd') floor++;
+    if (br.brRollLoot('chest', rng, ['tinto']).some((it) => it.k === 'd')) chest++;
+  }
+  assert.ok(floor > 15 && floor < 90, `floor shoes: ${floor}`);
+  assert.ok(chest > 140 && chest < 260, `chest shoes: ${chest}`);
+  assert.ok(br.brRollLoot('supply', rng, ['tinto']).some((it) => it.k === 'd'));
 });

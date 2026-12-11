@@ -90,13 +90,13 @@ function lobbySlots(n) {
 function lobbyMakeMember(r, key, slot) {
   const rig = buildKid(heroLook(r.hero, r.skin || 'base'));
   rig.root.scale.setScalar(heroScale(r.hero)); rig.root.position.set(slot.x, slot.y, slot.z); rig.root.rotation.y = slot.face;
-  const wMesh = equipWeapon(rig, r.weapon);
+  const wMesh = equipWeapon(rig, lobbyWeapon(r));
   lobby.group.add(rig.root);
   const me = r.id === net.id;
   const disc = new THREE.Mesh(circGeo, holoMat(me ? '#ffd166' : '#4cc9f0', me ? 0.35 : 0.16)); disc.userData.ownMat = true; disc.scale.setScalar(0.85); disc.position.set(slot.x, slot.y + 0.05, slot.z); lobby.group.add(disc);
   const label = makeLabel('', LOBBY_POS.x + slot.x, slot.y + 2.45 * heroScale(r.hero), LOBBY_POS.z + slot.z);
   label.el.className = 'wl lb-tag' + (me ? ' me' : '');
-  return { id: r.id, key, rig, wMesh, disc, label, hero: r.hero, weapon: r.weapon, me, slot, x: slot.x, z: slot.z, seed: Math.random() * 7, em: null, emT: 0, emn: 0, nextIdle: lobby.t + rand(4, 12), tag: '' };
+  return { id: r.id, key, rig, wMesh, disc, label, hero: r.hero, weapon: lobbyWeapon(r), me, slot, x: slot.x, z: slot.z, seed: Math.random() * 7, em: null, emT: 0, emn: 0, nextIdle: lobby.t + rand(4, 12), tag: '' };
 }
 function lobbyRemoveMember(m) {
   if (!lobby.group) return;
@@ -116,7 +116,7 @@ function lobbyStageSync() {
   const order = [...roster].sort((a, b) => (a.id === net.id ? -1 : b.id === net.id ? 1 : 0));
   const slots = lobbySlots(order.length), compact = order.length > 6;
   order.forEach((r, i) => {
-    const key = [r.hero, r.skin || 'base', r.weapon].join('|'), slot = slots[i];
+    const key = [r.hero, r.skin || 'base', lobbyWeapon(r)].join('|'), slot = slots[i];
     let m = lobby.members.get(r.id);
     if (m && m.key !== key) {
       // a new pick: the hero changes clothes or weapon in a puff of sparks
@@ -130,7 +130,7 @@ function lobbyStageSync() {
     }
     m.slot = slot; m.entry = r;
     // big rooms get name-only tags so they do not pile up over the rows
-    const tag = `${r.id === 'H' ? '👑 ' : ''}<b>${netEsc(r.name)}</b>${m.me ? ' <em>você</em>' : ''}${r.ready ? ' ✅' : ''}${compact ? '' : `<small>${HERO_POWER_ICON[r.hero]} ${heroDisplayName(r.hero)} · ${WEAPONS[r.weapon].icon} ${WEAPONS[r.weapon].name.split(' ')[0]}</small>`}`;
+    const tag = `${r.id === 'H' ? '👑 ' : ''}<b>${netEsc(r.name)}</b>${m.me ? ' <em>você</em>' : ''}${r.ready ? ' ✅' : ''}${compact ? '' : `<small>${HERO_POWER_ICON[r.hero]} ${heroDisplayName(r.hero)} · ${WEAPONS[lobbyWeapon(r)].icon} ${WEAPONS[lobbyWeapon(r)].name.split(' ')[0]}</small>`}`;
     if (tag !== m.tag) { m.tag = tag; m.label.el.innerHTML = tag; m.label.el.classList.toggle('ok', !!r.ready); m.label.el.classList.toggle('sm', compact); }
     if ((r.emn || 0) !== m.emn) { m.emn = r.emn || 0; if (r.em) lobbyPlayEmote(m, r.em); }
   });
