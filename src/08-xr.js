@@ -413,9 +413,10 @@ XR.poll = () => {
     // A confirms/uses; in menus the trigger also confirms unless it is pointing at the panel (handled by the ray).
     set(0, 'ra'); set(0, 'rt', menu && xrState.pointer.menuHit === -1);
     set(1, 'rbb'); set(2, 'rt', !menu); set(3, 'lx'); set(4, 'lg'); set(5, 'rg'); set(6, 'la');
-    // Y is always the menu; in the yard that is "Select" (Start there walks to the Sala das Fases / plays a phase).
+    // Y is always the menu; in the yard that is "Select". The left stick click plays the hero's emote
+    // (D-pad down on a gamepad), except in the battle royale, where it opens the big map.
     const yard = game.state === 'hub';
-    set(yard ? 8 : 9, 'ly'); set(yard ? 9 : 8, 'ls');
+    set(yard ? 8 : 9, 'ly'); set(br.active ? 8 : 13, 'ls');
   }
   gamepad.buttons = b; gamepad.pressed = bp;
   if (placing) { gamepad.moveX = gamepad.moveY = gamepad.aimX = gamepad.aimY = 0; return; }

@@ -326,6 +326,7 @@ function netRemoveAvatar(av) {
   for (const m of av.boards || []) { scene.remove(m); disposeOwn(m); }
   if (av.sun) { scene.remove(av.sun.rig); disposeOwn(av.sun.rig); av.sun = null; }
   if (av.intro) remoteIntroEnd(av);
+  if (av.emote) emoteEnd(av);
   unequipWeapon(av.wMesh);
   if (av.ball) scene.remove(av.ball);
   for (const t of av.trompos) scene.remove(t);
@@ -343,6 +344,7 @@ function netPlayerState() {
   if (p.pad && p.pad.state !== 'held') s.pd = [r(p.pad.x), r(p.pad.y), r(p.pad.z)];
   if (p.boards?.length) s.pb = p.boards.map((b) => [r(b.x), r(b.z)]);
   if (p.introT > 0) s.ik = heroPowerKind(p.hero, p.skin);
+  if (p.emote) { s.em = p.emote.kind; s.et = r(p.emote.t); }
   if (trompos.length) s.tr = trompos.map((t) => [r(t.x), r(t.z)]);
   if (br.active) brStateExtras(s);
   return s;
@@ -419,6 +421,7 @@ function netAvatarExtras(av, s, dt) {
   } else if (av.sun) { scene.remove(av.sun.rig); disposeOwn(av.sun.rig); av.sun = null; }
   if ((s.fl & 128) && av.alive) remoteIntroUpdate(av, s.ik || '', dt);
   else if (av.intro) remoteIntroEnd(av);
+  remoteEmote(av, s, dt);
 }
 function netEsc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 let netPartyT = 0;

@@ -23,9 +23,9 @@ function later(t, fn) { game.timers.push({ t, fn, layer: fxLayer }); }
 
 // Button glyphs follow the last device used.
 const GLYPHS = {
-  kb: { attack: 'Clique', special: 'Btn. dir.', dash: 'Espaço', cast: 'Q', use: 'E', pause: 'Esc', move: 'WASD', aim: 'Mouse' },
-  pad: { attack: 'X', special: 'B', dash: 'LB', cast: 'Y', use: 'A', pause: 'Start', move: 'L', aim: 'R' },
-  touch: { attack: 'Stick dir.', special: '⭐', dash: '💨', cast: '🌀', use: '✋', pause: '⏸', move: 'Stick esq.', aim: 'Stick dir.' },
+  kb: { attack: 'Clique', special: 'Btn. dir.', dash: 'Espaço', cast: 'Q', use: 'E', pause: 'Esc', move: 'WASD', aim: 'Mouse', emote: 'B' },
+  pad: { attack: 'X', special: 'B', dash: 'LB', cast: 'Y', use: 'A', pause: 'Start', move: 'L', aim: 'R', emote: '⬇' },
+  touch: { attack: 'Stick dir.', special: '⭐', dash: '💨', cast: '🌀', use: '✋', pause: '⏸', move: 'Stick esq.', aim: 'Stick dir.', emote: '😄' },
 };
 function glyph(action) { const g = GLYPHS[inputDevice][action]; return `<span class="kb${inputDevice === 'pad' ? ' pad' : ''}">${g}</span>`; }
 function shortGlyph(action) { return inputDevice === 'pad' ? GLYPHS.pad[action] : inputDevice === 'touch' ? '' : { attack: 'J', special: 'K', dash: '␣', cast: 'Q', use: 'E' }[action]; }
@@ -256,8 +256,8 @@ function startRun(phaseId = game.phase) {
 }
 function runHint() {
   const characterHint = player.weapon === 'raquete' ? `<br><b>Raquete:</b> ${glyph('attack')} perto de uma bola lançada rebate em chamas` : player.weapon === 'frango' ? '<br><b>Coxa:</b> o impacto envenena e o inimigo para para comer' : player.weapon === 'bola' ? `<br><b>Bola:</b> ${glyph('attack')} de novo chama a bola de volta` : player.weapon === 'vara' ? '<br><b>Vara:</b> a linha estala em linha reta e acerta todos no caminho' : '';
-  if (inputDevice === 'touch') showHint('<b>Stick esquerdo</b> move · <b>stick direito</b> mira e ataca (segure) · ⭐ especial · 💨 esquiva · 🌀 trompo', 9);
-  else showHint(`${glyph('move')} mover · ${glyph('aim')} mirar · ${glyph('attack')} atacar · ${glyph('special')} especial · ${glyph('dash')} esquiva · ${glyph('cast')} trompo · ${glyph('pause')} pausa${characterHint}`, 9);
+  if (inputDevice === 'touch') showHint('<b>Stick esquerdo</b> move · <b>stick direito</b> mira e ataca (segure) · ⭐ especial · 💨 esquiva · 🌀 trompo · 😄 emote', 9);
+  else showHint(`${glyph('move')} mover · ${glyph('aim')} mirar · ${glyph('attack')} atacar · ${glyph('special')} especial · ${glyph('dash')} esquiva · ${glyph('cast')} trompo · ${glyph('emote')} emote · ${glyph('pause')} pausa${characterHint}`, 9);
 }
 function makeExits() {
   const next = RUN_PLAN[game.room + 1]; if (!next) return [];
@@ -522,6 +522,7 @@ function openControls(back) {
     <tr><td>Mergulhar / subir (Pool Party)</td><td>Gatilho esquerdo</td></tr>
     <tr><td>Trompo</td><td>X</td></tr>
     <tr><td>Interagir · confirmar</td><td>A</td></tr>
+    <tr><td>Emote do personagem</td><td>Clique no analógico esquerdo</td></tr>
     <tr><td>Menu / pausa</td><td>Y</td></tr>
     <tr><td>Mover a maquete</td><td>Clique no analógico direito</td></tr></table>
     <div class="btns"><button class="btn alt" data-nav="back">Voltar</button></div>${navHelp()}`,
@@ -535,6 +536,7 @@ function openControls(back) {
     <tr><td>Esquiva</td><td><kbd>Espaço</kbd> / <kbd>Shift</kbd></td><td><span class="kb pad">LB</span> <span class="kb pad">RB</span> <span class="kb pad">LT</span> <span class="kb pad">RT</span></td></tr>
     <tr><td>Trompo</td><td><kbd>Q</kbd> / <kbd>L</kbd></td><td><span class="kb pad">Y</span></td></tr>
     <tr><td>Interagir</td><td><kbd>E</kbd> / <kbd>Enter</kbd></td><td><span class="kb pad">A</span></td></tr>
+    <tr><td>Emote do personagem</td><td><kbd>B</kbd></td><td><span class="kb pad">⬇</span> (direcional)</td></tr>
     <tr><td>Pausa</td><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td><span class="kb pad">Start</span></td></tr>
     <tr><td>Som</td><td><kbd>M</kbd></td><td>—</td></tr></table>
     <div class="ctrl">O <b>poder do personagem</b> carrega após <b>${HERO_POWER_CHARGE} segundos sem sofrer dano</b>. Com ele pronto, o botão do especial ativa o poder.</div>
@@ -949,7 +951,7 @@ function frame(now) {
   updateFadeables(dt, player.pos.x, player.pos.z);
   updateExits(dt, game.time, game.cleared);
   if (game.state !== 'pause' && game.state !== 'modal') { updateParticles(gdt); updateFx(gdt); }
-  updateTouchUI(); powerIntroFrame();
+  updateTouchUI(); powerIntroFrame(); emoteGuard();
   if (heroPick.open) updateHeroPick(dt);
   updateCamera(dt); updateFloaters(dt); updateLabels(); updateHUD(dt); updateHubHud(dt);
   if (XR.on) xrRender(dt); else renderer.render(scene, camera);
