@@ -813,7 +813,7 @@ function openLobby(force = false) {
   const phases = net.host
     ? PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open').map((p) => `<button class="mp-c wide${p.id === net.phase ? ' on' : ''}" data-nav="phase" data-v="${p.id}"><span class="ic">${p.icon}</span>${p.name}</button>`).join('')
     : `<div class="mp-c wide on"><span class="ic">${ph.icon}</span>${ph.name}</div>`;
-  const emotes = LOBBY_EMOTES.map((k) => `<button class="mp-c em" data-nav="em" data-v="${k}"><span class="ic">${LOBBY_EMOTE_UI[k][0]}</span>${LOBBY_EMOTE_UI[k][1]}</button>`).join('');
+  const emotes = LOBBY_EMOTES.map((k) => { const ui = lobbyEmoteUi(k, me.hero); return `<button class="mp-c em${k === 'hero' ? ' hero' : ''}" data-nav="em" data-v="${k}" title="${k === 'hero' ? 'Emote especial do personagem (tecla B)' : ''}"><span class="ic">${ui[0]}</span>${ui[1]}</button>`; }).join('');
   const ready = net.roster.filter((p) => p.ready || p.id === 'H').length;
   const mainBtn = net.host
     ? `<button class="btn" data-nav="start">${lobby.cd > 0 ? 'Começando…' : `Começar ▶${net.roster.length > 1 ? ` <small>${ready}/${net.roster.length} prontos</small>` : ''}`}</button>`
