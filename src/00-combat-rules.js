@@ -28,6 +28,10 @@ function nearestScreenExit(sx, sy, width, height) {
   const best = exits.reduce((a, b) => (b.distance < a.distance ? b : a));
   return { x: best.x, z: best.z };
 }
+// The hero power is ready after this many consecutive seconds without taking damage (the HUD counts them down):
+// 20 s in the story mode (campaign, co-op, Pool Party) and 40 s in the battle royale.
+const HERO_POWER_CHARGE = { story: 20, br: 40 };
+function heroPowerChargeTime(royale) { return royale ? HERO_POWER_CHARGE.br : HERO_POWER_CHARGE.story; }
 // The hero power only charges while a fight is actually happening: never in the hub, shops,
 // fountains, boon menus or once a room is cleared. The training dummy does not count as a fight.
 function heroPowerCharges({ state, begun, cleared, hostiles, pending }) {

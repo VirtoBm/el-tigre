@@ -30,7 +30,7 @@ function clearWorld() {
     scene.remove(world.group);
     world.group.traverse((o) => {
       if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
-      if (o.userData.ownMat && o.material) o.material.dispose();
+      if (o.userData.ownMat && o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
     });
   }
   world.group = new THREE.Group(); scene.add(world.group);
@@ -381,8 +381,11 @@ function plazaEntrance() {
     mk(BOX(0.9, 4.7, 0.9), '#f1d8a6', x, 2.35, z, g);
     mk(BOX(1.15, 0.3, 1.1), '#3f807a', x, 4.75, z, g);
   }
-  mk(BOX(8.7, 0.7, 0.8), '#f1d8a6', 0, 4.9, z, g);
-  mk(BOX(6.7, 0.85, 0.16), '#8c2f39', 0, 4.05, z + 0.5, g);
+  // the lintel and its sign fade while the hero walks in under them
+  const top = new THREE.Group(); top.userData.live = true; g.add(top);
+  mk(BOX(8.7, 0.7, 0.8), '#f1d8a6', 0, 4.9, z, top);
+  mk(BOX(6.7, 0.85, 0.16), '#8c2f39', 0, 4.05, z + 0.5, top);
+  makeFadeable(bakeStatic(top), 0, z, 4.5);
   bakeStatic(g);
 }
 function schoolBuilding() {
@@ -535,6 +538,8 @@ function buildObstacles(list, layoutId) {
     else if (o.k === 'hedge') hedgeBlock(o);
     else if (o.k === 'stall') stallRow(o);
     else if (o.k === 'col') column(o);
+    else if (o.k === 'tree') parkTreeObstacle(o);
+    else if (o.k === 'monument') monument(o);
   }
 }
 
@@ -606,6 +611,14 @@ function hitBreakablesCircle(x, z, r) {
   for (let i = world.breakables.length - 1; i >= 0; i--) { const b = world.breakables[i]; if (Math.hypot(b.x - x, b.z - z) < b.r + r && damageBreakable(b)) hit = true; }
   return hit;
 }
+// Props along a line (the fishing line's crack): `seen` keeps a prop from being hit twice by the same crack.
+function hitBreakablesSegment(x1, z1, x2, z2, width, seen) {
+  for (let i = world.breakables.length - 1; i >= 0; i--) {
+    const b = world.breakables[i];
+    if (seen?.has(b) || segmentDistance(b.x, b.z, x1, z1, x2, z2) > width + b.r) continue;
+    seen?.add(b); damageBreakable(b);
+  }
+}
 function hitBreakablesArc(px, pz, face, range, arc) {
   for (let i = world.breakables.length - 1; i >= 0; i--) {
     const b = world.breakables[i], dx = b.x - px, dz = b.z - pz, d = Math.hypot(dx, dz);
@@ -619,35 +632,41 @@ function updateBreakables(dt) {
 }
 
 // ---------- room assembly ----------
+// Every stretch of the plaza is a clearing in the wood (see 02a-park.js): the painted park floor, the belt
+// of trees around the arena, the avenue to the west, the street to the north and the houses beyond.
 function buildRoom(type, th, exits, layoutId = 'praca') {
   clearWorld();
-  buildGround(th);
   const layout = ROOM_LAYOUTS[layoutId] || ROOM_LAYOUTS.praca;
+  const obstacles = layout.obstacles(W, D);
+  buildParkFloor(layout, exits, type, game.room);
   if (type === 'boss' || type === 'army') {
-    const len = W - 0.5;
-    for (const s of [-1, 1]) { const side = facadeRow(len, th, false); side.position.set(s * (6.5 + len / 2), 0, -D - 1.2); world.group.add(side); }
+    const len = W + 6;
+    for (const s of [-1, 1]) { const side = facadeRow(len, th, false); side.position.set(s * (8 + len / 2), 0, -D - PARK_NORTH.facade); world.group.add(side); }
     schoolBuilding();
   } else {
-    const north = facadeRow(2 * W + 12, th, false);
-    north.position.set(0, 0, -D - 1.2); world.group.add(north);
+    const north = facadeRow(2 * W + 30, th, false);
+    north.position.set(0, 0, -D - PARK_NORTH.facade); world.group.add(north);
   }
-  const west = facadeRow(2 * D + 6, th, false); west.rotation.y = Math.PI / 2; west.position.set(-W - 1.3, 0, 1); world.group.add(west);
-  const east = facadeRow(2 * D + 6, th, false); east.rotation.y = -Math.PI / 2; east.position.set(W + 1.3, 0, 1); world.group.add(east);
-  if (game.room === 0) plazaEntrance(); else southEdge();
-  bunting(-D * 0.35); bunting(D * 0.42, 6.2);
+  const west = facadeRow(2 * D + 30, th, false); west.rotation.y = Math.PI / 2; west.position.set(-W - PARK_WEST.facade, 0, 1); world.group.add(west);
+  const east = facadeRow(2 * D + 22, th, false); east.rotation.y = -Math.PI / 2; east.position.set(W + PARK_EAST.facade, 0, 1); world.group.add(east);
+  if (game.room === 0) plazaEntrance();
   for (const ex of exits) buildExit(ex);
+  buildParkStreets(type, exits);
 
   world.reserved.push({ x: 0, z: D - 2, r: 3.4 });
   for (const ex of exits) world.reserved.push({ x: ex.x, z: -D + 1.2, r: 3 });
-  const obstacles = layout.obstacles(W, D);
   buildObstacles(obstacles, layoutId);
+  buildParkTrees(type, exits, obstacles.filter((o) => o.k === 'tree'), game.room);
+  // lamps at the corners of the court
+  const court = parkCourt(layout, W, D);
+  if (court && court.shape !== 'cross') for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = sx * court.rx * 0.78, z = court.z + sz * court.rz * 0.82; if (spotFree(x, z, 1.3)) lamp(x, z); }
 
-  if (type === 'shop') { shopStall(); }
+  if (type === 'shop') { shopStall(); bunting(-D * 0.35); bunting(D * 0.42, 6.2); }
   else if (type === 'rest') { fountain(0, -1, 1.15); world.reserved.push({ x: 0, z: -1, r: 4.5 }); }
-  else if (type === 'boss') { for (const sx of [-1, 1]) for (const sz of [-1, 1]) planter(sx * W * 0.6, sz * D * 0.5, 2, 2); for (const sx of [-1, 1]) lamp(sx * 6, 0); }
+  else if (type === 'boss') { for (const sx of [-1, 1]) for (const sz of [-1, 1]) planter(sx * W * 0.6, sz * D * 0.5, 2, 2); }
   else if (type === 'army') { for (const [x, z] of [[-9, 3], [9, 1], [-9, -4], [9, -6]]) planter(x, z, 2.2, 2); armyBarricade(-5, -2, '#4f673d'); armyBarricade(5, -7, '#456344'); }
   else {
-    // A centerpiece only where the layout leaves the middle open.
+    // A centerpiece only where the layout leaves the middle open (the monument already fills the praça).
     const centerFree = spotFree(0, -1, 3.4);
     const center = !centerFree ? 'vazio' : game.room >= 1 && game.room <= 7 ? (Math.random() < 0.55 ? 'ceiba' : 'palmeiras') : pick(['fonte', 'estatua', 'ceiba', 'fonte', 'vazio', 'palmeiras']);
     if (center === 'fonte') fountain(0, -1);
@@ -658,7 +677,7 @@ function buildRoom(type, th, exits, layoutId = 'praca') {
     const props = randi(layout.props[0], layout.props[1]);
     for (let i = 0, tries = 0; i < props && tries < 200; tries++) {
       const x = rand(-W + 2.5, W - 2.5), z = rand(-D + 3, D - 3.5);
-      const kind = pick(['bench', 'planter', 'palm', 'cart', 'lamp', 'bench', 'palm']);
+      const kind = pick(['bench', 'planter', 'palm', 'cart', 'lamp', 'bench', 'bench']);
       const r = kind === 'lamp' ? 1 : kind === 'palm' ? 1.6 : 2.2;
       if (!spotFree(x, z, r + 1.2)) continue;
       if (kind === 'bench') bench(x, z, pick([0, Math.PI / 2, Math.PI]));

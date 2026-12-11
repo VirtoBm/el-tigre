@@ -335,6 +335,7 @@ function netRemoveAvatar(av) {
   for (const m of av.boards || []) { scene.remove(m); disposeOwn(m); }
   if (av.sun) { scene.remove(av.sun.rig); disposeOwn(av.sun.rig); av.sun = null; }
   if (av.intro) remoteIntroEnd(av);
+  if (av.emote) emoteEnd(av);
   unequipWeapon(av.wMesh);
   if (av.ball) scene.remove(av.ball);
   for (const t of av.trompos) scene.remove(t);
@@ -352,6 +353,7 @@ function netPlayerState() {
   if (p.pad && p.pad.state !== 'held') s.pd = [r(p.pad.x), r(p.pad.y), r(p.pad.z)];
   if (p.boards?.length) s.pb = p.boards.map((b) => [r(b.x), r(b.z)]);
   if (p.introT > 0) s.ik = heroPowerKind(p.hero, p.skin);
+  if (p.emote) { s.em = p.emote.kind; s.et = r(p.emote.t); }
   if (trompos.length) s.tr = trompos.map((t) => [r(t.x), r(t.z)]);
   if (br.active) brStateExtras(s);
   return s;
@@ -388,12 +390,12 @@ function netUpdateAvatars(dt) {
       if (s.fl & 2) arm.rotation.set(-2.2 + Math.sin(game.time * 30) * 0.6, 0, 0);
       else if (s.fl & 1) { av.swingK = (av.swingK || 0) + dt * 6; const sw = swingArm(rig, av.weapon, s.ss || 1); sw.rotation.set(-1.4, (s.ss || 1) * Math.cos(av.swingK * 6) * 1.3, 0); if (sw !== arm) arm.rotation.set(-1.5, 0.35, 0); }
       else if (s.fl & 4) { rig.body.rotation.y += dt * 20; arm.rotation.set(-1.5, 0, 0); }
-      else { rig.body.rotation.y = damp(rig.body.rotation.y, 0, 20, dt); arm.rotation.set(s.fl & 8 ? -1.3 : -Math.sin(av.walkPhase) * 0.7 * amt - 0.2, 0, 0); settleOffArm(rig, dt); }
+      else { rig.body.rotation.y = damp(rig.body.rotation.y, 0, 20, dt); arm.rotation.set(s.fl & 8 ? -1.3 : carryArmX(av.weapon, av.walkPhase, amt), 0, 0); settleOffArm(rig, dt); }
       if ((s.fl & 32) && Math.random() < 0.5) particle(av.pos.x + rand(-0.2, 0.2), 0.15, av.pos.z + rand(-0.2, 0.2), 0, rand(0.5, 1.5), 0, '#efe3c8', rand(0.15, 0.3), 0.35, -2);
     }
     // the thrown controller flies on its own; otherwise it sits in the hand
-    if (s.pd) { if (av.wMesh.parent !== scene) { av.wMesh.parent?.remove(av.wMesh); scene.add(av.wMesh); } av.wMesh.position.set(s.pd[0], s.pd[1], s.pd[2]); av.wMesh.rotation.y += dt * 18; }
-    else if (av.wMesh.parent !== rig.hand) { av.wMesh.parent?.remove(av.wMesh); rig.hand.add(av.wMesh); av.wMesh.position.set(0, 0, 0); av.wMesh.rotation.set(0, 0, 0); }
+    if (s.pd) { if (av.wMesh.parent !== scene) { av.wMesh.parent?.remove(av.wMesh); scene.add(av.wMesh); av.wMesh.rotation.set(0, 0, 0); } av.wMesh.position.set(s.pd[0], s.pd[1], s.pd[2]); av.wMesh.rotation.y += dt * 18; }
+    else if (av.wMesh.parent !== rig.hand) { av.wMesh.parent?.remove(av.wMesh); rig.hand.add(holdWeapon(av.wMesh)); }
     netAvatarExtras(av, s, dt);
     if (s.b) { if (!av.ball) { av.ball = new THREE.Mesh(_avBallGeo, ballMat); av.ball.castShadow = true; scene.add(av.ball); } av.ball.position.set(s.b[0], s.b[1], s.b[2]); av.ball.rotation.x += dt * 8; }
     else if (av.ball) { scene.remove(av.ball); av.ball = null; }
@@ -428,6 +430,7 @@ function netAvatarExtras(av, s, dt) {
   } else if (av.sun) { scene.remove(av.sun.rig); disposeOwn(av.sun.rig); av.sun = null; }
   if ((s.fl & 128) && av.alive) remoteIntroUpdate(av, s.ik || '', dt);
   else if (av.intro) remoteIntroEnd(av);
+  remoteEmote(av, s, dt);
 }
 function netEsc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 let netPartyT = 0;
@@ -781,6 +784,9 @@ function netWireInput(el, onEnter) {
 }
 // The room's mode follows the phase the host picked: the battle royale holds 20 and lets heroes repeat.
 function netRoyale() { return !!PHASE_BY_ID[net.phase]?.br; }
+// The weapon a roster entry shows: in the battle royale everyone lands empty-handed, so the lobby shows each
+// hero holding the weapon they have affinity with instead of a pick.
+function lobbyWeapon(r) { return netRoyale() ? HERO_WEAPON_AFFINITY[r.hero] || r.weapon : r.weapon; }
 function netRoomMax() { return netRoyale() ? BR_MAX_PLAYERS : NET_MAX_PLAYERS; }
 // A guest's effects: replayed here and passed on (in the battle royale only to who can see them).
 function netRelayGuestFx(list, from) {
@@ -815,7 +821,7 @@ function openLobby(force = false) {
     return;
   }
   const me = netMe(), royale = netRoyale(), max = netRoomMax();
-  const roster = net.roster.map((p) => `<div class="lb-row${p.id === me.id ? ' me' : ''}${p.ready ? ' ok' : ''}" title="${heroDisplayName(p.hero)} · ${WEAPONS[p.weapon].name}"><span class="ic">${HERO_POWER_ICON[p.hero]}</span>${p.id === 'H' ? '👑 ' : ''}<b>${netEsc(p.name)}</b> <span class="lb-rw">${WEAPONS[p.weapon].icon}</span>${p.ready ? ' ✅' : ''}</div>`).join('');
+  const roster = net.roster.map((p) => `<div class="lb-row${p.id === me.id ? ' me' : ''}${p.ready ? ' ok' : ''}" title="${heroDisplayName(p.hero)} · ${WEAPONS[lobbyWeapon(p)].name}"><span class="ic">${HERO_POWER_ICON[p.hero]}</span>${p.id === 'H' ? '👑 ' : ''}<b>${netEsc(p.name)}</b> <span class="lb-rw">${WEAPONS[lobbyWeapon(p)].icon}</span>${p.ready ? ' ✅' : ''}</div>`).join('');
   const taken = (kind, v) => (royale ? null : net.roster.find((p) => p.id !== me.id && p[kind] === v));
   const heroes = NET_HERO_ORDER.map((h) => { const o = taken('hero', h); return `<button class="mp-c${me.hero === h ? ' on' : ''}${o ? ' taken' : ''}" data-nav="hero" data-v="${h}" title="${o ? 'Escolhido por ' + netEsc(o.name) : HEROES[h].desc}"><span class="ic">${HERO_POWER_ICON[h]}</span>${heroDisplayName(h).split(' ')[0]}${o ? `<small>${netEsc(o.name)}</small>` : ''}</button>`; }).join('');
   const weapons = NET_WEAPON_ORDER.map((w) => { const o = taken('weapon', w); return `<button class="mp-c${me.weapon === w ? ' on' : ''}${o ? ' taken' : ''}" data-nav="weapon" data-v="${w}" title="${o ? 'Escolhida por ' + netEsc(o.name) : WEAPONS[w].name}"><span class="ic">${WEAPONS[w].icon}</span>${WEAPONS[w].name.split(' ')[0]}${o ? `<small>${netEsc(o.name)}</small>` : ''}</button>`; }).join('');
@@ -823,7 +829,7 @@ function openLobby(force = false) {
   const phases = net.host
     ? PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open').map((p) => `<button class="mp-c wide${p.id === net.phase ? ' on' : ''}" data-nav="phase" data-v="${p.id}"><span class="ic">${p.icon}</span>${p.name}</button>`).join('')
     : `<div class="mp-c wide on"><span class="ic">${ph.icon}</span>${ph.name}</div>`;
-  const emotes = LOBBY_EMOTES.map((k) => `<button class="mp-c em" data-nav="em" data-v="${k}"><span class="ic">${LOBBY_EMOTE_UI[k][0]}</span>${LOBBY_EMOTE_UI[k][1]}</button>`).join('');
+  const emotes = LOBBY_EMOTES.map((k) => { const ui = lobbyEmoteUi(k, me.hero); return `<button class="mp-c em${k === 'hero' ? ' hero' : ''}" data-nav="em" data-v="${k}" title="${k === 'hero' ? 'Emote especial do personagem (tecla B)' : ''}"><span class="ic">${ui[0]}</span>${ui[1]}</button>`; }).join('');
   const ready = net.roster.filter((p) => p.ready || p.id === 'H').length;
   const mainBtn = net.host
     ? `<button class="btn" data-nav="start">${lobby.cd > 0 ? 'Começando…' : `Começar ▶${net.roster.length > 1 ? ` <small>${ready}/${net.roster.length} prontos</small>` : ''}`}</button>`
@@ -832,7 +838,7 @@ function openLobby(force = false) {
     <div class="lb-head"><div class="lb-code">Sala <span class="mp-code" data-nav="copy" title="Copiar o código">${net.code}</span></div><div class="lb-sub">${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · 👥 ${net.roster.length}/${max}${royale ? ' · personagens podem repetir' : ''}</div></div>
     <div class="lb-list">${roster}</div>
     <div class="mp-sec">Seu personagem</div><div class="mp-grid">${heroes}</div>
-    <div class="mp-sec">Sua arma</div><div class="mp-grid">${weapons}</div>
+    ${royale ? '' : `<div class="mp-sec">Sua arma</div><div class="mp-grid">${weapons}</div>`}
     <div class="mp-sec">Fase</div><div class="mp-grid">${phases}</div>${royale && net.host ? `
     <div class="mp-sec">Bots no battle royale</div><div class="mp-grid">${BR_BOT_OPTIONS.map((o) => `<button class="mp-c${(net.brBots ?? 'fill') === o ? ' on' : ''}" data-nav="bots" data-v="${o}"><span class="ic">🤖</span>${o === 'fill' ? `Completar ${BR_MAX_PLAYERS}<small>${brBotCount(net.roster.length, 'fill')} bots</small>` : o ? `${o} bots` : 'Sem bots'}</button>`).join('')}</div>` : ''}
     <div class="mp-sec">Emotes</div><div class="mp-grid">${emotes}</div>

@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 // ================= models =================
 const SG = { sph: SPH(1, 12, 10), box: BOX(1, 1, 1), cyl: CYL(1, 1, 1, 10), cone: CONE(1, 1, 8), ico: ICO(1, 0), glasses: new THREE.TorusGeometry(0.105, 0.018, 6, 14) };
 for (const k in SG) SG[k].userData.shared = true;
@@ -21,7 +22,7 @@ const checkeredShirtMaterial = (() => {
     ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(128, p); ctx.stroke();
   }
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88, flatShading: true });
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88 });
   material.userData.shared = true; return material;
 })();
 const varScreenMaterial = (() => {
@@ -96,6 +97,18 @@ function part(geo, color, sx, sy, sz, x, y, z, parent) {
   m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true;
   parent.add(m); return m;
 }
+// Characters (buildKid) are built from rounder, smooth-shaded parts: more segments, soft normals and boxes with
+// rounded edges, so heads, limbs and shoes stop looking faceted up close (hub, hero pick, Quest maquete) while
+// scenery and props keep the flat low-poly look. Tiny parts (eyes, highlights) stay on the light geometries, and
+// every geometry is shared, so a kid still costs the same draw calls after bakeRig merges each pivot.
+const KG = { sph: SPH(1, 18, 14), box: new RoundedBoxGeometry(1, 1, 1, 2, 0.16), cyl: CYL(1, 1, 1, 18), cone: CONE(1, 1, 12), ico: ICO(1, 1), glasses: new THREE.TorusGeometry(0.105, 0.018, 8, 24) };
+for (const k in KG) KG[k].userData.shared = true;
+const MK = (color, extra) => M(color, Object.assign({ flatShading: false }, extra || {}));
+function kidPart(geo, color, sx, sy, sz, x, y, z, parent) {
+  const m = new THREE.Mesh(Math.max(sx, sy, sz) < 0.1 ? SG[geo] : KG[geo], typeof color === 'string' ? MK(color) : color);
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true;
+  parent.add(m); return m;
+}
 function ownMaterials(root) {
   const mats = [];
   root.traverse((o) => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone(); o.userData.ownMat = true; mats.push(...(Array.isArray(o.material) ? o.material : [o.material])); } });
@@ -151,6 +164,7 @@ kaiserCanEndMaterial.userData.shared = true;
 
 function buildKid(o = {}) {
   const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false }, o);
+  const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const legs = [];
   for (const s of [-1, 1]) {
@@ -300,7 +314,7 @@ function buildKid(o = {}) {
     const frames = M('#302b32');
     if (c.swimGoggles) {
       for (const s of [-1, 1]) {
-        const lens = new THREE.Mesh(SG.glasses, M('#168aad')); lens.position.set(s * 0.14, 0.005, 0.405); lens.scale.set(1.35, 1.15, 1); head.add(lens);
+        const lens = new THREE.Mesh(KG.glasses, M('#168aad')); lens.position.set(s * 0.14, 0.005, 0.405); lens.scale.set(1.35, 1.15, 1); head.add(lens);
       }
       part('box', '#168aad', 0.12, 0.035, 0.03, 0, 0.005, 0.405, head);
     } else if (c.glassesRect) {
@@ -312,7 +326,7 @@ function buildKid(o = {}) {
         part('box', frames, 0.025, 0.13, 0.025, x + 0.08, 0, 0.405, head);
       }
     } else for (const s of [-1, 1]) {
-      const lens = new THREE.Mesh(SG.glasses, frames); lens.position.set(s * 0.14, 0.005, 0.405); head.add(lens);
+      const lens = new THREE.Mesh(KG.glasses, frames); lens.position.set(s * 0.14, 0.005, 0.405); head.add(lens);
     }
     part('box', frames, 0.12, 0.025, 0.025, 0, 0.005, 0.405, head);
     for (const s of [-1, 1]) part('box', frames, 0.1, 0.018, 0.018, s * 0.28, 0.015, 0.385, head);
@@ -602,13 +616,16 @@ function weaponMesh(kind) {
       part('sph', color, 0.045, 0.035, 0.045, x, 0.1, z, g);
     }
     part('box', '#b9c1cb', 0.12, 0.035, 0.08, 0, 0.1, -0.01, g);
+    g.scale.setScalar(0.62);
   } else if (kind === 'luvas') {
-    // One glove (thumb on the inside): equipWeapon mirrors a twin onto the other hand.
-    const glove = part('sph', '#d62828', 0.22, 0.2, 0.25, 0, 0, 0.38, g);
-    glove.rotation.x = -0.2;
-    part('sph', '#d62828', 0.09, 0.09, 0.11, 0.17, -0.02, 0.3, g);
-    part('box', '#f8f9fa', 0.14, 0.12, 0.12, 0, -0.16, 0.4, g);
-    for (const y of [-0.13, -0.19]) part('box', '#e63946', 0.15, 0.012, 0.13, 0, y, 0.4, g);
+    // One glove worn over the fist: knuckles point along -y (where the arm points), the cuff wraps the wrist
+    // and the thumb sits on the inside (+x). equipWeapon mirrors a twin onto the other hand.
+    const glove = part('sph', '#d62828', 0.21, 0.24, 0.22, 0, -0.05, 0.03, g);
+    glove.rotation.x = 0.15;
+    part('sph', '#d62828', 0.09, 0.1, 0.09, 0.15, 0.0, 0.07, g);
+    part('box', '#f8f9fa', 0.17, 0.13, 0.17, 0, 0.14, 0.01, g);
+    for (const y of [0.1, 0.17]) part('box', '#e63946', 0.18, 0.014, 0.18, 0, y, 0.01, g);
+    part('box', '#f8f9fa', 0.06, 0.09, 0.02, 0, -0.03, -0.09, g);
     g.userData.pair = true;
   } else if (kind === 'lata') {
     const body = new THREE.Mesh(kaiserCanGeometry, [kaiserCanMaterial, kaiserCanEndMaterial, kaiserCanEndMaterial]);
@@ -621,33 +638,39 @@ function weaponMesh(kind) {
     g.userData.kaiserCan = true;
   } else if (kind === 'vara') {
     // Fishing rod: cork grip, reel and a long tapered blank angled slightly upwards; `tip` marks where the line leaves.
-    const rod = new THREE.Group(); rod.rotation.x = -0.32; g.add(rod);
+    const rod = new THREE.Group(); rod.rotation.x = -0.1; g.add(rod);
     const grip = part('cyl', '#c9a06a', 0.05, 0.34, 0.05, 0, 0, 0.08, rod); grip.rotation.x = Math.PI / 2;
     const butt = part('sph', '#2b2d31', 0.06, 0.06, 0.06, 0, 0, -0.1, rod); butt.material = M('#2b2d31');
     const reel = part('cyl', '#8d99ae', 0.085, 0.07, 0.085, 0, -0.1, 0.2, rod); reel.rotation.z = Math.PI / 2; reel.material = M('#8d99ae', { metalness: 0.5, roughness: 0.35 });
     part('box', '#5c677d', 0.03, 0.08, 0.03, 0, -0.05, 0.2, rod);
     const blank = new THREE.Mesh(fishingRodGeometry, M('#1f6f5c', { roughness: 0.4 })); blank.castShadow = true;
-    blank.scale.set(1, 1.55, 1); blank.rotation.x = Math.PI / 2; blank.position.z = 0.25 + 1.55 / 2; rod.add(blank);
-    for (const z of [0.55, 0.95, 1.35, 1.72]) part('cyl', '#d9dde3', 0.018, 0.01, 0.018, 0, 0.03, z, rod);
-    const tip = new THREE.Object3D(); tip.position.set(0, 0, 1.8); rod.add(tip); g.userData.tip = tip;
-    const line = part('box', '#eef2f5', 0.008, 0.22, 0.008, 0, -0.11, 1.8, rod); line.castShadow = false;
-    const bobber = new THREE.Group(); bobber.position.set(0, -0.25, 1.8); rod.add(bobber); g.userData.bobber = bobber;
+    blank.scale.set(1, 1.3, 1); blank.rotation.x = Math.PI / 2; blank.position.z = 0.25 + 1.3 / 2; rod.add(blank);
+    for (const z of [0.5, 0.85, 1.2, 1.48]) part('cyl', '#d9dde3', 0.018, 0.01, 0.018, 0, 0.03, z, rod);
+    const tip = new THREE.Object3D(); tip.position.set(0, 0, 1.55); rod.add(tip); g.userData.tip = tip;
+    const line = part('box', '#eef2f5', 0.008, 0.22, 0.008, 0, -0.11, 1.55, rod); line.castShadow = false;
+    const bobber = new THREE.Group(); bobber.position.set(0, -0.25, 1.55); rod.add(bobber); g.userData.bobber = bobber;
     part('sph', '#e63946', 0.055, 0.045, 0.055, 0, 0.02, 0, bobber);
     part('sph', '#f8f9fa', 0.055, 0.045, 0.055, 0, -0.02, 0, bobber);
   } else if (kind === 'raquete') {
+    // Tennis racket: the oval head lies in the same plane as the handle (strings face sideways), not across it.
     const hoop = new THREE.Mesh(racketHoop, M('#e9eef2', { metalness: 0.35, roughness: 0.45 }));
-    hoop.position.set(0, 0.05, 0.83); hoop.scale.set(1, 1.2, 1); g.add(hoop);
+    hoop.position.set(0, 0, 0.86); hoop.rotation.x = Math.PI / 2; hoop.scale.set(1, 1.2, 1); hoop.castShadow = true; g.add(hoop);
     const shaft = part('cyl', '#516c80', 0.045, 0.52, 0.045, 0, 0, 0.47, g); shaft.rotation.x = Math.PI / 2;
-    const grip = part('cyl', '#c94b55', 0.052, 0.23, 0.052, 0, 0, 0.2, g); grip.rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) { const throat = part('cyl', '#516c80', 0.035, 0.22, 0.035, s * 0.09, 0, 0.6, g); throat.rotation.x = Math.PI / 2; throat.rotation.z = s * 0.5; }
+    const grip = part('cyl', '#c94b55', 0.052, 0.3, 0.052, 0, 0, 0.17, g); grip.rotation.x = Math.PI / 2;
+    part('cyl', '#2b2d31', 0.058, 0.03, 0.058, 0, 0, 0.03, g).rotation.x = Math.PI / 2;
     for (let i = -2; i <= 2; i++) {
-      part('box', '#c9d2d9', 0.012, 0.76, 0.012, i * 0.1, 0.05, 0.84, g);
-      part('box', '#c9d2d9', 0.58, 0.012, 0.012, 0, i * 0.11, 0.84, g);
+      part('box', '#c9d2d9', 0.012, 0.012, 0.76, i * 0.1, 0, 0.86, g).castShadow = false;
+      part('box', '#c9d2d9', 0.58, 0.012, 0.012, 0, 0, 0.86 + i * 0.13, g).castShadow = false;
     }
     shaft.material = M('#516c80'); grip.material = M('#c94b55');
   } else if (kind === 'frango') {
-    const meat = part('sph', '#ee9eaa', 0.22, 0.24, 0.38, 0, 0.02, 0.22, g); meat.rotation.x = -0.55;
-    const bone = part('cyl', '#fff1df', 0.055, 0.42, 0.055, 0, -0.03, 0.62, g); bone.rotation.x = Math.PI / 2;
-    for (const x of [-0.08, 0.08]) part('sph', '#fff1df', 0.085, 0.085, 0.085, x, -0.03, 0.82, g);
+    // Drumstick: the bone (with its two knobs at the end) is what the hand grips; the meat sticks out past it.
+    const bone = part('cyl', '#fff1df', 0.05, 0.46, 0.05, 0, 0, 0.17, g); bone.rotation.x = Math.PI / 2;
+    for (const x of [-0.07, 0.07]) part('sph', '#fff1df', 0.08, 0.08, 0.08, x, 0, -0.07, g);
+    const meat = part('sph', '#ee9eaa', 0.16, 0.17, 0.3, 0, 0.01, 0.58, g); meat.rotation.x = -0.25;
+    part('sph', '#e8899a', 0.12, 0.13, 0.15, 0, 0.035, 0.72, g);
+    part('cyl', '#f7c6cf', 0.085, 0.05, 0.085, 0, 0, 0.3, g).rotation.x = Math.PI / 2;
     meat.material = M('#ee9eaa'); bone.material = M('#fff1df');
   } else if (kind === 'flor') {
     // Fire flower: green stem with two leaves and a blazing bloom at the tip; `bloom` is where fireballs leave.
@@ -691,10 +714,37 @@ function weaponMesh(kind) {
   g.userData.wk = kind;
   return g;
 }
+// How each weapon sits in the fist. The hand frame: the origin is the fist, -y runs along the forearm (where the
+// arm points), +z is the character's front when the arm hangs and +x is towards the body (for the right hand).
+// `rot` turns the mesh (built along +z or standing on +y) and `anchor` is the point of the mesh that the fist grips.
+// `tilt` leans a handle away from the forearm, so a racket hangs forward at rest and points ahead when the arm is raised.
+const grip = (tilt, anchor, extra = {}) => ({ rot: [Math.PI / 2 - tilt, 0, 0], anchor, ...extra });
+const WEAPON_GRIP = {
+  pet: grip(0.45, [0, 0, 0.2]),
+  controle: { rot: [Math.PI / 2, 0, 0], anchor: [-0.17, -0.03, -0.01] },
+  lata: { rot: [0.7, 0, 0], anchor: [0, 0.16, 0.16] },
+  vara: grip(0.6, [0, 0, 0.1]),
+  raquete: grip(0.7, [0, 0, 0.2]),
+  frango: grip(0.6, [0, 0, 0.12]),
+  flor: grip(0.5, [0, 0, 0.14]),
+  placa: { rot: [Math.PI / 2, 0, 0], anchor: [0, 0, 0.14] },
+  whisky: { rot: [0.7, 0, 0], anchor: [0, 0.1, 0.14] },
+};
+// How the arm rests with each weapon: long handles are carried a bit raised so they don't drag on the ground.
+const WEAPON_CARRY = { vara: { lift: 0.9, swing: 0.4 }, raquete: { lift: 0.55, swing: 0.5 }, flor: { lift: 0.45, swing: 0.5 }, frango: { lift: 0.35, swing: 0.6 }, placa: { lift: 0.3, swing: 0.6 }, pet: { lift: 0.3, swing: 0.6 } };
+function carryArmX(weapon, phase, amt) { const c = WEAPON_CARRY[weapon] || { lift: 0.2, swing: 0.7 }; return -Math.sin(phase) * c.swing * amt - c.lift; }
+// Seats a weapon mesh in the fist (position and rotation from WEAPON_GRIP; the mirrored twin keeps its flip).
+function holdWeapon(m) {
+  const g = WEAPON_GRIP[m.userData.wk], flip = m.scale.x < 0 ? -1 : 1;
+  if (!g) { m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); return m; }
+  m.rotation.set(g.rot[0], g.rot[1] * flip, g.rot[2] * flip);
+  m.position.set(g.anchor[0] * flip, g.anchor[1], g.anchor[2]).negate().applyEuler(m.rotation);
+  return m;
+}
 // Puts a weapon in a rig's right hand. A paired weapon (boxing gloves) gets its mirrored twin on the left hand.
 function equipWeapon(rig, kind) {
-  const m = weaponMesh(kind); rig.hand.add(m);
-  if (m.userData.pair && rig.hand2) { const twin = weaponMesh(kind); twin.scale.x = -1; rig.hand2.add(twin); m.userData.twin = twin; }
+  const m = holdWeapon(weaponMesh(kind)); rig.hand.add(m);
+  if (m.userData.pair && rig.hand2) { const twin = weaponMesh(kind); twin.scale.x = -1; holdWeapon(twin); rig.hand2.add(twin); m.userData.twin = twin; }
   return m;
 }
 function unequipWeapon(m) { if (!m) return; m.parent?.remove(m); const twin = m.userData.twin; if (twin) twin.parent?.remove(twin); }

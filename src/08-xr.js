@@ -150,14 +150,14 @@ function drawXrHud(dt) {
     const hpK = clamp(p.hp / p.maxHp, 0, 1); xrHpChip = xrHpChip < hpK ? hpK : damp(xrHpChip, hpK, 3.5, 1 / 15);
     panelBox(ctx, 4, 4, px - 8, 196);
     // portrait
-    ctx.beginPath(); ctx.arc(80, 100, 62, 0, TAU); ctx.fillStyle = p.safeT >= 15 && p.heroT <= 0 ? '#ffd166' : '#3b2a1a'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#f6e7c8'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(80, 100, 62, 0, TAU); ctx.fillStyle = p.safeT >= heroPowerChargeTime(br.active) && p.heroT <= 0 ? '#ffd166' : '#3b2a1a'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#f6e7c8'; ctx.stroke();
     centerText(ctx, $('portrait').textContent || '🐯', 80, 104, XR_FONT(66), '#fff', null);
     const bx = 160, bw = 520;
     bar(ctx, bx, 22, bw, 44, hpK, hpK <= 0.3 ? '#ff8a8a' : '#7bf1a8', hpK <= 0.3 ? '#e63946' : '#2a9d8f', 'rgba(0,0,0,.55)', xrHpChip);
     centerText(ctx, `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`, bx + bw / 2, 45, XR_FONT(28, 900));
-    const ready = p.safeT >= 15, active = p.heroT > 0, powerK = active ? p.heroT / 5 : Math.min(1, p.safeT / 15);
+    const chargeT = heroPowerChargeTime(br.active), ready = p.safeT >= chargeT, active = p.heroT > 0, powerK = active ? p.heroT / 5 : Math.min(1, p.safeT / chargeT);
     bar(ctx, bx, 76, bw, 30, powerK, active ? '#ffb3ff' : ready ? '#ffe08a' : '#bde0fe', active ? '#c77dff' : ready ? '#ffb703' : '#4cc9f0');
-    centerText(ctx, active ? 'PODER ATIVO!' : ready ? 'PODER PRONTO — botão B' : p.charging ? `PODER · ${Math.ceil(15 - p.safeT)}s sem dano` : 'PODER · carrega em combate', bx + bw / 2, 92, XR_FONT(21, 900));
+    centerText(ctx, active ? 'PODER ATIVO!' : ready ? 'PODER PRONTO — botão B' : p.charging ? `PODER · ${Math.ceil(chargeT - p.safeT)}s sem dano` : 'PODER · carrega em combate', bx + bw / 2, 92, XR_FONT(21, 900));
     let rowY = 116;
     if (pool.active) {
       bar(ctx, bx, rowY, bw, 26, p.air, p.air < 0.3 ? '#ff8fab' : '#90e0ef', p.air < 0.3 ? '#e63946' : '#00b4d8');
@@ -413,9 +413,10 @@ XR.poll = () => {
     // A confirms/uses; in menus the trigger also confirms unless it is pointing at the panel (handled by the ray).
     set(0, 'ra'); set(0, 'rt', menu && xrState.pointer.menuHit === -1);
     set(1, 'rbb'); set(2, 'rt', !menu); set(3, 'lx'); set(4, 'lg'); set(5, 'rg'); set(6, 'la');
-    // Y is always the menu; in the yard that is "Select" (Start there walks to the Sala das Fases / plays a phase).
+    // Y is always the menu; in the yard that is "Select". The left stick click plays the hero's emote
+    // (D-pad down on a gamepad), except in the battle royale, where it opens the big map.
     const yard = game.state === 'hub';
-    set(yard ? 8 : 9, 'ly'); set(yard ? 9 : 8, 'ls');
+    set(yard ? 8 : 9, 'ly'); set(br.active ? 8 : 13, 'ls');
   }
   gamepad.buttons = b; gamepad.pressed = bp;
   if (placing) { gamepad.moveX = gamepad.moveY = gamepad.aimX = gamepad.aimY = 0; return; }

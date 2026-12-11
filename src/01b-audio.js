@@ -114,7 +114,7 @@ const AudioSys = {
     r.crackleT -= dt;
     if (r.crackleT <= 0 && target > 0.02) { r.crackleT = rand(0.25, 1.6); this.noise(rand(0.006, 0.03), rand(0.12, 0.4), rand(2500, 6000), 'highpass', 1, 0, this.radioBus); }
   },
-  // ---- Pool Party: "Bum Bum na Água" (tracks.pool) loops through the whole phase 2 ----
+  // ---- Pool Party: the Japa track (tracks.pool, assets/audio/game/pool.mp3) loops through the whole phase 2 ----
   setPool(on) {
     if (!this.ctx || !this.tracks.pool) on = false;
     if (on === !!this.poolTrack) return;

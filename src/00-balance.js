@@ -84,10 +84,23 @@ function coinDrop(def, rng = Math.random) {
 // Obstacles: { k: 'water' (blocks walking, not shots/flyers) | 'hedge' | 'stall' (solid boxes), x, z, hw, hd }
 //            { k: 'col', x, z, r } solid round column.
 // Every layout keeps a clear band along the south entrance and the north exits.
+// Each layout is a stretch of the park: `court` is the paved clearing painted in the middle ('oval',
+// 'rect', the 'cross' of the garden, or 'none' for a wood with only a trail), `obstacles` the things to
+// fight around (trees are trunk-sized circles; their crowns are drawn with the belt around the arena).
+const treeAt = (x, z, s) => ({ k: 'tree', x, z, r: 0.45, s });
 const ROOM_LAYOUTS = {
-  praca: { W: 17, D: 12, name: 'Praça arborizada', props: [5, 8], obstacles: () => [] },
+  praca: {
+    W: 17, D: 12, name: 'Praça arborizada', props: [3, 5], court: 'oval', sideCourt: true,
+    // the clearing of the real plaza: trees in the corners, the monument at the head of the court
+    obstacles: (W, D) => [
+      { k: 'monument', x: 0, z: -(D - 4) - 0.5 + 2.9, r: 1.7 },
+      ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => treeAt(sx * (W - 2.8), sz * (D - 3.2), 1.25))),
+      ...[-1, 1].flatMap((sx) => [treeAt(sx * (W - 2.6), -1.6, 1.15), treeAt(sx * (W - 2.4), 2.2, 1.1)]),
+      treeAt(-W * 0.42, D - 2.4, 1.2), treeAt(W * 0.5, D - 2.6, 1.2),
+    ],
+  },
   canal: {
-    W: 19, D: 14, name: 'Canal da praça', props: [3, 5],
+    W: 19, D: 14, name: 'Canal da praça', props: [3, 5], court: 'rect',
     obstacles: (W) => {
       const b = 0.45 * W, half = 1.7, z = -1, hd = 1.3;
       return [
@@ -98,7 +111,7 @@ const ROOM_LAYOUTS = {
     },
   },
   jardim: {
-    W: 18, D: 14, name: 'Jardim em cruz', props: [2, 3],
+    W: 18, D: 14, name: 'Jardim em cruz', props: [2, 3], court: 'cross',
     obstacles: (W, D) => {
       const x0 = 4.6, x1 = W - 3.2, z0 = 3.4, zN = D - 5, zS = D - 5.2;
       const out = [];
@@ -110,11 +123,11 @@ const ROOM_LAYOUTS = {
     },
   },
   lago: {
-    W: 20, D: 14, name: 'Lago dos patos', props: [3, 5],
-    obstacles: () => [{ k: 'water', x: 0, z: -0.6, hw: 7, hd: 3.2 }],
+    W: 20, D: 14, name: 'Lago dos patos', props: [3, 5], court: 'oval', sideCourt: true,
+    obstacles: (W, D) => [{ k: 'water', x: 0, z: -0.6, hw: 7, hd: 3.2 }, ...[-1, 1].map((sx) => treeAt(sx * (W - 2.8), -(D - 3.4), 1.2))],
   },
   colunata: {
-    W: 17, D: 13, name: 'Colunata', props: [2, 4],
+    W: 17, D: 13, name: 'Colunata', props: [2, 4], court: 'rect',
     obstacles: (W) => {
       const out = [];
       for (const z of [-4.6, 1.8]) for (const x of [-0.62, -0.31, 0, 0.31, 0.62]) if (!(z > 0 && x === 0)) out.push({ k: 'col', x: Math.round(x * W * 10) / 10, z, r: 0.85 });
@@ -122,28 +135,40 @@ const ROOM_LAYOUTS = {
     },
   },
   corredor: {
-    W: 21, D: 13, name: 'Corredor de sebes', props: [3, 5],
+    W: 21, D: 13, name: 'Corredor de sebes', props: [3, 5], court: 'rect',
     obstacles: (W) => [
       { k: 'hedge', x: (-W + 6) / 2, z: -3.4, hw: (W + 6) / 2, hd: 0.75 },
       { k: 'hedge', x: (W - 6) / 2, z: 3.6, hw: (W + 6) / 2, hd: 0.75 },
     ],
   },
   mercado: {
-    W: 18, D: 14, name: 'Feira da praça', props: [1, 3],
+    W: 18, D: 14, name: 'Feira da praça', props: [1, 3], court: 'rect',
     obstacles: (W) => {
       const out = [];
       for (const z of [-3.8, 3]) for (const [a, b] of [[-W + 3.2, -8], [-4.2, 4.2], [8, W - 3.2]]) out.push({ k: 'stall', x: (a + b) / 2, z, hw: (b - a) / 2, hd: 0.8 });
       return out;
     },
   },
+  // A wood with no court: a staggered grid of trees and one dirt trail snaking through it.
+  trilha: {
+    W: 18, D: 13, name: 'Trilha das ceibas', props: [1, 2], court: 'none',
+    trail: (W, D) => [[0, D + 9], [0, D - 2.5], [1, 5], [-2, 0.5], [1, -4], [0, -D + 4.5]],
+    obstacles: () => [
+      ...[-12, -5, 6, 13].map((x) => treeAt(x, -8.5, 1.05)),
+      ...[-14, -7, 4, 11].map((x) => treeAt(x, -4, 1.0)),
+      ...[-10, -4, 7, 14].map((x) => treeAt(x, 0.5, 1.1)),
+      ...[-13, -6, 4, 11].map((x) => treeAt(x, 5, 1.0)),
+      ...[-10, -4, 6, 12].map((x) => treeAt(x, 9, 1.05)),
+    ],
+  },
   // Fixed rooms
-  elite: { W: 17, D: 13, name: 'Bosque de Montería', props: [2, 3], obstacles: (W) => [-0.45, 0.45].flatMap((x) => [-3.8, 3.2].map((z) => ({ k: 'col', x: x * W, z, r: 0.95 }))) },
-  boss: { W: 19, D: 14, name: 'Portão da escola', props: [0, 0], obstacles: () => [] },
-  army: { W: 19, D: 13, name: 'A escola está logo ali!', props: [0, 0], obstacles: () => [] },
-  shop: { W: 15, D: 11, name: 'Tienda de Doña Rosa', props: [2, 3], obstacles: () => [] },
-  rest: { W: 15, D: 11, name: 'Fonte dos Desejos', props: [2, 3], obstacles: () => [] },
+  elite: { W: 17, D: 13, name: 'Bosque de Montería', props: [2, 3], court: 'none', obstacles: (W) => [-0.45, -0.2, 0.2, 0.45].flatMap((x) => [-3.8, 3.2].map((z) => treeAt(x * W, z, 1.25))) },
+  boss: { W: 19, D: 14, name: 'Portão da escola', props: [0, 0], court: 'rect', obstacles: () => [] },
+  army: { W: 19, D: 13, name: 'A escola está logo ali!', props: [0, 0], court: 'rect', obstacles: () => [] },
+  shop: { W: 15, D: 11, name: 'Tienda de Doña Rosa', props: [2, 3], court: 'oval', obstacles: () => [] },
+  rest: { W: 15, D: 11, name: 'Fonte dos Desejos', props: [2, 3], court: 'oval', obstacles: () => [] },
 };
-const COMBAT_LAYOUTS = ['praca', 'canal', 'jardim', 'lago', 'colunata', 'corredor', 'mercado'];
+const COMBAT_LAYOUTS = ['praca', 'canal', 'jardim', 'lago', 'colunata', 'corredor', 'mercado', 'trilha'];
 // Room 0 is the plaza entrance (classic square); later combat rooms pick a layout not used recently.
 function pickLayout(type, room, recent = [], rng = Math.random) {
   if (type !== 'combat') return ROOM_LAYOUTS[type] ? type : 'praca';
@@ -160,7 +185,7 @@ function layoutReachable(id, r = 0.55, step = 0.25) {
   const blocked = (x, z) => {
     if (x < -W + r || x > W - r || z < -D + r || z > D - r) return true;
     for (const o of obs) {
-      if (o.k === 'col') { if (Math.hypot(x - o.x, z - o.z) < o.r + r) return true; }
+      if (o.k === 'col' || o.k === 'tree' || o.k === 'monument') { if (Math.hypot(x - o.x, z - o.z) < o.r + r) return true; }
       else { const cx = Math.max(o.x - o.hw, Math.min(x, o.x + o.hw)), cz = Math.max(o.z - o.hd, Math.min(z, o.z + o.hd)); if (Math.hypot(x - cx, z - cz) < r) return true; }
     }
     return false;

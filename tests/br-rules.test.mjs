@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
-  BR_RARITY, brRollLoot, brRollRarity, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
+  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
 const net = vm.runInNewContext(`${netSource}\n({ joinRoster, applyPick, rosterValid })`);
 
@@ -49,13 +49,32 @@ test('loot rolls give valid items and chests always hold a weapon', () => {
   for (let i = 0; i < 200; i++) {
     const floor = br.brRollLoot('floor', rng, ['tinto']);
     assert.equal(floor.length, 1);
-    assert.ok(['w', 'h', 'a'].includes(floor[0].k));
+    assert.ok(['w', 'h', 'a', 'v', 'd'].includes(floor[0].k));
     const chest = br.brRollLoot('chest', rng, ['tinto', 'pique']);
     assert.equal(chest[0].k, 'w');
     assert.ok(chest[0].r >= 0 && chest[0].r < br.BR_RARITY.length);
     const supply = br.brRollLoot('supply', rng, ['tinto']);
     assert.ok(supply[0].r >= 3, 'supply drops are epic or legendary');
   }
+});
+
+test('the fog limits vision and every spyglass widens it up to the ceiling', () => {
+  assert.equal(br.brVisionRadius(0), br.BR_VISION.base);
+  assert.equal(br.brVisionRadius(1), br.BR_VISION.base + br.BR_VISION.step);
+  assert.equal(br.brVisionRadius(br.BR_VISION_STEPS), br.BR_VISION.max);
+  assert.equal(br.brVisionRadius(br.BR_VISION_STEPS + 5), br.BR_VISION.max);
+  assert.equal(br.brVisionRadius(-2), br.BR_VISION.base);
+  assert.ok(br.BR_VISION_STEPS >= 2, 'at least two spyglasses are worth picking up');
+  // spyglasses do show up on the floor, in chests and in every supply crate
+  const rng = br.brRng(11);
+  let floor = 0, chest = 0;
+  for (let i = 0; i < 400; i++) {
+    if (br.brRollLoot('floor', rng)[0].k === 'v') floor++;
+    if (br.brRollLoot('chest', rng, ['tinto']).some((it) => it.k === 'v')) chest++;
+  }
+  assert.ok(floor > 10 && floor < 80, `floor spyglasses: ${floor}`);
+  assert.ok(chest > 40, `chest spyglasses: ${chest}`);
+  assert.ok(br.brRollLoot('supply', rng, ['tinto']).some((it) => it.k === 'v'));
 });
 
 test('player-vs-player damage scales by weapon and rarity, and coats soak hits first', () => {
@@ -94,4 +113,33 @@ test('battle royale rooms allow repeated picks up to 20 players', () => {
   assert.equal(net.joinRoster(roster, { id: 'x', name: 'X' }, br.BR_MAX_PLAYERS, false).reason, 'full');
   assert.equal(net.applyPick(roster, 'p1', { hero: 'japa' }, false).ok, true);
   assert.equal(net.rosterValid(roster), false, 'the co-op campaign still needs unique picks');
+});
+
+test('running shoes (dashes) show up on the floor, in chests and in every supply crate', () => {
+  assert.ok(br.BR_DASH.max >= 2);
+  const rng = br.brRng(23);
+  let floor = 0, chest = 0;
+  for (let i = 0; i < 400; i++) {
+    if (br.brRollLoot('floor', rng)[0].k === 'd') floor++;
+    if (br.brRollLoot('chest', rng, ['tinto']).some((it) => it.k === 'd')) chest++;
+  }
+  assert.ok(floor > 15 && floor < 90, `floor shoes: ${floor}`);
+  assert.ok(chest > 140 && chest < 260, `chest shoes: ${chest}`);
+  assert.ok(br.brRollLoot('supply', rng, ['tinto']).some((it) => it.k === 'd'));
+});
+
+test('landing spots are seeded, inside the map and spread out from each other', () => {
+  const spots = br.brSpawnSpots(99, br.BR_MAX_PLAYERS);
+  assert.equal(spots.length, br.BR_MAX_PLAYERS);
+  assert.deepEqual(br.brSpawnSpots(99, br.BR_MAX_PLAYERS), spots, 'same seed, same spots on every machine');
+  assert.notDeepEqual(br.brSpawnSpots(100, br.BR_MAX_PLAYERS), spots);
+  let minD = Infinity;
+  spots.forEach((a, i) => {
+    assert.ok(Math.abs(a.x) <= br.BR_MAP.W - br.BR_SPAWN_MARGIN && Math.abs(a.z) <= br.BR_MAP.D - br.BR_SPAWN_MARGIN);
+    spots.forEach((b, j) => { if (j > i) minD = Math.min(minD, Math.hypot(a.x - b.x, a.z - b.z)); });
+  });
+  assert.ok(minD > 18, `closest pair of 20 fighters: ${minD.toFixed(1)} units`);
+  // the four quarters of the map all get someone
+  const quads = new Set(spots.map((s) => `${s.x < 0}${s.z < 0}`));
+  assert.equal(quads.size, 4);
 });

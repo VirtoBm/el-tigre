@@ -4,8 +4,10 @@
 // menu docks to the side so the stage stays in view; emotes and the start countdown are shared over the net.
 const LOBBY_POS = { x: 0, z: 64 }, LOBBY_SKY = new THREE.Color('#1c2444'), HUB_SKY_COLOR = new THREE.Color(DRY_SKY);
 const LOBBY_TIER_D = 1.7, LOBBY_TIER_H = 0.42;
-const LOBBY_EMOTE_DUR = { wave: 1.8, dance: 2.8, punch: 1.5, jump: 0.9 };
-const LOBBY_EMOTE_UI = { wave: ['👋', 'Acenar'], dance: ['💃', 'Dançar'], punch: ['🥊', 'Socar'], jump: ['🦘', 'Pular'] };
+const LOBBY_EMOTE_DUR = { hero: 5, wave: 1.8, dance: 2.8, punch: 1.5, jump: 0.9 };
+const LOBBY_EMOTE_UI = { hero: ['⭐', 'Especial'], wave: ['👋', 'Acenar'], dance: ['💃', 'Dançar'], punch: ['🥊', 'Socar'], jump: ['🦘', 'Pular'] };
+// The menu shows the hero's own emote (icon and name) in place of the generic 'hero' entry.
+function lobbyEmoteUi(kind, hero) { return kind === 'hero' ? EMOTE_UI[hero] || LOBBY_EMOTE_UI.hero : LOBBY_EMOTE_UI[kind]; }
 const lobby = { on: false, k: 0, group: null, members: new Map(), width: 0, t: 0, cd: 0, cdN: -1, head: null, panels: [], glow: null, theme: '', skyOn: false };
 const _lobbyOff = new THREE.Vector3(), _lobbyTarget = new THREE.Vector3();
 
@@ -88,16 +90,17 @@ function lobbySlots(n) {
 function lobbyMakeMember(r, key, slot) {
   const rig = buildKid(heroLook(r.hero, r.skin || 'base'));
   rig.root.scale.setScalar(heroScale(r.hero)); rig.root.position.set(slot.x, slot.y, slot.z); rig.root.rotation.y = slot.face;
-  const wMesh = equipWeapon(rig, r.weapon);
+  const wMesh = equipWeapon(rig, lobbyWeapon(r));
   lobby.group.add(rig.root);
   const me = r.id === net.id;
   const disc = new THREE.Mesh(circGeo, holoMat(me ? '#ffd166' : '#4cc9f0', me ? 0.35 : 0.16)); disc.userData.ownMat = true; disc.scale.setScalar(0.85); disc.position.set(slot.x, slot.y + 0.05, slot.z); lobby.group.add(disc);
   const label = makeLabel('', LOBBY_POS.x + slot.x, slot.y + 2.45 * heroScale(r.hero), LOBBY_POS.z + slot.z);
   label.el.className = 'wl lb-tag' + (me ? ' me' : '');
-  return { id: r.id, key, rig, wMesh, disc, label, hero: r.hero, weapon: r.weapon, me, slot, x: slot.x, z: slot.z, seed: Math.random() * 7, em: null, emT: 0, emn: 0, nextIdle: lobby.t + rand(4, 12), tag: '' };
+  return { id: r.id, key, rig, wMesh, disc, label, hero: r.hero, weapon: lobbyWeapon(r), me, slot, x: slot.x, z: slot.z, seed: Math.random() * 7, em: null, emT: 0, emn: 0, nextIdle: lobby.t + rand(4, 12), tag: '' };
 }
 function lobbyRemoveMember(m) {
   if (!lobby.group) return;
+  if (m.who) emoteEnd(m.who);
   lobby.group.remove(m.rig.root); disposeOwn(m.rig.root);
   lobby.group.remove(m.disc); m.disc.material.dispose();
   removeLabel(m.label);
@@ -113,7 +116,7 @@ function lobbyStageSync() {
   const order = [...roster].sort((a, b) => (a.id === net.id ? -1 : b.id === net.id ? 1 : 0));
   const slots = lobbySlots(order.length), compact = order.length > 6;
   order.forEach((r, i) => {
-    const key = [r.hero, r.skin || 'base', r.weapon].join('|'), slot = slots[i];
+    const key = [r.hero, r.skin || 'base', lobbyWeapon(r)].join('|'), slot = slots[i];
     let m = lobby.members.get(r.id);
     if (m && m.key !== key) {
       // a new pick: the hero changes clothes or weapon in a puff of sparks
@@ -127,14 +130,24 @@ function lobbyStageSync() {
     }
     m.slot = slot; m.entry = r;
     // big rooms get name-only tags so they do not pile up over the rows
-    const tag = `${r.id === 'H' ? '👑 ' : ''}<b>${netEsc(r.name)}</b>${m.me ? ' <em>você</em>' : ''}${r.ready ? ' ✅' : ''}${compact ? '' : `<small>${HERO_POWER_ICON[r.hero]} ${heroDisplayName(r.hero)} · ${WEAPONS[r.weapon].icon} ${WEAPONS[r.weapon].name.split(' ')[0]}</small>`}`;
+    const tag = `${r.id === 'H' ? '👑 ' : ''}<b>${netEsc(r.name)}</b>${m.me ? ' <em>você</em>' : ''}${r.ready ? ' ✅' : ''}${compact ? '' : `<small>${HERO_POWER_ICON[r.hero]} ${heroDisplayName(r.hero)} · ${WEAPONS[lobbyWeapon(r)].icon} ${WEAPONS[lobbyWeapon(r)].name.split(' ')[0]}</small>`}`;
     if (tag !== m.tag) { m.tag = tag; m.label.el.innerHTML = tag; m.label.el.classList.toggle('ok', !!r.ready); m.label.el.classList.toggle('sm', compact); }
     if ((r.emn || 0) !== m.emn) { m.emn = r.emn || 0; if (r.em) lobbyPlayEmote(m, r.em); }
   });
   lobby.width = slots.length ? Math.max(...slots.map((s) => Math.abs(s.x))) * 2 + 0.8 : 0;
   lobbyTheme();
 }
-function lobbyPlayEmote(m, kind) { if (!LOBBY_EMOTE_DUR[kind]) return; m.em = kind; m.emT = 0; m.nextIdle = lobby.t + rand(8, 18); }
+function lobbyPlayEmote(m, kind) {
+  if (!LOBBY_EMOTE_DUR[kind]) return;
+  if (m.who) emoteEnd(m.who);
+  m.em = kind; m.emT = 0; m.nextIdle = lobby.t + rand(8, 18);
+  // The hero's signature emote runs the in-game script on the stage figure (props sit in world space).
+  if (kind === 'hero') {
+    m.who ||= { rig: m.rig, root: m.rig.root, wMesh: m.wMesh, hero: m.hero, pos: new THREE.Vector3(), face: m.slot.face, alive: true, emote: null };
+    m.who.pos.set(LOBBY_POS.x + m.x, 0, LOBBY_POS.z + m.z); m.who.face = m.slot.face;
+    if (!emoteBegin(m.who, m.hero)) m.em = null;
+  }
+}
 // Your own emote: shown here at once and sent to the room (the roster carries it to everyone).
 function lobbyEmote(kind) {
   const me = netMe(); if (!me || !LOBBY_EMOTE_DUR[kind]) return;
@@ -151,8 +164,14 @@ function lobbyAnimMember(m, dt) {
   animHero(m.hero, rig, 0.1, ph);
   rig.head.rotation.y = Math.sin(t * 0.6 + m.seed) * 0.3; rig.head.rotation.z = Math.sin(t * 0.9 + m.seed) * 0.05;
   if (m.weapon === 'luvas') { rig.arms[0].rotation.set(-1.15 + Math.sin(ph) * 0.05, 0.3, 0); rig.arms[1].rotation.set(-1.15 - Math.sin(ph) * 0.05, -0.3, 0); }
-  else rig.arms[0].rotation.set(-0.35 + Math.sin(ph) * 0.05, 0, -0.1);
+  else rig.arms[0].rotation.set(Math.min(-0.35, carryArmX(m.weapon, 0, 0)) + Math.sin(ph) * 0.05, 0, -0.1);
   let y = 0, spin = 0;
+  if (m.em === 'hero') {
+    const who = m.who; who.pos.set(LOBBY_POS.x + m.x, 0, LOBBY_POS.z + m.z);
+    netQuietly(() => emoteFrame(who, dt));
+    if (!who.emote) m.em = null;
+    else { rig.root.position.set(m.x, m.y + who.emote.hop, m.z); return; }
+  }
   if (m.em) {
     const k = (m.emT += dt) / LOBBY_EMOTE_DUR[m.em];
     if (k >= 1) m.em = null;
@@ -169,7 +188,7 @@ function lobbyAnimMember(m, dt) {
       if (m.emI !== i) { m.emI = i; if (lobby.on) { AudioSys.sfx('punch'); particle(LOBBY_POS.x + m.x + side * 0.4, 1.3, LOBBY_POS.z + m.z + 0.7, side * 2, 1, 2, '#ffd166', 0.12, 0.3, -6); } }
     } else if (m.em === 'jump') { y = Math.sin(Math.PI * k) * 1.0; rig.arms[0].rotation.set(-2.7, 0, -0.3); rig.arms[1].rotation.set(-2.7, 0, 0.3); }
   }
-  if (!m.em && t > m.nextIdle) lobbyPlayEmote(m, pick(m.weapon === 'luvas' ? ['punch', 'wave', 'jump'] : ['wave', 'jump', 'dance']));
+  if (!m.em && t > m.nextIdle) lobbyPlayEmote(m, pick(m.weapon === 'luvas' ? ['punch', 'wave', 'jump', 'hero'] : ['wave', 'jump', 'dance', 'hero']));
   rig.root.position.set(m.x, m.y + y, m.z); rig.body.rotation.y = damp(rig.body.rotation.y, spin, m.em === 'dance' || m.em === 'punch' ? 30 : 10, dt);
   if (!m.em) { rig.arms[1].rotation.z = damp(rig.arms[1].rotation.z, 0, 12, dt); rig.arms[0].rotation.z = damp(rig.arms[0].rotation.z, m.weapon === 'luvas' ? 0 : -0.1, 12, dt); }
   m.disc.material.opacity = (m.me ? 0.35 : 0.16) * (0.85 + Math.sin(t * 3 + m.seed) * 0.15);
@@ -195,6 +214,7 @@ function lobbyUpdate(dt) {
   }
   lobby.t += dt;
   lobby.k = damp(lobby.k, lobby.on ? 1 : 0, 5, dt);
+  if (lobby.on && pressed.KeyB) lobbyEmote('hero');
   if (lobby.on) for (const m of lobby.members.values()) lobbyAnimMember(m, dt);
   if (lobby.glow) { lobby.glow.material.opacity = 0.35 + Math.sin(lobby.t * 2) * 0.12; lobby.glow.rotation.y += dt * 0.15; }
   if (lobby.holder) { lobby.holder.rotation.y = lobby.t * 0.5; lobby.holder.position.y = 2.2 + Math.sin(lobby.t * 1.4) * 0.2; }

@@ -14,25 +14,25 @@ function brPlanBots() {
   br.botPlan = [];
   for (let i = 0; i < br.botCount; i++) {
     const key = 'b:' + (i + 1);
-    const spec = { key, name: brBotName(off + i), hero: brPickOne(NET_HERO_ORDER, rng), w: brPickOne(BR_WEAPONS, rng), r: 0, skill: +(0.5 + rng() * 0.5).toFixed(2) };
+    const spec = { key, name: brBotName(off + i), hero: brPickOne(NET_HERO_ORDER, rng), w: 'nada', r: 0, skill: +(0.5 + rng() * 0.5).toFixed(2) };
     br.botPlan.push(spec);
     br.fighters.set(key, { key, name: spec.name, alive: true });
   }
 }
-// Authority, when the jump starts: every bot falls with an umbrella over a named place.
+// Authority, when the jump starts: every bot falls with an umbrella onto its dealt spot (after the humans' spots).
 function brSpawnBots() {
-  for (const spec of br.botPlan || []) {
-    if (br.bots.has(spec.key)) continue;
-    const poi = VK_POIS[Math.floor(Math.random() * VK_POIS.length)], c = brPx(poi.px, poi.py), s = brFreeSpot(c.x + rand(-8, 8), c.z + rand(-8, 8), 5);
+  (br.botPlan || []).forEach((spec, i) => {
+    if (br.bots.has(spec.key)) return;
+    const spot = br.spawnSpots?.[br.humans + i] || brPx(VK_POIS[Math.floor(Math.random() * VK_POIS.length)].px, VK_POIS[0].py), s = brFreeSpot(spot.x, spot.z, 5);
     brBotSpec = spec;
     let e;
     try { e = spawnEnemy('brBot', s.x, s.z); } finally { brBotSpec = null; }
     brBotAttach(e, spec);
     e.yOff = brFallY(br.t); e.spawning = true; e.data.brFall = true;
-  }
+  });
 }
 function brBuildBot() {
-  const s = brBotSpec || { hero: 'jorgito', w: 'luvas' };
+  const s = brBotSpec || { hero: 'jorgito', w: 'nada' };
   const rig = buildKid(heroLook(s.hero, 'base'));
   rig.root.scale.setScalar(heroScale(s.hero));
   rig.brWMesh = equipWeapon(rig, s.w);
@@ -41,11 +41,12 @@ function brBuildBot() {
 // On every machine, once the bot exists: its name, look and (on the authority) its brain.
 function brBotAttach(e, spec) {
   e.brKey = spec.key; e.brName = spec.name; e.name = spec.name; e.brHero = spec.hero; e.brW = spec.w; e.brR = spec.r | 0;
-  e.hp = e.maxHp = BR_HP; e.brArmor = 0; e.pop = 0;
+  e.hp = e.maxHp = BR_HP; e.brArmor = 0; e.brVision = 0; e.pop = 0;
   br.bots.set(spec.key, e);
   if (brAuthority()) {
     const skill = clamp(+spec.skill || 0.7, 0.3, 1);
-    e.bot = { w: spec.w, r: spec.r | 0, skill, sight: 12 + skill * 4, think: rand(0, 0.3), atkCd: rand(0.5, 1.2), spCd: rand(3, 6), windT: 0, atk: 'attack', tgt: null, gx: e.pos.x, gz: e.pos.z,
+    // bots see as far as a hero in the fog does (a sharper bot a little farther); spyglasses widen it too
+    e.bot = { w: spec.w, r: spec.r | 0, skill, sightK: 0.9 + skill * 0.25, sight: brVisionRadius(0) * (0.9 + skill * 0.25), think: rand(0, 0.3), atkCd: rand(0.5, 1.2), spCd: rand(3, 6), windT: 0, atk: 'attack', tgt: null, gx: e.pos.x, gz: e.pos.z,
       mode: 'roam', strafe: 1, strafeT: 0, stuckT: 0, lastX: e.pos.x, lastZ: e.pos.z, detourT: 0, detourA: 0, steerT: 0, steerA: 0, loot: null, chest: null };
   }
 }
@@ -66,7 +67,7 @@ function animBrBot(e, dt) {
   e.data.swingT = (e.data.swingT || 0) - dt;
   if (e.windup) { arm.rotation.set(-2.5 + Math.sin(e.anim * 30) * 0.15, 0, 0); if (off) off.rotation.set(-1.5, 0.35, 0); }
   else if (e.data.swingT > 0) { arm.rotation.set(-1.4, side * Math.cos(e.data.swingT * 30) * 1.2, 0); if (off) off.rotation.set(-1.5, 0.35, 0); }
-  else { rig.arms[0].rotation.set(-Math.sin(e.data.ph) * 0.7 * mv - 0.2, 0, 0); settleOffArm(rig, dt); }
+  else { rig.arms[0].rotation.set(carryArmX(e.bot?.w, e.data.ph, mv), 0, 0); settleOffArm(rig, dt); }
 }
 
 // ---------- targets ----------
@@ -172,8 +173,9 @@ function brBotThink(e) {
     b.gx = x + Math.sin(a) * go; b.gz = z + Math.cos(a) * go;
     return;
   }
-  const hurt = e.hp < 35 && e.brArmor <= 0;
-  if (tgt && !(hurt && dist > 4 && Math.random() < 0.6)) { b.mode = 'fight'; return; }
+  const hurt = e.hp < 35 && e.brArmor <= 0, unarmed = !!WEAPONS[b.w]?.hidden;
+  // empty-handed bots cannot fight: they go looting instead
+  if (tgt && !unarmed && !(hurt && dist > 4 && Math.random() < 0.6)) { b.mode = 'fight'; return; }
   const item = brBotWantedItem(e);
   if (item) { b.mode = 'loot'; b.loot = item.id; b.gx = item.x; b.gz = item.z; return; }
   const chest = brBotChest(e);
@@ -188,12 +190,13 @@ function brBotThink(e) {
   }
 }
 function brBotWantedItem(e) {
-  const b = e.bot; let best = null, bd = 20;
+  // an unarmed bot looks farther for something to hold
+  const b = e.bot; let best = null, bd = WEAPONS[b.w]?.hidden ? 40 : 20;
   for (const item of br.items.values()) {
     if (br.pending.has(item.id)) continue;
     const it = item.it, d = Math.hypot(item.x - e.pos.x, item.z - e.pos.z);
     if (d >= bd) continue;
-    const want = it.k === 'w' ? it.r > b.r : it.k === 'h' ? e.hp < 75 : it.k === 'a' ? e.brArmor < BR_ARMOR_MAX : false;
+    const want = it.k === 'w' ? (WEAPONS[b.w]?.hidden || it.r > b.r) : it.k === 'h' ? e.hp < 75 : it.k === 'a' ? e.brArmor < BR_ARMOR_MAX : it.k === 'v' ? e.brVision < BR_VISION_STEPS : false;
     if (want) { bd = d; best = item; }
   }
   return best;
@@ -213,17 +216,18 @@ function brBotPickup(e, item) {
   brRemoveItem(item.id);
   if (net.inRun) netBroadcast({ t: 'bx', id: item.id, to: e.brKey });
   if (it.k === 'w') {
-    brSpawnItems([{ k: 'w', w: b.w, r: b.r }], item.x, item.z);
+    if (!WEAPONS[b.w]?.hidden) brSpawnItems([{ k: 'w', w: b.w, r: b.r }], item.x, item.z);
     brBotSetWeapon(e, it.w, it.r);
     if (net.inRun) netBroadcast({ t: 'bq', k: e.brKey, w: it.w, r: it.r });
   } else if (it.k === 'h') e.hp = Math.min(e.maxHp, e.hp + BR_HEALS[it.h].heal);
   else if (it.k === 'a') e.brArmor = Math.min(BR_ARMOR_MAX, e.brArmor + BR_ARMOR_PIECE);
+  else if (it.k === 'v') { e.brVision = Math.min(BR_VISION_STEPS, e.brVision + 1); b.sight = brVisionRadius(e.brVision) * b.sightK; }
 }
 
 // ---------- attacks ----------
 function brBotFire(e) {
   const b = e.bot, t = b.tgt;
-  if (!t || !brBotTargetValid(t)) { b.atkCd = 0.3; return; }
+  if (!t || !brBotTargetValid(t) || WEAPONS[b.w]?.hidden) { b.atkCd = 0.3; return; }
   const sp = b.atk === 'special', w = b.w, src = sp ? 'special' : 'attack';
   const lead = 0.3 * b.skill, err = (1 - b.skill) * 0.32;
   const tx = t.pos.x + (t.vel?.x || 0) * lead, tz = t.pos.z + (t.vel?.z || 0) * lead;
@@ -349,7 +353,7 @@ function brBotKilled(e) {
   const k = e.lastBy || 'self';
   const kb = k.startsWith('b:') ? br.bots.get(k) : null;
   const ic = k === 'zone' ? '❄️' : kb ? WEAPONS[kb.bot?.w || kb.brW]?.icon : k === brMyKey() ? WEAPONS[LOCAL_PLAYER.weapon]?.icon : WEAPONS[net.avatars.get(k.slice(2))?.weapon]?.icon;
-  brOnFighterDown(e.brKey, k, ic || '💥', { w: e.bot?.w || e.brW, r: e.bot?.r ?? e.brR, a: e.brArmor || 0 }, e.pos.x, e.pos.z);
+  brOnFighterDown(e.brKey, k, ic || '💥', { w: e.bot?.w || e.brW, r: e.bot?.r ?? e.brR, a: e.brArmor || 0, v: e.brVision || 0 }, e.pos.x, e.pos.z);
 }
 // Expelled by Bruno's VAR: rivals are not sent off the map, they take a capped hit and a shove instead.
 function brExpel(e) {
