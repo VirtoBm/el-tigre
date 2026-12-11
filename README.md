@@ -38,6 +38,7 @@ No Quest o jogo vira uma **maquete** sobre uma base de madeira: você a apoia na
 | Mergulhar / subir (Pool Party) | Gatilho esquerdo (fora da piscina também esquiva) |
 | Trompo | X |
 | Interagir / confirmar | A |
+| Emote do personagem | Clique no analógico esquerdo (no battle royale, abre o mapa) |
 | Menu / pausa | Y |
 | Mover a maquete | Clique no analógico direito |
 
@@ -54,12 +55,13 @@ O HUD (vida, poder, ar, onda, chefe, avisos) flutua acima do lado de trás da ma
 | Trompo (cast) | Q / L |
 | Interagir (loja, fonte, estações do pátio) | E / Enter |
 | Mergulhar / subir (Pool Party) | F |
+| Emote do personagem | B |
 | Pausa / menu | Esc / P |
 | Som | M |
 
-O jogo também aceita controles compatíveis com a Gamepad API: analógico esquerdo move, analógico direito mira (com mira assistida opcional), A interage/confirma, X ataca, B ativa o especial, Y usa o trompo, LB/RB/LT/RT esquivam (na Pool Party, LT/RT mergulham ou sobem e LB/RB esquivam) e Start pausa. No pátio inicial, o analógico anda, A usa a estação mais próxima, Select abre o menu e Start vai para a Sala das Fases (lá, Start joga a fase em frente ao personagem ou a próxima ainda não zerada); o controle é detectado automaticamente e usa zona morta nos analógicos. Todos os menus (título, pausa, bênçãos, configurações, fim de partida) navegam por teclado, mouse ou controle, e os ícones de botão no HUD acompanham o último dispositivo usado.
+O jogo também aceita controles compatíveis com a Gamepad API: analógico esquerdo move, analógico direito mira (com mira assistida opcional), A interage/confirma, X ataca, B ativa o especial, Y usa o trompo, direcional para baixo faz o emote, LB/RB/LT/RT esquivam (na Pool Party, LT/RT mergulham ou sobem e LB/RB esquivam) e Start pausa. No pátio inicial, o analógico anda, A usa a estação mais próxima, Select abre o menu e Start vai para a Sala das Fases (lá, Start joga a fase em frente ao personagem ou a próxima ainda não zerada); o controle é detectado automaticamente e usa zona morta nos analógicos. Todos os menus (título, pausa, bênçãos, configurações, fim de partida) navegam por teclado, mouse ou controle, e os ícones de botão no HUD acompanham o último dispositivo usado.
 
-**Celular / tablet (toque):** o jogo detecta o toque sozinho (no app Android é sempre toque) e mostra dois sticks fixos nos cantos de baixo, sempre visíveis: o da esquerda (**ANDAR**) e o da direita (**MIRAR · ATACAR** — segurar ataca, com mira assistida). Tocar em qualquer ponto da metade esquerda/direita também puxa o stick para baixo do dedo. Botões: 💨 esquiva, especial (mostra a arma; vira o ícone do poder, dourado, quando ele está pronto), 🌀 trompo, ✋ usar (aparece perto de lojas/estações) e, na Pool Party, 🤿 mergulhar/subir (fica vermelho quando o ar está acabando). ⏸ pausa no canto. No pátio, o stick esquerdo anda (ou toque no chão/numa estação) e o botão de ataque (segurar) testa a arma no boneco. No toque, o HUD fica compacto e textos de ajuda somem. Menus e cartas de bênção respondem ao toque, o aparelho vibra ao tomar dano e um aviso pede para virar o celular na horizontal.
+**Celular / tablet (toque):** o jogo detecta o toque sozinho (no app Android é sempre toque) e mostra dois sticks fixos nos cantos de baixo, sempre visíveis: o da esquerda (**ANDAR**) e o da direita (**MIRAR · ATACAR** — segurar ataca, com mira assistida). Tocar em qualquer ponto da metade esquerda/direita também puxa o stick para baixo do dedo. Botões: 💨 esquiva, especial (mostra a arma; vira o ícone do poder, dourado, quando ele está pronto), 🌀 trompo, 😄 emote, ✋ usar (aparece perto de lojas/estações) e, na Pool Party, 🤿 mergulhar/subir (fica vermelho quando o ar está acabando). ⏸ pausa no canto. No pátio, o stick esquerdo anda (ou toque no chão/numa estação) e o botão de ataque (segurar) testa a arma no boneco. No toque, o HUD fica compacto e textos de ajuda somem. Menus e cartas de bênção respondem ao toque, o aparelho vibra ao tomar dano e um aviso pede para virar o celular na horizontal.
 
 O jogo começa no **Pátio de Treino**, um hub 3D inspirado na sala de treinamento de Hades: você anda pelo pátio com o personagem atual e tudo é físico na cena. Os onze heróis ficam em pedestais à esquerda, as armas em suportes à direita, o Cofrinho da Vó com as melhorias permanentes em mesinhas ao sul, a Arara de Fantasias com as skins ao noroeste e um boneco de treino ao nordeste para testar ataques e especiais. Chegue perto de uma estação e aperte E (ou A no controle) para escolher, equipar ou comprar; também é possível clicar ou tocar numa estação para o personagem caminhar até ela e usá-la, e no toque basta tocar ou arrastar no chão para andar. Para jogar, siga o tapete vermelho até o portão ao norte, que leva à **Sala das Fases**.
 
@@ -77,6 +79,23 @@ As quatro skins compradas com bolinhas de gude ficam na Arara de Fantasias do p�
 
 
 As ondas ficam mais numerosas e rápidas conforme você avança: são três ondas na entrada, quatro no interior da praça e três investidas do exército. Inimigos também ganham vida, velocidade e agressividade nas fases mais ao norte; gatos saltam, ciclistas investem, soldados alternam rajadas e granadas, e os chefes têm ataques próprios. El Reyna tem entrada própria: vem correndo por trás da escola, salta por cima do portão, aterrissa levantando poeira e uiva antes da luta (a câmera fica nele e ele não leva dano enquanto isso). Ele combina mordida, salto, uivo em ondas e varrida; abaixo de 42% da vida, acelera e o uivo atinge duas vezes. As músicas estão descritas em **Músicas**, abaixo; os efeitos sonoros são sintetizados localmente.
+
+## Emotes dos personagens
+Cada herói tem um **emote** só dele (**B** no teclado, **direcional para baixo** no controle, botão **😄** no toque e **clique no analógico esquerdo** no Quest), que funciona no pátio e em partida: o herói para por uns 4 a 5 segundos e faz a cena, com adereços, sons e partículas; andar, atacar, esquivar ou levar dano interrompe na hora. No co-op e no battle royale os outros jogadores veem o emote de cada um. Prints em `docs/screenshots/emotes/`.
+
+| Herói | Emote |
+|---|---|
+| Jorgito | some numa nuvem de fumaça e vira um **tigre** que ronda e ruge |
+| CrazyLeleo | brotam asas de **abelhinha** nas costas e ele voa batendo as asas, chovendo pólen |
+| Japa | a **ruivinha** chega correndo, os dois se abraçam entre corações e ela vai embora acenando |
+| Matheusinho | dá dois tragos no **vape** e solta nuvens enormes |
+| Vitão | vira a **Kaiser** em três goles, cambaleia, cai de costas no chão (a lata rola) e levanta tonto |
+| Bruno | **samba** com um pandeiro na mão, com uma volta completa no meio |
+| Thiagão | **guitarra** no peito: power chords, headbang, moinho e um pulo no final |
+| Ber | lança a **vara de pescar** numa poça, a boia afunda e ele puxa um peixe que se debate |
+| Luigi | uma **mesa de DJ** com toca-discos e caixas de som aparece, ele põe o fone e disca o som |
+| Shadow Pedro | invade um terminal holográfico, ganha root e levanta a **flag de IT** capturada |
+| Matheus | lustra a **careca** com um pano até ela brilhar e faz pose |
 
 ## Multiplayer co-op (até 8 jogadores; 20 no battle royale)
 No pátio, o botão **👥 Multiplayer** (canto superior esquerdo) abre a tela de salas. Digite seu apelido e escolha:
