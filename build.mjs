@@ -22,7 +22,7 @@ const audio = {};
 // The Pool Party track is "pool": pool.mp3 or any file named after "Bum Bum na Água" works.
 const trackKey = (f) => { const n = f.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return n.includes('bum bum') ? 'pool' : f.replace(/\.mp3$/i, ''); };
 if (existsSync(audioDir)) for (const f of readdirSync(audioDir).filter((n) => /\.mp3$/i.test(n))) audio[trackKey(f)] = readFileSync(join(audioDir, f)).toString('base64');
-if (!audio.pool) console.warn('! Pool Party: sem assets/audio/game/pool.mp3 ("Bum Bum na Água") — a fase 2 usa a música de combate.');
+if (!audio.pool) console.warn('! Pool Party: sem assets/audio/game/pool.mp3 (música do Japa) — a fase 2 usa a música de combate.');
 // UI fonts (SIL OFL, see assets/fonts/*-OFL.txt) are inlined so the game keeps working offline.
 const FONTS = [['Lilita One', 400, 'lilita-one-latin-400-normal.woff2'], ['Nunito', 700, 'nunito-latin-700-normal.woff2'], ['Nunito', 800, 'nunito-latin-800-normal.woff2'], ['Nunito', 900, 'nunito-latin-900-normal.woff2']];
 const fonts = FONTS.map(([family, weight, file]) => `@font-face{font-family:'${family}';font-weight:${weight};font-style:normal;font-display:swap;src:url(data:font/woff2;base64,${readFileSync(join(root, 'assets', 'fonts', file)).toString('base64')}) format('woff2')}`).join('\n');
