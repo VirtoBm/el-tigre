@@ -434,7 +434,7 @@ function updatePlayer(dt) {
   else {
     p.rig.body.rotation.y = damp(p.rig.body.rotation.y, 0, 20, dt);
     const guard = p.weapon === 'luvas' && p.comboT > 0;
-    arm.rotation.set(guard ? -1.5 : p.aimLock > 0 ? -1.3 : -Math.sin(p.walkPhase) * 0.7 * Math.min(1, spd / 6) - 0.2, guard ? 0.35 : 0, 0);
+    arm.rotation.set(guard ? -1.5 : p.aimLock > 0 ? -1.3 : carryArmX(p.weapon, p.walkPhase, Math.min(1, spd / 6)), guard ? 0.35 : 0, 0);
     if (guard) p.rig.arms[1].rotation.set(-1.5, -0.35, 0); else settleOffArm(p.rig, dt);
   }
   poseSwimmer(p);
@@ -1367,7 +1367,7 @@ function fishingWhip(special) {
   // Flat streak on the ground showing the reach and width of the crack (like the gloves' arc indicator).
   const streakMat = basicMat(special ? '#ffd166' : '#ffffff', 0.32), streak = new THREE.Mesh(SG.box, streakMat);
   g.add(line, hook, streak); g.visible = false;
-  const hit = new Set(), start = new THREE.Vector3(), end = new THREE.Vector3();
+  const hit = new Set(), hitProps = new Set(), start = new THREE.Vector3(), end = new THREE.Vector3();
   let hooked = null, cracked = false;
   AudioSys.sfx('swing');
   addFx(g, dur, (fx) => {
@@ -1386,6 +1386,7 @@ function fishingWhip(special) {
     if (fx.t > activeEnd) return;
     if (!cracked && t >= o.extend) { cracked = true; AudioSys.sfx('whip'); burst(end.x, end.y, end.z, ['#ffffff', '#90e0ef'], 6, 3, 0.1, 0.25); }
     const ex = p.pos.x + dx * (0.9 + len), ez = p.pos.z + dz * (0.9 + len);
+    hitBreakablesSegment(p.pos.x, p.pos.z, ex, ez, o.width, hitProps);
     const fresh = [];
     for (const e of enemies) {
       if (e.dead || e.spawning || hit.has(e) || !onLayer(e) || segmentDistance(e.pos.x, e.pos.z, p.pos.x, p.pos.z, ex, ez) > o.width + e.r) continue;
@@ -1668,15 +1669,13 @@ const WEAPONS = {
       if (outbound && (blocked || pad.distance >= 8.5 || pad.elapsed >= 1.15)) {
         pad.state = 'return'; pad.hit.clear();
       } else if (!outbound && Math.hypot(p.pos.x - pad.x, p.pos.z - pad.z) < 0.65) {
-        scene.remove(pad.mesh); p.rig.hand.add(pad.mesh);
-        pad.mesh.position.set(0, 0, 0); pad.mesh.rotation.set(0, 0, 0); pad.state = 'held';
+        scene.remove(pad.mesh); p.rig.hand.add(holdWeapon(pad.mesh)); pad.state = 'held';
       }
     },
     reset() {
       const pad = player.pad;
       if (!pad) return;
-      scene.remove(pad.mesh); player.rig.hand.add(pad.mesh);
-      pad.mesh.position.set(0, 0, 0); pad.mesh.rotation.set(0, 0, 0);
+      scene.remove(pad.mesh); player.rig.hand.add(holdWeapon(pad.mesh));
       pad.state = 'held'; pad.hit.clear(); pad.distance = 0; pad.elapsed = 0;
     },
   },
