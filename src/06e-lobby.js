@@ -151,7 +151,7 @@ function lobbyAnimMember(m, dt) {
   animHero(m.hero, rig, 0.1, ph);
   rig.head.rotation.y = Math.sin(t * 0.6 + m.seed) * 0.3; rig.head.rotation.z = Math.sin(t * 0.9 + m.seed) * 0.05;
   if (m.weapon === 'luvas') { rig.arms[0].rotation.set(-1.15 + Math.sin(ph) * 0.05, 0.3, 0); rig.arms[1].rotation.set(-1.15 - Math.sin(ph) * 0.05, -0.3, 0); }
-  else rig.arms[0].rotation.set(-0.35 + Math.sin(ph) * 0.05, 0, -0.1);
+  else rig.arms[0].rotation.set(Math.min(-0.35, carryArmX(m.weapon, 0, 0)) + Math.sin(ph) * 0.05, 0, -0.1);
   let y = 0, spin = 0;
   if (m.em) {
     const k = (m.emT += dt) / LOBBY_EMOTE_DUR[m.em];

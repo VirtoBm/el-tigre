@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
-  BR_RARITY, brRollLoot, brRollRarity, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
+  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
 const net = vm.runInNewContext(`${netSource}\n({ joinRoster, applyPick, rosterValid })`);
 
@@ -49,13 +49,32 @@ test('loot rolls give valid items and chests always hold a weapon', () => {
   for (let i = 0; i < 200; i++) {
     const floor = br.brRollLoot('floor', rng, ['tinto']);
     assert.equal(floor.length, 1);
-    assert.ok(['w', 'h', 'a'].includes(floor[0].k));
+    assert.ok(['w', 'h', 'a', 'v'].includes(floor[0].k));
     const chest = br.brRollLoot('chest', rng, ['tinto', 'pique']);
     assert.equal(chest[0].k, 'w');
     assert.ok(chest[0].r >= 0 && chest[0].r < br.BR_RARITY.length);
     const supply = br.brRollLoot('supply', rng, ['tinto']);
     assert.ok(supply[0].r >= 3, 'supply drops are epic or legendary');
   }
+});
+
+test('the fog limits vision and every spyglass widens it up to the ceiling', () => {
+  assert.equal(br.brVisionRadius(0), br.BR_VISION.base);
+  assert.equal(br.brVisionRadius(1), br.BR_VISION.base + br.BR_VISION.step);
+  assert.equal(br.brVisionRadius(br.BR_VISION_STEPS), br.BR_VISION.max);
+  assert.equal(br.brVisionRadius(br.BR_VISION_STEPS + 5), br.BR_VISION.max);
+  assert.equal(br.brVisionRadius(-2), br.BR_VISION.base);
+  assert.ok(br.BR_VISION_STEPS >= 2, 'at least two spyglasses are worth picking up');
+  // spyglasses do show up on the floor, in chests and in every supply crate
+  const rng = br.brRng(11);
+  let floor = 0, chest = 0;
+  for (let i = 0; i < 400; i++) {
+    if (br.brRollLoot('floor', rng)[0].k === 'v') floor++;
+    if (br.brRollLoot('chest', rng, ['tinto']).some((it) => it.k === 'v')) chest++;
+  }
+  assert.ok(floor > 10 && floor < 80, `floor spyglasses: ${floor}`);
+  assert.ok(chest > 40, `chest spyglasses: ${chest}`);
+  assert.ok(br.brRollLoot('supply', rng, ['tinto']).some((it) => it.k === 'v'));
 });
 
 test('player-vs-player damage scales by weapon and rarity, and coats soak hits first', () => {

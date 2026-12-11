@@ -41,11 +41,12 @@ function brBuildBot() {
 // On every machine, once the bot exists: its name, look and (on the authority) its brain.
 function brBotAttach(e, spec) {
   e.brKey = spec.key; e.brName = spec.name; e.name = spec.name; e.brHero = spec.hero; e.brW = spec.w; e.brR = spec.r | 0;
-  e.hp = e.maxHp = BR_HP; e.brArmor = 0; e.pop = 0;
+  e.hp = e.maxHp = BR_HP; e.brArmor = 0; e.brVision = 0; e.pop = 0;
   br.bots.set(spec.key, e);
   if (brAuthority()) {
     const skill = clamp(+spec.skill || 0.7, 0.3, 1);
-    e.bot = { w: spec.w, r: spec.r | 0, skill, sight: 12 + skill * 4, think: rand(0, 0.3), atkCd: rand(0.5, 1.2), spCd: rand(3, 6), windT: 0, atk: 'attack', tgt: null, gx: e.pos.x, gz: e.pos.z,
+    // bots see as far as a hero in the fog does (a sharper bot a little farther); spyglasses widen it too
+    e.bot = { w: spec.w, r: spec.r | 0, skill, sightK: 0.9 + skill * 0.25, sight: brVisionRadius(0) * (0.9 + skill * 0.25), think: rand(0, 0.3), atkCd: rand(0.5, 1.2), spCd: rand(3, 6), windT: 0, atk: 'attack', tgt: null, gx: e.pos.x, gz: e.pos.z,
       mode: 'roam', strafe: 1, strafeT: 0, stuckT: 0, lastX: e.pos.x, lastZ: e.pos.z, detourT: 0, detourA: 0, steerT: 0, steerA: 0, loot: null, chest: null };
   }
 }
@@ -66,7 +67,7 @@ function animBrBot(e, dt) {
   e.data.swingT = (e.data.swingT || 0) - dt;
   if (e.windup) { arm.rotation.set(-2.5 + Math.sin(e.anim * 30) * 0.15, 0, 0); if (off) off.rotation.set(-1.5, 0.35, 0); }
   else if (e.data.swingT > 0) { arm.rotation.set(-1.4, side * Math.cos(e.data.swingT * 30) * 1.2, 0); if (off) off.rotation.set(-1.5, 0.35, 0); }
-  else { rig.arms[0].rotation.set(-Math.sin(e.data.ph) * 0.7 * mv - 0.2, 0, 0); settleOffArm(rig, dt); }
+  else { rig.arms[0].rotation.set(carryArmX(e.bot?.w, e.data.ph, mv), 0, 0); settleOffArm(rig, dt); }
 }
 
 // ---------- targets ----------
@@ -193,7 +194,7 @@ function brBotWantedItem(e) {
     if (br.pending.has(item.id)) continue;
     const it = item.it, d = Math.hypot(item.x - e.pos.x, item.z - e.pos.z);
     if (d >= bd) continue;
-    const want = it.k === 'w' ? it.r > b.r : it.k === 'h' ? e.hp < 75 : it.k === 'a' ? e.brArmor < BR_ARMOR_MAX : false;
+    const want = it.k === 'w' ? it.r > b.r : it.k === 'h' ? e.hp < 75 : it.k === 'a' ? e.brArmor < BR_ARMOR_MAX : it.k === 'v' ? e.brVision < BR_VISION_STEPS : false;
     if (want) { bd = d; best = item; }
   }
   return best;
@@ -218,6 +219,7 @@ function brBotPickup(e, item) {
     if (net.inRun) netBroadcast({ t: 'bq', k: e.brKey, w: it.w, r: it.r });
   } else if (it.k === 'h') e.hp = Math.min(e.maxHp, e.hp + BR_HEALS[it.h].heal);
   else if (it.k === 'a') e.brArmor = Math.min(BR_ARMOR_MAX, e.brArmor + BR_ARMOR_PIECE);
+  else if (it.k === 'v') { e.brVision = Math.min(BR_VISION_STEPS, e.brVision + 1); b.sight = brVisionRadius(e.brVision) * b.sightK; }
 }
 
 // ---------- attacks ----------
@@ -349,7 +351,7 @@ function brBotKilled(e) {
   const k = e.lastBy || 'self';
   const kb = k.startsWith('b:') ? br.bots.get(k) : null;
   const ic = k === 'zone' ? '❄️' : kb ? WEAPONS[kb.bot?.w || kb.brW]?.icon : k === brMyKey() ? WEAPONS[LOCAL_PLAYER.weapon]?.icon : WEAPONS[net.avatars.get(k.slice(2))?.weapon]?.icon;
-  brOnFighterDown(e.brKey, k, ic || '💥', { w: e.bot?.w || e.brW, r: e.bot?.r ?? e.brR, a: e.brArmor || 0 }, e.pos.x, e.pos.z);
+  brOnFighterDown(e.brKey, k, ic || '💥', { w: e.bot?.w || e.brW, r: e.bot?.r ?? e.brR, a: e.brArmor || 0, v: e.brVision || 0 }, e.pos.x, e.pos.z);
 }
 // Expelled by Bruno's VAR: rivals are not sent off the map, they take a capped hit and a shove instead.
 function brExpel(e) {

@@ -24,6 +24,9 @@ const br = {
   mapOpen: false, endShown: false, deathShown: false, winner: null, zoneTick: 0, prevHeroT: 0, powerDealt: new Map(),
   feed: [], spectate: null, deathLine: '', diedAt: 0, meshes: null, umbrellas: new Map(), hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
   subjectHall: null, itemT: 0, startedAt: 0,
+  // vision: how many spyglasses this hero holds; the camera starts close and pulls back with each one (BR_VISION).
+  // camK is the smoothed zoom factor (1 = the normal camera distance, reached with every spyglass)
+  vision: 0, camK: 1,
 };
 function brResetStatus() { br.st = { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, shock: 0, shockDps: 0, shockTick: 0, slow: 0, slowAmt: 0, stun: 0, immune: 0 }; }
 brResetStatus();
@@ -39,7 +42,9 @@ function brSpeedMult() {
   if (vkCoverAt(LOCAL_PLAYER.pos.x, LOCAL_PLAYER.pos.z) & VK_COVER.water) k *= 0.6;
   return k;
 }
-function brCamZoom() { return !br.active ? 1 : br.phase === 'fall' ? 1.3 : LOCAL_PLAYER.alive ? 1 : 1.12; }
+// Limited vision: the camera sits close to the hero and pulls back with every spyglass (brVisionRadius / max).
+// Spectators get the full view; falling with the umbrella pulls the camera back further.
+function brCamZoom() { return !br.active ? 1 : br.phase === 'fall' ? 1.3 : LOCAL_PLAYER.alive ? br.camK : 1.12; }
 function brNear(e, r) { const s = netCameraSubject(); return Math.hypot(e.pos.x - s.pos.x, e.pos.z - s.pos.z) < r; }
 
 // ---------- start / stop ----------
@@ -49,7 +54,7 @@ function brStart() {
     active: true, seed: room ? net.brSeed >>> 0 : Math.floor(Math.random() * 2 ** 31), t: 0, phase: 'pick', zoneKey: '', rarity: 0, armor: 0, kills: 0, placement: 0,
     nextItemId: 10000, nearItem: null, promptKey: '', sendT: 0, lastHit: null, lastAtk: -9, hidden: false, mapOpen: false, endShown: false, deathShown: false,
     winner: null, zoneTick: 0.5, prevHeroT: 0, feed: [], spectate: null, deathLine: '', hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
-    subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill', topN: {}, cheerT: 0,
+    subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill', topN: {}, cheerT: 0, vision: 0, camK: brVisionRadius(0) / BR_VISION.max,
   });
   brResetStatus();
   br.items.clear(); br.pending.clear(); br.proxies.clear(); br.fighters.clear(); br.bots.clear(); br.out.clear(); br.powerDealt.clear(); br.umbrellas.clear();
@@ -355,8 +360,8 @@ function brLocalDown(killerKey, icon) {
   burst(p.pos.x, 1, p.pos.z, ['#ffffff', '#ffd23f', '#1d3fbb'], 30, 4, 0.25, 0.8);
   if (p.rig) p.rig.body.rotation.x = -1.45;
   zoomPunch(0.6); addShake(0.5); $('lowHp').classList.remove('on');
-  const drop = { w: p.weapon, r: br.rarity, a: br.armor };
-  br.armor = 0; brResetStatus();
+  const drop = { w: p.weapon, r: br.rarity, a: br.armor, v: br.vision };
+  br.armor = 0; br.vision = 0; brResetStatus();
   const x = +p.pos.x.toFixed(2), z = +p.pos.z.toFixed(2);
   if (brAuthority()) brOnFighterDown(brMyKey(), killerKey, icon, drop, x, z);
   else netToHost({ t: 'bd', k: killerKey, ic: icon, d: drop, x, z });
@@ -376,6 +381,7 @@ function brOnFighterDown(vKey, kKey, icon, drop, x, z) {
     const loot = [];
     if (drop.w && WEAPONS[drop.w]) loot.push({ k: 'w', w: drop.w, r: clamp(drop.r | 0, 0, 4) });
     for (let a = drop.a || 0; a >= BR_ARMOR_PIECE; a -= BR_ARMOR_PIECE) loot.push({ k: 'a' });
+    for (let v = clamp(drop.v | 0, 0, BR_VISION_STEPS); v > 0; v--) loot.push({ k: 'v' });
     loot.push({ k: 'h', h: Math.random() < 0.3 ? 'pastel' : 'pinhao' });
     brSpawnItems(loot, x, z);
   }
@@ -487,6 +493,7 @@ function brItemColor(it) {
   if (it.k === 'w') return BR_RARITY[it.r]?.color || '#ffffff';
   if (it.k === 'a') return '#4cc9f0';
   if (it.k === 'b') return PATRONS[BOON_BY_ID[it.b]?.p]?.color || '#ffd166';
+  if (it.k === 'v') return '#f8961e';
   return '#57cc99';
 }
 function brItemMesh(it) {
@@ -509,6 +516,14 @@ function brItemMesh(it) {
   } else if (it.k === 'b') {
     const orb = new THREE.Mesh(SG.sph, M(col, { emissive: col, emissiveIntensity: 0.9 })); orb.scale.setScalar(0.26); body.add(orb);
     const ic = new THREE.Mesh(SG.ico, brGlowMat('#ffffff', 0.5)); ic.scale.setScalar(0.42); body.add(ic);
+  } else if (it.k === 'v') {
+    // a brass spyglass (luneta), tilted up as if looking into the fog
+    const tube = new THREE.Group(); tube.rotation.z = -0.95; tube.position.y = 0.05; tube.scale.setScalar(1.5); body.add(tube);
+    part('cyl', '#c9a227', 0.1, 0.5, 0.1, 0, 0, 0, tube);
+    part('cyl', '#8a5a2b', 0.13, 0.2, 0.13, 0, -0.3, 0, tube);
+    part('cyl', '#e9c46a', 0.15, 0.14, 0.15, 0, 0.3, 0, tube);
+    const lens = part('cyl', '#9be7ff', 0.11, 0.03, 0.11, 0, 0.38, 0, tube); lens.material = M('#9be7ff', { emissive: '#4cc9f0', emissiveIntensity: 0.8 });
+    const glint = new THREE.Mesh(SG.sph, brGlowMat('#ffffff', 0.45)); glint.scale.setScalar(0.09); glint.position.set(0.26, 0.34, 0); body.add(glint);
   }
   const ring = new THREE.Mesh(ringGeo, brGlowMat(col, 0.55)); ring.scale.setScalar(0.72); ring.position.y = 0.05; g.add(ring);
   if ((it.k === 'w' && it.r >= 1) || it.k === 'b') { const beam = new THREE.Mesh(SG.cyl, brGlowMat(col, it.k === 'w' && it.r >= 3 ? 0.32 : 0.2)); beam.scale.set(0.16, 4, 0.16); beam.position.y = 2; g.add(beam); }
@@ -539,12 +554,14 @@ function brItemName(it) {
   if (it.k === 'w') return `${WEAPONS[it.w].icon} ${WEAPONS[it.w].name}`;
   if (it.k === 'h') return `${BR_HEALS[it.h].icon} ${BR_HEALS[it.h].name}`;
   if (it.k === 'a') return '🧥 Casaco de frio';
+  if (it.k === 'v') return `${BR_VISION.icon} ${BR_VISION.name}`;
   const b = BOON_BY_ID[it.b]; return `${PATRONS[b.p].icon} ${b.name}`;
 }
 function brUseful(it) {
   const p = LOCAL_PLAYER;
   if (it.k === 'h') return p.hp < p.maxHp;
   if (it.k === 'a') return br.armor < BR_ARMOR_MAX;
+  if (it.k === 'v') return br.vision < BR_VISION_STEPS;
   return it.k === 'b';
 }
 function brUpdateItems(dt) {
@@ -613,6 +630,12 @@ function brUseItem(it) {
   } else if (it.k === 'a') {
     br.armor = Math.min(BR_ARMOR_MAX, br.armor + BR_ARMOR_PIECE);
     netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `🧥 +${BR_ARMOR_PIECE}`, 'info')); AudioSys.sfx('pickup');
+  } else if (it.k === 'v') {
+    const before = brVisionRadius(br.vision);
+    br.vision = Math.min(BR_VISION_STEPS, br.vision + 1);
+    const now = brVisionRadius(br.vision);
+    netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `${BR_VISION.icon} visão ${now}m`, 'info')); AudioSys.sfx('boon');
+    toast(now > before ? `${BR_VISION.icon} <b>${BR_VISION.name}</b> — a câmera se afasta: você enxerga ${now}m${br.vision >= BR_VISION_STEPS ? ' (máximo)' : ''}` : `${BR_VISION.icon} ${BR_VISION.name} — visão já no máximo`, 2.4);
   } else if (it.k === 'b') {
     const b = BOON_BY_ID[it.b]; if (!b) return;
     if (b.max && boonLvl(b.id) >= b.max) { healPlayer(20); toast(`${PATRONS[b.p].icon} ${b.name} já está no máximo — virou cura.`, 2); return; }
@@ -762,6 +785,8 @@ function brFrame(dt) {
   if (!p.alive && br.phase !== 'over' && !Menu.active && (pressed.KeyE || pressed.Enter || gamepad.pressed[0])) { br.spectate = brNextAlive(br.spectate); if (br.spectate) toast(`👀 Assistindo ${netEsc(br.spectate.name || br.spectate.brName || 'rival')}`, 1.4); }
   // the fog opens up with the camera (falling with the umbrella pulls it back)
   if (scene.fog) { const fit = viewFit(), z = brCamZoom(); scene.fog.near = 50 * fit * z; scene.fog.far = 104 * fit * z; scene.fog._fit = fit; }
+  // the camera eases out as spyglasses are picked up
+  br.camK = damp(br.camK, brVisionRadius(br.vision) / BR_VISION.max, 2.2, dt);
   brHud(dt);
 }
 function brHiddenFrom(x, z, atkT) {
@@ -860,7 +885,7 @@ function brHud(dt) {
   setStyle($('brArmorFill'), 'width', (br.armor / BR_ARMOR_MAX * 100).toFixed(0) + '%');
   setText($('brArmorText'), br.armor > 0 ? `🧥 ${br.armor}` : '🧥 sem casaco');
   const rar = BR_RARITY[br.rarity] || BR_RARITY[0], W = WEAPONS[p.weapon];
-  const wHtml = `${W.icon} ${W.name} · <b style="color:${rar.color}">${rar.name}</b>`;
+  const wHtml = `${W.icon} ${W.name} · <b style="color:${rar.color}">${rar.name}</b> · ${BR_VISION.icon} ${brVisionRadius(br.vision)}m`;
   const wEl = $('brWeapon'); if (wEl._html !== wHtml) { wEl._html = wHtml; wEl.innerHTML = wHtml; }
   setStyle($('slotSp'), 'borderColor', rar.color);
   // kill feed

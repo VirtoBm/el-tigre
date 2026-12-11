@@ -381,12 +381,12 @@ function netUpdateAvatars(dt) {
       if (s.fl & 2) arm.rotation.set(-2.2 + Math.sin(game.time * 30) * 0.6, 0, 0);
       else if (s.fl & 1) { av.swingK = (av.swingK || 0) + dt * 6; const sw = swingArm(rig, av.weapon, s.ss || 1); sw.rotation.set(-1.4, (s.ss || 1) * Math.cos(av.swingK * 6) * 1.3, 0); if (sw !== arm) arm.rotation.set(-1.5, 0.35, 0); }
       else if (s.fl & 4) { rig.body.rotation.y += dt * 20; arm.rotation.set(-1.5, 0, 0); }
-      else { rig.body.rotation.y = damp(rig.body.rotation.y, 0, 20, dt); arm.rotation.set(s.fl & 8 ? -1.3 : -Math.sin(av.walkPhase) * 0.7 * amt - 0.2, 0, 0); settleOffArm(rig, dt); }
+      else { rig.body.rotation.y = damp(rig.body.rotation.y, 0, 20, dt); arm.rotation.set(s.fl & 8 ? -1.3 : carryArmX(av.weapon, av.walkPhase, amt), 0, 0); settleOffArm(rig, dt); }
       if ((s.fl & 32) && Math.random() < 0.5) particle(av.pos.x + rand(-0.2, 0.2), 0.15, av.pos.z + rand(-0.2, 0.2), 0, rand(0.5, 1.5), 0, '#efe3c8', rand(0.15, 0.3), 0.35, -2);
     }
     // the thrown controller flies on its own; otherwise it sits in the hand
-    if (s.pd) { if (av.wMesh.parent !== scene) { av.wMesh.parent?.remove(av.wMesh); scene.add(av.wMesh); } av.wMesh.position.set(s.pd[0], s.pd[1], s.pd[2]); av.wMesh.rotation.y += dt * 18; }
-    else if (av.wMesh.parent !== rig.hand) { av.wMesh.parent?.remove(av.wMesh); rig.hand.add(av.wMesh); av.wMesh.position.set(0, 0, 0); av.wMesh.rotation.set(0, 0, 0); }
+    if (s.pd) { if (av.wMesh.parent !== scene) { av.wMesh.parent?.remove(av.wMesh); scene.add(av.wMesh); av.wMesh.rotation.set(0, 0, 0); } av.wMesh.position.set(s.pd[0], s.pd[1], s.pd[2]); av.wMesh.rotation.y += dt * 18; }
+    else if (av.wMesh.parent !== rig.hand) { av.wMesh.parent?.remove(av.wMesh); rig.hand.add(holdWeapon(av.wMesh)); }
     netAvatarExtras(av, s, dt);
     if (s.b) { if (!av.ball) { av.ball = new THREE.Mesh(_avBallGeo, ballMat); av.ball.castShadow = true; scene.add(av.ball); } av.ball.position.set(s.b[0], s.b[1], s.b[2]); av.ball.rotation.x += dt * 8; }
     else if (av.ball) { scene.remove(av.ball); av.ball = null; }
