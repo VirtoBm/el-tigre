@@ -3,7 +3,8 @@
 // A co-op room holds up to 8 players: each picks a hero and a weapon nobody else in the room holds.
 const NET_MAX_PLAYERS = 8;
 const NET_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao', 'bruno', 'thiagao', 'ber', 'luigi', 'shadowpedro', 'matheus'];
-const LOBBY_EMOTES = ['wave', 'dance', 'punch', 'jump'];
+// 'hero' is the character's own signature emote (see 04c-emotes.js).
+const LOBBY_EMOTES = ['hero', 'wave', 'dance', 'punch', 'jump'];
 const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango', 'flor', 'placa', 'whisky'];
 // Room codes skip look-alike characters (0/O, 1/I/L) so they can be read aloud or typed from a phone.
 const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
