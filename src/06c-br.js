@@ -24,6 +24,8 @@ const br = {
   mapOpen: false, endShown: false, deathShown: false, winner: null, zoneTick: 0, prevHeroT: 0, powerDealt: new Map(),
   feed: [], spectate: null, deathLine: '', diedAt: 0, meshes: null, umbrellas: new Map(), hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
   subjectHall: null, itemT: 0, startedAt: 0,
+  // vision: how many spyglasses this hero holds (the fog radius grows with them, see BR_VISION)
+  vision: 0, visionKey: '',
 };
 function brResetStatus() { br.st = { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, shock: 0, shockDps: 0, shockTick: 0, slow: 0, slowAmt: 0, stun: 0, immune: 0 }; }
 brResetStatus();
@@ -39,6 +41,13 @@ function brSpeedMult() {
   if (vkCoverAt(LOCAL_PLAYER.pos.x, LOCAL_PLAYER.pos.z) & VK_COVER.water) k *= 0.6;
   return k;
 }
+// The fog: how far this hero sees right now (spectators and the drop screen see everything).
+function brVisionNow() { return br.active && LOCAL_PLAYER.alive && br.phase === 'live' ? brVisionRadius(br.vision) : Infinity; }
+// Is a point inside the fog radius around the hero the camera follows? (a margin keeps edges from popping)
+function brCanSee(x, z, margin = 1.5) {
+  const r = brVisionNow(); if (r === Infinity) return true;
+  const s = netCameraSubject(); return Math.hypot(x - s.pos.x, z - s.pos.z) < r + margin;
+}
 function brCamZoom() { return !br.active ? 1 : br.phase === 'fall' ? 1.3 : LOCAL_PLAYER.alive ? 1 : 1.12; }
 function brNear(e, r) { const s = netCameraSubject(); return Math.hypot(e.pos.x - s.pos.x, e.pos.z - s.pos.z) < r; }
 
@@ -49,7 +58,7 @@ function brStart() {
     active: true, seed: room ? net.brSeed >>> 0 : Math.floor(Math.random() * 2 ** 31), t: 0, phase: 'pick', zoneKey: '', rarity: 0, armor: 0, kills: 0, placement: 0,
     nextItemId: 10000, nearItem: null, promptKey: '', sendT: 0, lastHit: null, lastAtk: -9, hidden: false, mapOpen: false, endShown: false, deathShown: false,
     winner: null, zoneTick: 0.5, prevHeroT: 0, feed: [], spectate: null, deathLine: '', hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
-    subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill', topN: {}, cheerT: 0,
+    subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill', topN: {}, cheerT: 0, vision: 0, visionKey: '',
   });
   brResetStatus();
   br.items.clear(); br.pending.clear(); br.proxies.clear(); br.fighters.clear(); br.bots.clear(); br.out.clear(); br.powerDealt.clear(); br.umbrellas.clear();
@@ -91,7 +100,7 @@ function brStop() {
   br.supplies = [];
   if (br.meshes) { for (const m of br.meshes.list) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } br.meshes = null; }
   br.prompt = null;
-  document.body.classList.remove('br'); $('brHud').classList.add('hidden'); $('brMap').classList.add('hidden'); $('brFrost').style.opacity = 0;
+  document.body.classList.remove('br'); $('brHud').classList.add('hidden'); $('brMap').classList.add('hidden'); $('brFrost').style.opacity = 0; $('brVision').style.opacity = 0;
   const sp = $('slotSp'); sp.style.borderColor = ''; sp._borderColor = undefined;
   if (scene.fog) scene.fog._fit = 0;
   vkSee.uSeeP.value.set(0, -99, 0);
@@ -355,8 +364,8 @@ function brLocalDown(killerKey, icon) {
   burst(p.pos.x, 1, p.pos.z, ['#ffffff', '#ffd23f', '#1d3fbb'], 30, 4, 0.25, 0.8);
   if (p.rig) p.rig.body.rotation.x = -1.45;
   zoomPunch(0.6); addShake(0.5); $('lowHp').classList.remove('on');
-  const drop = { w: p.weapon, r: br.rarity, a: br.armor };
-  br.armor = 0; brResetStatus();
+  const drop = { w: p.weapon, r: br.rarity, a: br.armor, v: br.vision };
+  br.armor = 0; br.vision = 0; brResetStatus();
   const x = +p.pos.x.toFixed(2), z = +p.pos.z.toFixed(2);
   if (brAuthority()) brOnFighterDown(brMyKey(), killerKey, icon, drop, x, z);
   else netToHost({ t: 'bd', k: killerKey, ic: icon, d: drop, x, z });
@@ -376,6 +385,7 @@ function brOnFighterDown(vKey, kKey, icon, drop, x, z) {
     const loot = [];
     if (drop.w && WEAPONS[drop.w]) loot.push({ k: 'w', w: drop.w, r: clamp(drop.r | 0, 0, 4) });
     for (let a = drop.a || 0; a >= BR_ARMOR_PIECE; a -= BR_ARMOR_PIECE) loot.push({ k: 'a' });
+    for (let v = clamp(drop.v | 0, 0, BR_VISION_STEPS); v > 0; v--) loot.push({ k: 'v' });
     loot.push({ k: 'h', h: Math.random() < 0.3 ? 'pastel' : 'pinhao' });
     brSpawnItems(loot, x, z);
   }
@@ -487,6 +497,7 @@ function brItemColor(it) {
   if (it.k === 'w') return BR_RARITY[it.r]?.color || '#ffffff';
   if (it.k === 'a') return '#4cc9f0';
   if (it.k === 'b') return PATRONS[BOON_BY_ID[it.b]?.p]?.color || '#ffd166';
+  if (it.k === 'v') return '#f8961e';
   return '#57cc99';
 }
 function brItemMesh(it) {
@@ -509,6 +520,14 @@ function brItemMesh(it) {
   } else if (it.k === 'b') {
     const orb = new THREE.Mesh(SG.sph, M(col, { emissive: col, emissiveIntensity: 0.9 })); orb.scale.setScalar(0.26); body.add(orb);
     const ic = new THREE.Mesh(SG.ico, brGlowMat('#ffffff', 0.5)); ic.scale.setScalar(0.42); body.add(ic);
+  } else if (it.k === 'v') {
+    // a brass spyglass (luneta), tilted up as if looking into the fog
+    const tube = new THREE.Group(); tube.rotation.z = -0.95; tube.position.y = 0.05; tube.scale.setScalar(1.5); body.add(tube);
+    part('cyl', '#c9a227', 0.1, 0.5, 0.1, 0, 0, 0, tube);
+    part('cyl', '#8a5a2b', 0.13, 0.2, 0.13, 0, -0.3, 0, tube);
+    part('cyl', '#e9c46a', 0.15, 0.14, 0.15, 0, 0.3, 0, tube);
+    const lens = part('cyl', '#9be7ff', 0.11, 0.03, 0.11, 0, 0.38, 0, tube); lens.material = M('#9be7ff', { emissive: '#4cc9f0', emissiveIntensity: 0.8 });
+    const glint = new THREE.Mesh(SG.sph, brGlowMat('#ffffff', 0.45)); glint.scale.setScalar(0.09); glint.position.set(0.26, 0.34, 0); body.add(glint);
   }
   const ring = new THREE.Mesh(ringGeo, brGlowMat(col, 0.55)); ring.scale.setScalar(0.72); ring.position.y = 0.05; g.add(ring);
   if ((it.k === 'w' && it.r >= 1) || it.k === 'b') { const beam = new THREE.Mesh(SG.cyl, brGlowMat(col, it.k === 'w' && it.r >= 3 ? 0.32 : 0.2)); beam.scale.set(0.16, 4, 0.16); beam.position.y = 2; g.add(beam); }
@@ -539,12 +558,14 @@ function brItemName(it) {
   if (it.k === 'w') return `${WEAPONS[it.w].icon} ${WEAPONS[it.w].name}`;
   if (it.k === 'h') return `${BR_HEALS[it.h].icon} ${BR_HEALS[it.h].name}`;
   if (it.k === 'a') return '🧥 Casaco de frio';
+  if (it.k === 'v') return `${BR_VISION.icon} ${BR_VISION.name}`;
   const b = BOON_BY_ID[it.b]; return `${PATRONS[b.p].icon} ${b.name}`;
 }
 function brUseful(it) {
   const p = LOCAL_PLAYER;
   if (it.k === 'h') return p.hp < p.maxHp;
   if (it.k === 'a') return br.armor < BR_ARMOR_MAX;
+  if (it.k === 'v') return br.vision < BR_VISION_STEPS;
   return it.k === 'b';
 }
 function brUpdateItems(dt) {
@@ -613,6 +634,12 @@ function brUseItem(it) {
   } else if (it.k === 'a') {
     br.armor = Math.min(BR_ARMOR_MAX, br.armor + BR_ARMOR_PIECE);
     netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `🧥 +${BR_ARMOR_PIECE}`, 'info')); AudioSys.sfx('pickup');
+  } else if (it.k === 'v') {
+    const before = brVisionRadius(br.vision);
+    br.vision = Math.min(BR_VISION_STEPS, br.vision + 1);
+    const now = brVisionRadius(br.vision);
+    netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `${BR_VISION.icon} visão ${now}m`, 'info')); AudioSys.sfx('boon');
+    toast(now > before ? `${BR_VISION.icon} <b>${BR_VISION.name}</b> — a neblina abre: você enxerga ${now}m${br.vision >= BR_VISION_STEPS ? ' (máximo)' : ''}` : `${BR_VISION.icon} ${BR_VISION.name} — visão já no máximo`, 2.4);
   } else if (it.k === 'b') {
     const b = BOON_BY_ID[it.b]; if (!b) return;
     if (b.max && boonLvl(b.id) >= b.max) { healPlayer(20); toast(`${PATRONS[b.p].icon} ${b.name} já está no máximo — virou cura.`, 2); return; }
@@ -727,7 +754,7 @@ function brFrame(dt) {
     const stale = !s || game.time - av.sT > 0.8;
     if (!av.alive) av.brDeadT ??= game.time; else av.brDeadT = undefined;
     const gone = stale || (!av.alive && game.time - av.brDeadT > 3) || (br.phase === 'pick');
-    if (gone || (av.alive && brHiddenFrom(av.pos.x, av.pos.z, av.brAtkT || -9))) av.root.visible = false;
+    if (gone || !brCanSee(av.pos.x, av.pos.z) || (av.alive && brHiddenFrom(av.pos.x, av.pos.z, av.brAtkT || -9))) av.root.visible = false;
     if (av.label) av.label.visible = av.root.visible && !brHallHides(av.pos.x, av.pos.z);
     brUmbrella(av.root, br.phase === 'fall' && av.root.visible && (s?.y || 0) > 0.4);
   }
@@ -735,12 +762,12 @@ function brFrame(dt) {
   for (const e of br.bots.values()) {
     if (e.dead) { if (e.tag) { removeLabel(e.tag); e.tag = null; } brUmbrella(e.root, false); continue; }
     if (e.windup) e.brAtkT = game.time;
-    const show = !e.netFar && br.phase !== 'pick' && !brHiddenFrom(e.pos.x, e.pos.z, e.brAtkT || -9);
+    const show = !e.netFar && br.phase !== 'pick' && brCanSee(e.pos.x, e.pos.z) && !brHiddenFrom(e.pos.x, e.pos.z, e.brAtkT || -9);
     e.root.visible = show;
     brUmbrella(e.root, show && e.yOff > 0.4);
     if (!e.tag || !worldLabels.includes(e.tag)) { e.tag = makeLabel('', e.pos.x, 2.6, e.pos.z); e.tag.el.classList.add('mp-tag', 'br-bot'); e.tagKey = ''; }
     e.tag.x = e.pos.x; e.tag.z = e.pos.z; e.tag.y = 2.5 + e.yOff;
-    e.tag.visible = show && !brHallHides(e.pos.x, e.pos.z) && brNear(e, 30);
+    e.tag.visible = show && !brHallHides(e.pos.x, e.pos.z) && brNear(e, 30) && brCanSee(e.pos.x, e.pos.z, 0);
     const k = clamp(e.hp / (e.maxHp || BR_HP), 0, 1), key = Math.round(k * 20) + (e.brR | 0) * 100;
     if (key !== e.tagKey) { e.tagKey = key; e.tag.el.innerHTML = `<b>${netEsc(e.brName || 'Bot')}</b><i><u style="width:${Math.round(k * 100)}%"></u></i>`; }
   }
@@ -749,7 +776,7 @@ function brFrame(dt) {
   br.itemT -= dt;
   const cull = br.itemT <= 0; if (cull) br.itemT = 0.25;
   for (const item of br.items.values()) {
-    if (cull) item.g.visible = !br.pending.has(item.id) && Math.abs(item.x - camTarget.x) < 42 && Math.abs(item.z - camTarget.z) < 34;
+    if (cull) item.g.visible = !br.pending.has(item.id) && Math.abs(item.x - camTarget.x) < 42 && Math.abs(item.z - camTarget.z) < 34 && brCanSee(item.x, item.z, 2.5);
     if (!item.g.visible) continue;
     const age = game.time - item.born, pop = age < 0.35 ? 0.3 + age / 0.35 * 0.7 : 1;
     item.body.scale.setScalar(pop);
@@ -762,7 +789,34 @@ function brFrame(dt) {
   if (!p.alive && br.phase !== 'over' && !Menu.active && (pressed.KeyE || pressed.Enter || gamepad.pressed[0])) { br.spectate = brNextAlive(br.spectate); if (br.spectate) toast(`👀 Assistindo ${netEsc(br.spectate.name || br.spectate.brName || 'rival')}`, 1.4); }
   // the fog opens up with the camera (falling with the umbrella pulls it back)
   if (scene.fog) { const fit = viewFit(), z = brCamZoom(); scene.fog.near = 50 * fit * z; scene.fog.far = 104 * fit * z; scene.fog._fit = fit; }
+  brVisionOverlay();
   brHud(dt);
+}
+// The fog of Curitiba: a screen overlay with a clear ellipse around the hero. Three world points at the vision
+// radius are projected so the hole matches the ground circle under the tilted camera. Not drawn in the
+// headset (no DOM there) nor while spectating, when the whole map is visible.
+const _brVp = new THREE.Vector3();
+function brVisionOverlay() {
+  const el = $('brVision'), r = brVisionNow();
+  if (r === Infinity || XR.on) { if (el.style.opacity !== '0') { el.style.opacity = '0'; br.visionKey = ''; } return; }
+  const s = netCameraSubject(), y = (s === LOCAL_PLAYER ? LOCAL_PLAYER.root.position.y : 0) + 0.6, R = r * 1.08;
+  const W = innerWidth, H = innerHeight;
+  let behind = false;
+  const px = (x, z) => {
+    _brVp.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); if (_brVp.z >= -0.5) behind = true;
+    _brVp.set(x, y, z).project(camera); return [(_brVp.x + 1) / 2 * W, (1 - _brVp.y) / 2 * H];
+  };
+  const [cx] = px(s.pos.x, s.pos.z), [x1] = px(s.pos.x - R, s.pos.z), [x2] = px(s.pos.x + R, s.pos.z), [, y1] = px(s.pos.x, s.pos.z - R), [, y2] = px(s.pos.x, s.pos.z + R);
+  // a point behind the camera (only with a debug zoom) has no sane projection: show everything instead
+  if (behind) { if (el.style.opacity !== '0') { el.style.opacity = '0'; br.visionKey = ''; } return; }
+  const rx = Math.max(10, (x2 - x1) / 2), ry = Math.max(10, (y2 - y1) / 2), cy = (y1 + y2) / 2;
+  const key = `${cx | 0},${cy | 0},${rx | 0},${ry | 0}`;
+  if (key !== br.visionKey) {
+    br.visionKey = key;
+    el.style.setProperty('--vx', `${cx.toFixed(0)}px`); el.style.setProperty('--vy', `${cy.toFixed(0)}px`);
+    el.style.setProperty('--vrx', `${rx.toFixed(0)}px`); el.style.setProperty('--vry', `${ry.toFixed(0)}px`);
+  }
+  if (el.style.opacity !== '1') el.style.opacity = '1';
 }
 function brHiddenFrom(x, z, atkT) {
   if (!(vkCoverAt(x, z) & VK_COVER.bush)) return false;
@@ -860,7 +914,7 @@ function brHud(dt) {
   setStyle($('brArmorFill'), 'width', (br.armor / BR_ARMOR_MAX * 100).toFixed(0) + '%');
   setText($('brArmorText'), br.armor > 0 ? `🧥 ${br.armor}` : '🧥 sem casaco');
   const rar = BR_RARITY[br.rarity] || BR_RARITY[0], W = WEAPONS[p.weapon];
-  const wHtml = `${W.icon} ${W.name} · <b style="color:${rar.color}">${rar.name}</b>`;
+  const wHtml = `${W.icon} ${W.name} · <b style="color:${rar.color}">${rar.name}</b> · ${BR_VISION.icon} ${brVisionRadius(br.vision)}m`;
   const wEl = $('brWeapon'); if (wEl._html !== wHtml) { wEl._html = wHtml; wEl.innerHTML = wHtml; }
   setStyle($('slotSp'), 'borderColor', rar.color);
   // kill feed
