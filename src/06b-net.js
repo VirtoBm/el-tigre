@@ -73,7 +73,7 @@ function netCreateRoom(attempt = 0) {
 function netJoinRoom(code) {
   netShutdown();
   const peer = new Peer(netPeerOptions());
-  Object.assign(net, { peer, code, client: true, active: true, status: `Entrando na sala ${code}…`, lobbyOpen: true });
+  Object.assign(net, { peer, code, client: true, active: true, iceOk: false, status: `Entrando na sala ${code}…`, lobbyOpen: true });
   openLobby();
   peer.on('open', (id) => {
     if (net.peer !== peer) return;
@@ -83,12 +83,21 @@ function netJoinRoom(code) {
     conn.on('open', () => { net.lastHeard.set('H', performance.now()); netToHost({ t: 'hello', v: NET_VERSION, name: netName(), hero: meta.hero, weapon: meta.weapon, skin: netEquippedSkin(meta.hero) }); });
     // Heard-from times and the welcome are noted on arrival: a busy device may only reach its next frame later.
     conn.on('data', (d) => { net.lastHeard.set('H', performance.now()); if (d && d.t === 'welcome') net.welcomed = true; net.inbox.push(['H', d]); });
-    conn.on('close', () => net.inbox.push(['H', { t: '_close' }]));
-    conn.on('error', () => net.inbox.push(['H', { t: '_close' }]));
+    // The two devices could not open a direct link (typical of company, school or hotel Wi-Fi that blocks WebRTC).
+    conn.on('iceStateChanged', (st) => {
+      if (st === 'connected' || st === 'completed') net.iceOk = true;
+      else if (st === 'failed' && net.peer === peer && !net.welcomed) netFail(NET_BLOCKED_TEXT);
+    });
+    conn.on('close', () => { if (net.welcomed) net.inbox.push(['H', { t: '_close' }]); });
+    conn.on('error', () => { if (net.welcomed) net.inbox.push(['H', { t: '_close' }]); });
   });
   peer.on('error', (err) => { if (net.peer === peer && !(net.welcomed && err.type === 'disconnected')) netFail(netErrorText(err)); });
-  setTimeout(() => { if (net.peer === peer && !net.welcomed) netFail('A sala não respondeu. Confira o código e tente de novo.'); }, 15000);
+  setTimeout(() => {
+    if (net.peer !== peer || net.welcomed) return;
+    netFail(net.iceOk ? 'A sala não respondeu. Confira se o anfitrião está com o jogo aberto na tela e tente de novo.' : NET_BLOCKED_TEXT);
+  }, 15000);
 }
+const NET_BLOCKED_TEXT = 'Não deu para ligar os aparelhos: esta rede parece bloquear a conexão direta do multiplayer (comum em redes de empresa, escola ou hotel). Tente outra rede, como o 4G do celular.';
 // Leaving on purpose (button) or because the room is gone.
 function netLeave(reason = '') {
   if (!net.active) return;
@@ -676,6 +685,7 @@ function netBreakableBroken(b) {
 // ---------- per frame ----------
 function netUpdate(dt) {
   if (!net.active) return;
+  net.frameAt = performance.now();
   // Process what arrived since the last frame (older snapshots are skipped when a newer one is queued).
   const inbox = net.inbox; net.inbox = [];
   const lastSnap = new Map();
@@ -713,6 +723,9 @@ addEventListener('pagehide', () => { if (net.host) netBroadcast({ t: 'bye' }); e
 // requestAnimationFrame stops) still says it is alive, and a vanished player is noticed.
 setInterval(() => {
   if (!net.active) return;
+  // A host whose game is in a background tab or minimised (e.g. sending the code on WhatsApp) gets no frames:
+  // still answer the lobby so friends can join instead of timing out.
+  if (!net.inRun && performance.now() - (net.frameAt || 0) > 1500) { try { netUpdate(0); } catch (err) { console.warn('net lobby', err); } }
   if (net.host) netBroadcast({ t: 'ping' }); else if (net.client && net.hostConn?.open) netToHost({ t: 'ping' });
   const now = performance.now();
   if (net.host) { for (const id of [...net.conns.keys()]) if (now - (net.lastHeard.get(id) || now) > 25000) netDropGuest(id); }
