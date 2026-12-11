@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
-  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
+  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
 const net = vm.runInNewContext(`${netSource}\n({ joinRoster, applyPick, rosterValid })`);
 
@@ -126,4 +126,20 @@ test('running shoes (dashes) show up on the floor, in chests and in every supply
   assert.ok(floor > 15 && floor < 90, `floor shoes: ${floor}`);
   assert.ok(chest > 140 && chest < 260, `chest shoes: ${chest}`);
   assert.ok(br.brRollLoot('supply', rng, ['tinto']).some((it) => it.k === 'd'));
+});
+
+test('landing spots are seeded, inside the map and spread out from each other', () => {
+  const spots = br.brSpawnSpots(99, br.BR_MAX_PLAYERS);
+  assert.equal(spots.length, br.BR_MAX_PLAYERS);
+  assert.deepEqual(br.brSpawnSpots(99, br.BR_MAX_PLAYERS), spots, 'same seed, same spots on every machine');
+  assert.notDeepEqual(br.brSpawnSpots(100, br.BR_MAX_PLAYERS), spots);
+  let minD = Infinity;
+  spots.forEach((a, i) => {
+    assert.ok(Math.abs(a.x) <= br.BR_MAP.W - br.BR_SPAWN_MARGIN && Math.abs(a.z) <= br.BR_MAP.D - br.BR_SPAWN_MARGIN);
+    spots.forEach((b, j) => { if (j > i) minD = Math.min(minD, Math.hypot(a.x - b.x, a.z - b.z)); });
+  });
+  assert.ok(minD > 18, `closest pair of 20 fighters: ${minD.toFixed(1)} units`);
+  // the four quarters of the map all get someone
+  const quads = new Set(spots.map((s) => `${s.x < 0}${s.z < 0}`));
+  assert.equal(quads.size, 4);
 });

@@ -79,9 +79,11 @@ function brStart() {
     else br.fighters.set('p:me', { key: 'p:me', name: 'Você', alive: true });
     brPlanBots();
   }
-  // Default landing: a random named place (the map opens to pick another one).
-  const poi = VK_POIS[Math.floor(Math.random() * VK_POIS.length)], c = brPx(poi.px, poi.py);
-  br.land = { x: c.x + rand(-4, 4), z: c.z + rand(-4, 4) };
+  // Landing: everyone is dealt a random spot spread over the map (seeded, same on every machine); the map opens
+  // for a moment to show it.
+  br.spawnSpots = brSpawnSpots(br.seed, br.total);
+  const mine = br.spawnSpots[Math.max(0, room ? net.roster.findIndex((r) => r.id === netMe()?.id) : 0)] || br.spawnSpots[0];
+  br.land = { x: mine.x, z: mine.z };
   p.pos.set(br.land.x, 0, br.land.z); p.vel.set(0, 0, 0); p.root.visible = false;
   brOpenMap(true);
   AudioSys.sfx('warp');
@@ -178,10 +180,9 @@ function brFreeSpot(x, z, spread) {
   }
   return { x: clamp(x, -BR_MAP.W + 2, BR_MAP.W - 2), z: clamp(z, -BR_MAP.D + 2, BR_MAP.D - 2) };
 }
-// Picking the landing spot: the cursor moves with the stick / WASD, or a click/tap on the map.
+// Before the jump: the map shows the spot the match dealt this hero (it is not picked by the player any more).
 function brUpdatePick(dt) {
-  const p = LOCAL_PLAYER, inp = moveInput();
-  if (inp.x || inp.z) { br.land.x = clamp(br.land.x + inp.x * dt * 55, -BR_MAP.W + 3, BR_MAP.W - 3); br.land.z = clamp(br.land.z + inp.z * dt * 55, -BR_MAP.D + 3, BR_MAP.D - 3); }
+  const p = LOCAL_PLAYER;
   p.pos.set(br.land.x, 0, br.land.z); p.root.visible = false;
   if (!br.mapOpen) brOpenMap(true);
 }
@@ -948,7 +949,7 @@ function brDrawMap(cv, big) {
     const [x, y] = brMapPx(br.land.x, br.land.z, cv), pulse = 1 + Math.sin(game.time * 6) * 0.15;
     ctx.fillStyle = 'rgba(255,209,102,0.35)'; ctx.beginPath(); ctx.arc(x, y, (big ? 26 : 10) * pulse, 0, TAU); ctx.fill();
     ctx.font = `${big ? 30 : 14}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('🪂', x, y + (big ? 10 : 5));
-    if (big) { ctx.font = 'bold 16px system-ui, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffd166'; const t = 'Você: ' + vkPlaceName(br.land.x, br.land.z); ctx.strokeText(t, x, y - 30); ctx.fillText(t, x, y - 30); }
+    if (big) { ctx.font = 'bold 16px system-ui, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffd166'; const t = 'Você pousa em ' + vkPlaceName(br.land.x, br.land.z); ctx.strokeText(t, x, y - 30); ctx.fillText(t, x, y - 30); }
     return;
   }
   // this hero (or the one being watched) as an arrow
@@ -961,7 +962,7 @@ function brDrawMap(cv, big) {
 function brOpenMap(pick = false) {
   br.mapOpen = true;
   const el = $('brMap'); el.classList.remove('hidden'); el.classList.toggle('pick', pick);
-  $('brMapHd').innerHTML = pick ? '🪂 <b>Escolha onde pousar</b> — toque/clique no mapa ou use o direcional' : '🗺️ Associação Viking · <b>Tab</b> / <b>Select</b> / toque para fechar';
+  $('brMapHd').innerHTML = pick ? `🪂 <b>Pouso sorteado</b> — você cai em <b>${vkPlaceName(br.land.x, br.land.z)}</b>, espalhados pelo mapa` : '🗺️ Associação Viking · <b>Tab</b> / <b>Select</b> / toque para fechar';
   brDrawMap($('brMapCv'), true);
 }
 function brCloseMap() { br.mapOpen = false; $('brMap').classList.add('hidden'); }
@@ -969,13 +970,8 @@ function brToggleMap() { if (br.phase === 'pick') return; if (br.mapOpen) brClos
 function brMapPointer(ev) {
   if (!br.active) return;
   ev.preventDefault();
-  if (br.phase !== 'pick') { brCloseMap(); return; }
-  const cv = $('brMapCv'), r = cv.getBoundingClientRect();
-  if (ev.target !== cv) return;
-  const px = (ev.clientX - r.left) / r.width * 869, py = (ev.clientY - r.top) / r.height * 750;
-  const w = brPx(px, py);
-  br.land.x = clamp(w.x, -BR_MAP.W + 3, BR_MAP.W - 3); br.land.z = clamp(w.z, -BR_MAP.D + 3, BR_MAP.D - 3);
-  AudioSys.sfx('select');
+  // the landing spot is dealt by the match: before the jump the map only shows it
+  if (br.phase !== 'pick') brCloseMap();
 }
 $('brMap').addEventListener('pointerdown', brMapPointer);
 $('brMini').addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (br.active) brToggleMap(); });

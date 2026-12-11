@@ -13,8 +13,28 @@ function brRng(seed) {
 }
 
 // ---------- match timeline ----------
-// Everyone first picks where to land on the map, then falls with an umbrella (it always rains in Curitiba).
-const BR_DROP_PICK = 12, BR_DROP_FALL = 3.2;
+// Everyone is dealt a random landing spot spread over the map (shown on the map for a moment), then falls with
+// an umbrella (it always rains in Curitiba).
+const BR_DROP_PICK = 3, BR_DROP_FALL = 3.2;
+// Landing spots for `n` fighters, rolled from the match seed so every machine agrees: best-candidate sampling keeps
+// them spread out (each new spot is the farthest of several random tries from everyone already placed) and away
+// from the map's edge. Fighter i (humans in roster order, then bots) lands at spots[i], nudged to free ground locally.
+const BR_SPAWN_MARGIN = 10, BR_SPAWN_TRIES = 24;
+function brSpawnSpots(seed, n) {
+  const rng = brRng(seed ^ 0x5a3d), spots = [];
+  const W = BR_MAP.W - BR_SPAWN_MARGIN, D = BR_MAP.D - BR_SPAWN_MARGIN;
+  for (let i = 0; i < n; i++) {
+    let best = null, bestD = -1;
+    for (let t = 0; t < BR_SPAWN_TRIES; t++) {
+      const x = (rng() * 2 - 1) * W, z = (rng() * 2 - 1) * D;
+      let d = Infinity;
+      for (const s of spots) d = Math.min(d, Math.hypot(s.x - x, s.z - z));
+      if (d > bestD) { bestD = d; best = { x, z }; }
+    }
+    spots.push(best);
+  }
+  return spots;
+}
 const BR_ZONE_T0 = BR_DROP_PICK + BR_DROP_FALL;
 // The "frente fria" (a Curitiba cold front) closes in: wait, then shrink to the next circle. Outside it hurts.
 const BR_ZONE_START_R = 142;

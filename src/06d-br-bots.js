@@ -19,17 +19,17 @@ function brPlanBots() {
     br.fighters.set(key, { key, name: spec.name, alive: true });
   }
 }
-// Authority, when the jump starts: every bot falls with an umbrella over a named place.
+// Authority, when the jump starts: every bot falls with an umbrella onto its dealt spot (after the humans' spots).
 function brSpawnBots() {
-  for (const spec of br.botPlan || []) {
-    if (br.bots.has(spec.key)) continue;
-    const poi = VK_POIS[Math.floor(Math.random() * VK_POIS.length)], c = brPx(poi.px, poi.py), s = brFreeSpot(c.x + rand(-8, 8), c.z + rand(-8, 8), 5);
+  (br.botPlan || []).forEach((spec, i) => {
+    if (br.bots.has(spec.key)) return;
+    const spot = br.spawnSpots?.[br.humans + i] || brPx(VK_POIS[Math.floor(Math.random() * VK_POIS.length)].px, VK_POIS[0].py), s = brFreeSpot(spot.x, spot.z, 5);
     brBotSpec = spec;
     let e;
     try { e = spawnEnemy('brBot', s.x, s.z); } finally { brBotSpec = null; }
     brBotAttach(e, spec);
     e.yOff = brFallY(br.t); e.spawning = true; e.data.brFall = true;
-  }
+  });
 }
 function brBuildBot() {
   const s = brBotSpec || { hero: 'jorgito', w: 'nada' };
