@@ -28,6 +28,8 @@ function nearestScreenExit(sx, sy, width, height) {
   const best = exits.reduce((a, b) => (b.distance < a.distance ? b : a));
   return { x: best.x, z: best.z };
 }
+// The hero power is ready after this many consecutive seconds without taking damage (the HUD counts them down).
+const HERO_POWER_CHARGE = 40;
 // The hero power only charges while a fight is actually happening: never in the hub, shops,
 // fountains, boon menus or once a room is cleared. The training dummy does not count as a fight.
 function heroPowerCharges({ state, begun, cleared, hostiles, pending }) {

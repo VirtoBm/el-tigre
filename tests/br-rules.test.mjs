@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/00-arsenal-rules.js', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
   BR_RARITY, brRollLoot, brRollRarity, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');

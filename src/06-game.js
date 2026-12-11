@@ -35,6 +35,7 @@ const REWARD_INFO = {
   pesos: () => ({ icon: '💰', name: 'Pesos', color: '#ffd166' }),
   pandebono: () => ({ icon: '🥯', name: 'Pandebono (+25 vida máx.)', color: '#f4a261' }),
   fita: () => ({ icon: '🩹', name: 'Fita Adesiva (melhora arma)', color: '#ced4da' }),
+  raridade: () => { const r = rarityInfo(rarityUp(player.rarity)); return { icon: WEAPON_RARITY_ICON, name: `Polimento (arma ${r.name})`, color: r.color }; },
   canicas: () => ({ icon: '🔮', name: 'Bolinhas de Gude', color: '#4cc9f0' }),
   empanada: () => ({ icon: '🥟', name: 'Empanada (cura 30)', color: '#e9c46a' }),
   shop: () => ({ icon: '🏪', name: 'Tienda de Doña Rosa', color: '#06d6a0' }),
@@ -72,7 +73,9 @@ const setStyle = (el, k, v) => { if (el['_' + k] !== v) { el['_' + k] = v; el.st
 let lastBoonCount = 0;
 function refreshBoonList() {
   const el = $('boonList'); const ids = Object.keys(player.boons);
-  let html = player.weaponLvl ? `<div class="bi" style="border-color:#ced4da" title="+${player.weaponLvl * 20}% de dano da arma"><span class="e">🩹</span>Fita Adesiva <span class="lv">Nv ${player.weaponLvl}</span></div>` : '';
+  const rar = rarityInfo(player.rarity);
+  let html = player.rarity ? `<div class="bi" style="border-color:${rar.color}" title="Arma ${rar.name}: dano ×${rar.mult.toFixed(2).replace('.', ',')} nos ataques e especiais"><span class="e">${WEAPON_RARITY_ICON}</span><span style="color:${rar.color}">${rar.name}</span></div>` : '';
+  html += player.weaponLvl ? `<div class="bi" style="border-color:#ced4da" title="+${player.weaponLvl * 20}% de dano da arma"><span class="e">🩹</span>Fita Adesiva <span class="lv">Nv ${player.weaponLvl}</span></div>` : '';
   ids.forEach((id, i) => {
     const b = BOON_BY_ID[id], pt = PATRONS[b.p], fresh = i >= lastBoonCount;
     const tip = b.desc(player.boons[id].power).replace(/<[^>]+>/g, '');
@@ -103,12 +106,12 @@ function updateHUD(dt) {
   $('hpFill').classList.toggle('low', hpK <= 0.3);
   setText($('hpText'), `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`);
   // hero power meter
-  const intro = p.introT > 0, ready = p.safeT >= 15 && !intro, active = p.heroT > 0 || intro;
-  const powerK = intro ? 1 : active ? p.heroT / 5 : Math.min(1, p.safeT / 15);
+  const intro = p.introT > 0, ready = p.safeT >= HERO_POWER_CHARGE && !intro, active = p.heroT > 0 || intro;
+  const powerK = intro ? 1 : active ? p.heroT / 5 : Math.min(1, p.safeT / HERO_POWER_CHARGE);
   setStyle($('powerFill'), 'width', (powerK * 100).toFixed(1) + '%');
   const pb = $('powerBar'); pb.classList.toggle('ready', ready && !active); pb.classList.toggle('active', active);
   // The charge only fills during fights; outside them it shows as paused.
-  setText($('powerText'), intro ? `${HERO_POWER_ICON[p.hero] || '⭐'} ATIVANDO…` : active ? 'PODER ATIVO!' : ready ? `PODER PRONTO — ${shortGlyph('special')}` : p.charging ? `PODER · ${Math.ceil(15 - p.safeT)}s sem dano` : `PODER · ⏸ carrega em combate`);
+  setText($('powerText'), intro ? `${HERO_POWER_ICON[p.hero] || '⭐'} ATIVANDO…` : active ? 'PODER ATIVO!' : ready ? `PODER PRONTO — ${shortGlyph('special')}` : p.charging ? `PODER · ${Math.ceil(HERO_POWER_CHARGE - p.safeT)}s sem dano` : `PODER · ⏸ carrega em combate`);
   pb.classList.toggle('paused', !ready && !active && !p.charging);
   const skinIcon = p.skin === 'idol' ? '🎤' : p.skin === 'abelha' ? '🍯' : p.skin === 'skatista' ? '🛹' : p.skin === 'piscina' ? '🛟' : HERO_POWER_ICON[p.hero] || '🐯';
   setText($('portrait'), skinIcon);
@@ -120,7 +123,11 @@ function updateHUD(dt) {
   setStyle($('slotSp').querySelector('.cd'), 'height', (Math.max(0, p.spCd) / (p.spMax || 1) * 100).toFixed(0) + '%');
   setText($('slotSp').querySelector('small'), ready ? '⭐' : shortGlyph('special'));
   $('slotSp').classList.toggle('ready', p.spCd <= 0);
-  $('slotSp').title = `Especial da arma (${W.name}). Com o poder pronto, o mesmo botão ativa o poder do personagem.`;
+  // The slot wears the colour of the weapon's rarity (common keeps the plain border).
+  const rar = rarityInfo(weaponRarity());
+  setStyle($('slotSp'), 'borderColor', rar.id > 0 ? rar.color : '');
+  setStyle($('slotSp'), 'boxShadow', rar.id > 0 ? `0 0 ${4 + rar.id * 3}px ${rar.color}` : '');
+  $('slotSp').title = `Especial da arma (${W.name} · ${rar.name}${rar.id > 0 ? ` · dano ×${rar.mult.toFixed(2).replace('.', ',')}` : ''}). Com o poder pronto, o mesmo botão ativa o poder do personagem.`;
   setStyle($('slotCast').querySelector('.cd'), 'height', (Math.max(0, p.castCd) / p.castMax * 100).toFixed(0) + '%');
   setText($('slotCast').querySelector('small'), shortGlyph('cast'));
   $('slotCast').classList.toggle('ready', p.castCd <= 0);
@@ -267,12 +274,12 @@ function makeExits() {
     for (let i = 0; i < n; i++) {
       let rw = null;
       for (let tries = 0; tries < 30 && !rw; tries++) {
-        const k = weighted([{ w: 50, v: 'boon' }, { w: 14, v: 'pesos' }, { w: 10, v: 'pandebono' }, { w: 8, v: 'fita' }, { w: 8, v: 'canicas' }, { w: hurt ? 22 : 8, v: 'empanada' }]);
+        const k = weighted([{ w: 50, v: 'boon' }, { w: 14, v: 'pesos' }, { w: 10, v: 'pandebono' }, { w: 8, v: 'fita' }, { w: RARITY_REWARD_WEIGHT, v: 'raridade' }, { w: 8, v: 'canicas' }, { w: hurt ? 22 : 8, v: 'empanada' }]);
         if (k === 'boon') {
           const pts = Object.keys(PATRONS).filter((pt) => !used.has(pt) && boonChoices(pt, 1).length);
           if (!pts.length) continue; const pt = pick(pts); used.add(pt); rw = { kind: 'boon', patron: pt };
         } else {
-          if (used.has(k) || (k === 'fita' && player.weaponLvl >= 4)) continue;
+          if (used.has(k) || (k === 'fita' && player.weaponLvl >= 4) || (k === 'raridade' && !rarityRewardAvailable(player.rarity))) continue;
           used.add(k); rw = { kind: k };
         }
       }
@@ -403,6 +410,7 @@ function collectReward(rw) {
     case 'boon': openBoonModal(rw.patron); return;
     case 'pesos': { const v = Math.round(randi(60, 100) * stat.pesosMult()); p.pesos += v; game.pesosRun += v; toast(`💰 +${v} pesos!`); AudioSys.sfx('coin'); hudPulse('pesos'); break; }
     case 'pandebono': p.maxHp += 25; healPlayer(25); toast('🥯 Pandebono quentinho! +25 de vida máxima'); AudioSys.sfx('heal'); break;
+    case 'raridade': raiseWeaponRarity(); break;
     case 'fita': p.weaponLvl++; toast(`🩹 Fita Adesiva! ${WEAPONS[p.weapon].name} agora Nv ${p.weaponLvl} (+20% dano)`); AudioSys.sfx('boon'); refreshBoonList(); break;
     case 'canicas': { const v = randi(8, 14); meta.canicas += v; game.canicasRun += v; saveMeta(); toast(`🔮 +${v} bolinhas de gude (ficam pra sempre!)`); AudioSys.sfx('pickup'); hudPulse('canicas'); break; }
     case 'empanada': healPlayer(30); toast('🥟 Empanada com ají! +30 de vida'); AudioSys.sfx('heal'); break;
@@ -534,7 +542,7 @@ function openControls(back) {
     <tr><td>Interagir</td><td><kbd>E</kbd> / <kbd>Enter</kbd></td><td><span class="kb pad">A</span></td></tr>
     <tr><td>Pausa</td><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td><span class="kb pad">Start</span></td></tr>
     <tr><td>Som</td><td><kbd>M</kbd></td><td>—</td></tr></table>
-    <div class="ctrl">O <b>poder do personagem</b> carrega após <b>15 segundos sem sofrer dano</b>. Com ele pronto, o botão do especial ativa o poder.</div>
+    <div class="ctrl">O <b>poder do personagem</b> carrega após <b>${HERO_POWER_CHARGE} segundos sem sofrer dano</b>. Com ele pronto, o botão do especial ativa o poder.</div>
     <div class="btns"><button class="btn alt" data-nav="back">Voltar</button></div>${navHelp()}`,
   { actions: { back }, onBack: back });
 }
@@ -588,6 +596,7 @@ const SHOP_ITEMS = [
   { id: 'boon', icon: '✨', name: 'Bênção Surpresa', desc: 'Uma bênção aleatória', price: 110, color: '#c77dff', buy: () => openBoonModal(pick(Object.keys(PATRONS).filter((pt) => boonChoices(pt, 1).length))) },
   { id: 'pandebono', icon: '🥯', name: 'Pandebono', desc: '+25 vida máxima', price: 80, color: '#f4a261', buy: () => { player.maxHp += 25; healPlayer(25); } },
   { id: 'fita', icon: '🩹', name: 'Fita Adesiva', desc: '+20% dano da arma', price: 130, color: '#ced4da', buy: () => { player.weaponLvl++; refreshBoonList(); } },
+  { id: 'raridade', icon: WEAPON_RARITY_ICON, name: 'Polimento', desc: 'Arma sobe uma raridade', price: RARITY_SHOP_PRICE, color: '#c77dff', buy: () => raiseWeaponRarity() },
   { id: 'canica', icon: '🔮', name: 'Saquinho de Gude', desc: '+15 bolinhas de gude', price: 60, color: '#4cc9f0', buy: () => { meta.canicas += 15; game.canicasRun += 15; saveMeta(); } },
 ];
 function shopStall() {
@@ -606,7 +615,7 @@ function shopStall() {
   makeLabel('<span class="ic">🏪</span>Tienda de Doña Rosa', 0, 4.8, -7.5, { compact: '<span class="ic">🏪</span>', near: 6 });
 }
 function setupShop() {
-  const items = shuffle(SHOP_ITEMS.filter((it) => it.id !== 'fita' || player.weaponLvl < 4)).slice(0, 3);
+  const items = shuffle(SHOP_ITEMS.filter((it) => (it.id !== 'fita' || player.weaponLvl < 4) && (it.id !== 'raridade' || rarityRewardAvailable(player.rarity)))).slice(0, 3);
   // Hurt heroes always find something to eat.
   if (player.hp / player.maxHp < 0.5 && !items.some((it) => it.id === 'arepa' || it.id === 'avena')) items[2] = SHOP_ITEMS[0];
   const xs = [-5, 0, 5];
@@ -765,7 +774,7 @@ function openPause() {
       const affinity = weaponAffinity(player.hero, player.weapon);
       const comboLine = affinity ? `<div class="combo-affinity ${affinity.active ? 'active' : ''}">${affinity.active ? `Afinidade ativa: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos` : `Afinidade: ${WEAPONS[affinity.weapon].name} (+${Math.round(affinity.bonus * 100)}% nos ataques básicos)`}</div>` : '';
       if (net.inRun) body += `<div class="mp-err" style="background:#1b3a4b">👥 Co-op na sala <b>${net.code}</b> — o jogo continua rodando enquanto este menu está aberto.</div>`;
-      body += `<h3>${HERO_POWER_ICON[player.hero]} ${heroDisplayName(player.hero)} · ${WEAPONS[player.weapon].icon} ${WEAPONS[player.weapon].name}${player.weaponLvl ? ' — Fita Nv ' + player.weaponLvl : ''} · ${stageLabel()}</h3>${comboLine}<div class="meta">${boons}</div>`;
+      body += `<h3>${HERO_POWER_ICON[player.hero]} ${heroDisplayName(player.hero)} · ${WEAPONS[player.weapon].icon} ${WEAPONS[player.weapon].name}${player.rarity ? ` — <span style="color:${rarityInfo(player.rarity).color}">${rarityInfo(player.rarity).name}</span>` : ''}${player.weaponLvl ? ' — Fita Nv ' + player.weaponLvl : ''} · ${stageLabel()}</h3>${comboLine}<div class="meta">${boons}</div>`;
     } else body = '<h3>Pátio de Treino</h3>';
     Menu.open(`<h1>⏸ Pausa</h1>${body}
       <div class="btns"><button class="btn" data-nav="resume">Continuar</button><button class="btn alt" data-nav="settings">Configurações</button><button class="btn alt" data-nav="controls">Controles</button>

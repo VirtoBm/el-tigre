@@ -364,7 +364,7 @@ function buildTrainingCorner() {
   spawnEnemy('boneco', HUB_DUMMY.x, HUB_DUMMY.z);
   addStation({
     kind: 'dummy', id: 'boneco', x: HUB_DUMMY.x, z: HUB_DUMMY.z, ax: HUB_DUMMY.x - 0.2, az: HUB_DUMMY.z + 2.6, r: 2.9, labelY: 3.1,
-    html: (near) => (near ? `<span class="ic">🎯</span><b>Boneco de treino</b><div class="st-desc">Ataque para testar a arma e o especial da arma. O poder do personagem só carrega em combate (15s sem sofrer dano).</div>` : '🎯 Boneco de treino'),
+    html: (near) => (near ? `<span class="ic">🎯</span><b>Boneco de treino</b><div class="st-desc">Ataque para testar a arma e o especial da arma. O poder do personagem só carrega em combate (${HERO_POWER_CHARGE}s sem sofrer dano).</div>` : '🎯 Boneco de treino'),
     action: () => toast('🎯 Clique/J ou X ataca · botão direito/K ou B usa o especial.', 2.4),
   });
 }
@@ -752,7 +752,7 @@ function updateHubHud(dt) {
   hub.hudT = 0.2;
   const p = player, w = WEAPONS[meta.weapon], affinity = weaponAffinity(meta.hero, meta.weapon), heroName = heroDisplayName(meta.hero);
   const skin = currentSkin(), skinOn = skin && meta.equippedSkins[meta.hero] === skin.id;
-  const special = p.heroT > 0 ? 'Poder em ação!' : p.safeT >= 15 ? `⭐ Poder PRONTO — ${inputDevice === 'pad' ? 'B' : 'botão direito / K'}` : '⭐ O poder do personagem só carrega em combate (15s sem dano)';
+  const special = p.heroT > 0 ? 'Poder em ação!' : p.safeT >= HERO_POWER_CHARGE ? `⭐ Poder PRONTO — ${inputDevice === 'pad' ? 'B' : 'botão direito / K'}` : `⭐ O poder do personagem só carrega em combate (${HERO_POWER_CHARGE}s sem dano)`;
   const key = [hub.mode, meta.canicas, meta.hero, meta.weapon, skinOn, special, meta.runs, meta.wins, meta.best, controllerStatus, inputDevice].join('|');
   if (key === hub.hudKey) return;
   hub.hudKey = key;
