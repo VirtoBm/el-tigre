@@ -81,8 +81,14 @@ const BR_WEAPONS = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete
 // Curitiba snacks and the cold: pinhão and pastel heal, a coat is armour that soaks hits from other players.
 const BR_HEALS = { pinhao: { name: 'Pinhão cozido', icon: '🌰', heal: 15 }, pastel: { name: 'Pastel de feira', icon: '🥟', heal: 35 } };
 const BR_ARMOR_PIECE = 25, BR_ARMOR_MAX = 75, BR_HP = 100;
+// Limited vision: the camera starts close to the hero (base / max of its normal distance) and pulls back with
+// each spyglass ("luneta") picked up during the match, until it reaches the normal view at the maximum.
+// Tweak here: base radius, metres per spyglass and the ceiling (the camera zoom is radius / max).
+const BR_VISION = { base: 12, step: 4, max: 24, icon: '🔭', name: 'Luneta' };
+const BR_VISION_STEPS = Math.round((BR_VISION.max - BR_VISION.base) / BR_VISION.step);
+function brVisionRadius(lunetas = 0) { return Math.min(BR_VISION.max, BR_VISION.base + BR_VISION.step * Math.max(0, lunetas | 0)); }
 const BR_LOOT_TABLES = {
-  floor: { rarity: [50, 32, 14, 4, 0], items: [{ w: 52, v: 'w' }, { w: 26, v: 'pinhao' }, { w: 6, v: 'pastel' }, { w: 16, v: 'a' }] },
+  floor: { rarity: [50, 32, 14, 4, 0], items: [{ w: 48, v: 'w' }, { w: 24, v: 'pinhao' }, { w: 6, v: 'pastel' }, { w: 14, v: 'a' }, { w: 8, v: 'v' }] },
   chest: { rarity: [8, 34, 36, 18, 4] },
   supply: { rarity: [0, 0, 0, 55, 45] },
   drop: { rarity: [100, 0, 0, 0, 0] },
@@ -100,22 +106,22 @@ function brPickWeighted(list, rng) {
   return list[list.length - 1].v;
 }
 const brPickOne = (arr, rng) => arr[Math.floor(rng() * arr.length) % arr.length];
-// Items: { k: 'w', w: weapon, r: rarity } · { k: 'h', h: 'pinhao'|'pastel' } · { k: 'a' } armour · { k: 'b', b: boonId, r: rarity }
+// Items: { k: 'w', w: weapon, r: rarity } · { k: 'h', h: 'pinhao'|'pastel' } · { k: 'a' } armour · { k: 'b', b: boonId, r: rarity } · { k: 'v' } spyglass (+vision)
 function brRollLoot(kind, rng, boonIds = []) {
   const t = BR_LOOT_TABLES[kind] || BR_LOOT_TABLES.floor;
   const weapon = () => ({ k: 'w', w: brPickOne(BR_WEAPONS, rng), r: brRollRarity(t.rarity, rng) });
   if (kind === 'floor') {
     const v = brPickWeighted(t.items, rng);
-    return [v === 'w' ? weapon() : v === 'a' ? { k: 'a' } : { k: 'h', h: v }];
+    return [v === 'w' ? weapon() : v === 'a' ? { k: 'a' } : v === 'v' ? { k: 'v' } : { k: 'h', h: v }];
   }
   if (kind === 'chest') {
     const out = [weapon(), rng() < 0.55 ? { k: 'a' } : { k: 'h', h: rng() < 0.4 ? 'pastel' : 'pinhao' }];
     if (boonIds.length && rng() < 0.45) out.push({ k: 'b', b: brPickOne(boonIds, rng), r: brRollRarity([60, 30, 10], rng) });
-    else out.push({ k: 'h', h: 'pinhao' });
+    else out.push(rng() < 0.5 ? { k: 'v' } : { k: 'h', h: 'pinhao' });
     return out;
   }
   if (kind === 'supply') {
-    const out = [weapon(), { k: 'a' }, { k: 'a' }, { k: 'h', h: 'pastel' }];
+    const out = [weapon(), { k: 'a' }, { k: 'a' }, { k: 'h', h: 'pastel' }, { k: 'v' }];
     if (boonIds.length) out.push({ k: 'b', b: brPickOne(boonIds, rng), r: 2 });
     return out;
   }
