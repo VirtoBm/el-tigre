@@ -103,12 +103,12 @@ function updateHUD(dt) {
   $('hpFill').classList.toggle('low', hpK <= 0.3);
   setText($('hpText'), `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`);
   // hero power meter
-  const intro = p.introT > 0, ready = p.safeT >= HERO_POWER_CHARGE && !intro, active = p.heroT > 0 || intro;
-  const powerK = intro ? 1 : active ? p.heroT / 5 : Math.min(1, p.safeT / HERO_POWER_CHARGE);
+  const chargeT = heroPowerChargeTime(br.active), intro = p.introT > 0, ready = p.safeT >= chargeT && !intro, active = p.heroT > 0 || intro;
+  const powerK = intro ? 1 : active ? p.heroT / 5 : Math.min(1, p.safeT / chargeT);
   setStyle($('powerFill'), 'width', (powerK * 100).toFixed(1) + '%');
   const pb = $('powerBar'); pb.classList.toggle('ready', ready && !active); pb.classList.toggle('active', active);
   // The charge only fills during fights; outside them it shows as paused.
-  setText($('powerText'), intro ? `${HERO_POWER_ICON[p.hero] || '⭐'} ATIVANDO…` : active ? 'PODER ATIVO!' : ready ? `PODER PRONTO — ${shortGlyph('special')}` : p.charging ? `PODER · ${Math.ceil(HERO_POWER_CHARGE - p.safeT)}s sem dano` : `PODER · ⏸ carrega em combate`);
+  setText($('powerText'), intro ? `${HERO_POWER_ICON[p.hero] || '⭐'} ATIVANDO…` : active ? 'PODER ATIVO!' : ready ? `PODER PRONTO — ${shortGlyph('special')}` : p.charging ? `PODER · ${Math.ceil(chargeT - p.safeT)}s sem dano` : `PODER · ⏸ carrega em combate`);
   pb.classList.toggle('paused', !ready && !active && !p.charging);
   const skinIcon = p.skin === 'idol' ? '🎤' : p.skin === 'abelha' ? '🍯' : p.skin === 'skatista' ? '🛹' : p.skin === 'piscina' ? '🛟' : HERO_POWER_ICON[p.hero] || '🐯';
   setText($('portrait'), skinIcon);
@@ -539,7 +539,7 @@ function openControls(back) {
     <tr><td>Emote do personagem</td><td><kbd>B</kbd></td><td><span class="kb pad">⬇</span> (direcional)</td></tr>
     <tr><td>Pausa</td><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td><span class="kb pad">Start</span></td></tr>
     <tr><td>Som</td><td><kbd>M</kbd></td><td>—</td></tr></table>
-    <div class="ctrl">O <b>poder do personagem</b> carrega após <b>${HERO_POWER_CHARGE} segundos sem sofrer dano</b>. Com ele pronto, o botão do especial ativa o poder.</div>
+    <div class="ctrl">O <b>poder do personagem</b> carrega após <b>${HERO_POWER_CHARGE.story} segundos sem sofrer dano</b> (${HERO_POWER_CHARGE.br} no battle royale). Com ele pronto, o botão do especial ativa o poder.</div>
     <div class="btns"><button class="btn alt" data-nav="back">Voltar</button></div>${navHelp()}`,
   { actions: { back }, onBack: back });
 }

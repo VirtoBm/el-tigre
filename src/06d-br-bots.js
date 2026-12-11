@@ -14,7 +14,7 @@ function brPlanBots() {
   br.botPlan = [];
   for (let i = 0; i < br.botCount; i++) {
     const key = 'b:' + (i + 1);
-    const spec = { key, name: brBotName(off + i), hero: brPickOne(NET_HERO_ORDER, rng), w: brPickOne(BR_WEAPONS, rng), r: 0, skill: +(0.5 + rng() * 0.5).toFixed(2) };
+    const spec = { key, name: brBotName(off + i), hero: brPickOne(NET_HERO_ORDER, rng), w: 'nada', r: 0, skill: +(0.5 + rng() * 0.5).toFixed(2) };
     br.botPlan.push(spec);
     br.fighters.set(key, { key, name: spec.name, alive: true });
   }
@@ -32,7 +32,7 @@ function brSpawnBots() {
   }
 }
 function brBuildBot() {
-  const s = brBotSpec || { hero: 'jorgito', w: 'luvas' };
+  const s = brBotSpec || { hero: 'jorgito', w: 'nada' };
   const rig = buildKid(heroLook(s.hero, 'base'));
   rig.root.scale.setScalar(heroScale(s.hero));
   rig.brWMesh = equipWeapon(rig, s.w);
@@ -173,8 +173,9 @@ function brBotThink(e) {
     b.gx = x + Math.sin(a) * go; b.gz = z + Math.cos(a) * go;
     return;
   }
-  const hurt = e.hp < 35 && e.brArmor <= 0;
-  if (tgt && !(hurt && dist > 4 && Math.random() < 0.6)) { b.mode = 'fight'; return; }
+  const hurt = e.hp < 35 && e.brArmor <= 0, unarmed = !!WEAPONS[b.w]?.hidden;
+  // empty-handed bots cannot fight: they go looting instead
+  if (tgt && !unarmed && !(hurt && dist > 4 && Math.random() < 0.6)) { b.mode = 'fight'; return; }
   const item = brBotWantedItem(e);
   if (item) { b.mode = 'loot'; b.loot = item.id; b.gx = item.x; b.gz = item.z; return; }
   const chest = brBotChest(e);
@@ -189,12 +190,13 @@ function brBotThink(e) {
   }
 }
 function brBotWantedItem(e) {
-  const b = e.bot; let best = null, bd = 20;
+  // an unarmed bot looks farther for something to hold
+  const b = e.bot; let best = null, bd = WEAPONS[b.w]?.hidden ? 40 : 20;
   for (const item of br.items.values()) {
     if (br.pending.has(item.id)) continue;
     const it = item.it, d = Math.hypot(item.x - e.pos.x, item.z - e.pos.z);
     if (d >= bd) continue;
-    const want = it.k === 'w' ? it.r > b.r : it.k === 'h' ? e.hp < 75 : it.k === 'a' ? e.brArmor < BR_ARMOR_MAX : it.k === 'v' ? e.brVision < BR_VISION_STEPS : false;
+    const want = it.k === 'w' ? (WEAPONS[b.w]?.hidden || it.r > b.r) : it.k === 'h' ? e.hp < 75 : it.k === 'a' ? e.brArmor < BR_ARMOR_MAX : it.k === 'v' ? e.brVision < BR_VISION_STEPS : false;
     if (want) { bd = d; best = item; }
   }
   return best;
@@ -214,7 +216,7 @@ function brBotPickup(e, item) {
   brRemoveItem(item.id);
   if (net.inRun) netBroadcast({ t: 'bx', id: item.id, to: e.brKey });
   if (it.k === 'w') {
-    brSpawnItems([{ k: 'w', w: b.w, r: b.r }], item.x, item.z);
+    if (!WEAPONS[b.w]?.hidden) brSpawnItems([{ k: 'w', w: b.w, r: b.r }], item.x, item.z);
     brBotSetWeapon(e, it.w, it.r);
     if (net.inRun) netBroadcast({ t: 'bq', k: e.brKey, w: it.w, r: it.r });
   } else if (it.k === 'h') e.hp = Math.min(e.maxHp, e.hp + BR_HEALS[it.h].heal);
@@ -225,7 +227,7 @@ function brBotPickup(e, item) {
 // ---------- attacks ----------
 function brBotFire(e) {
   const b = e.bot, t = b.tgt;
-  if (!t || !brBotTargetValid(t)) { b.atkCd = 0.3; return; }
+  if (!t || !brBotTargetValid(t) || WEAPONS[b.w]?.hidden) { b.atkCd = 0.3; return; }
   const sp = b.atk === 'special', w = b.w, src = sp ? 'special' : 'attack';
   const lead = 0.3 * b.skill, err = (1 - b.skill) * 0.32;
   const tx = t.pos.x + (t.vel?.x || 0) * lead, tz = t.pos.z + (t.vel?.z || 0) * lead;

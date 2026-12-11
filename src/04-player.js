@@ -83,17 +83,17 @@ function takeBoon(ch) {
 const HERO_WEAPON_AFFINITY = { jorgito: 'bola', crazyleleo: 'pet', japa: 'controle', matheusinho: 'luvas', vitao: 'lata', bruno: 'raquete', thiagao: 'frango', ber: 'vara', luigi: 'flor', shadowpedro: 'placa', matheus: 'whisky' };
 const WEAPON_AFFINITY_BONUS = 0.25;
 const HEROES = {
-  jorgito: { name: 'Jorgito', weapon: 'bola', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: transforma-se em El Tigre e ganha força e velocidade por 5s.` },
-  crazyleleo: { name: 'CrazyLeleo', weapon: 'pet', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: invoca cinco abelhas que atacam por 5s.` },
-  japa: { name: 'Japa', weapon: 'controle', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: cria uma piscina, vira tubarão e devora inimigos por 5s.` },
-  matheusinho: { name: 'Matheusinho do Jetta', weapon: 'luvas', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: entra no sedã, atrai os inimigos com ondas sonoras e os faz dançar.` },
-  vitao: { name: 'Vitão', weapon: 'lata', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: toca violão, afasta e atordoa os inimigos.` },
-  bruno: { name: 'Bruno Marvelous Stone', weapon: 'raquete', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: para o jogo, o juiz rubro-negro revisa o VAR e expulsa todos os inimigos da tela, inclusive chefes.` },
-  thiagao: { name: 'Thiagão da massa', weapon: 'frango', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: para e solta um "$&#*"; todos os inimigos, inclusive chefes, congelam de constrangimento com a mão na boca por 5s.` },
-  ber: { name: 'Ber', weapon: 'vara', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: gira uma massa de pizza que sai em espiral ao seu redor até deixar a tela, causando 50 de dano em cada inimigo que acertar.` },
-  luigi: { name: 'Luigi', weapon: 'flor', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: arremessa cascos verdes em 5 direções; cada um ricocheteia 3 vezes nas paredes e atropela quem estiver no caminho.` },
-  shadowpedro: { name: 'Shadow Pedro', weapon: 'placa', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: a tela azul do Windows aparece, todos os inimigos entram em glitch e levam 80 de dano.` },
-  matheus: { name: 'Matheus', weapon: 'whisky', desc: `Em combate, ${HERO_POWER_CHARGE}s sem sofrer dano: um raio de sol bate na careca e ele gira, refletindo o raio para atingir todos os inimigos na tela.` },
+  jorgito: { name: 'Jorgito', weapon: 'bola', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: transforma-se em El Tigre e ganha força e velocidade por 5s.` },
+  crazyleleo: { name: 'CrazyLeleo', weapon: 'pet', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: invoca cinco abelhas que atacam por 5s.` },
+  japa: { name: 'Japa', weapon: 'controle', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: cria uma piscina, vira tubarão e devora inimigos por 5s.` },
+  matheusinho: { name: 'Matheusinho do Jetta', weapon: 'luvas', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: entra no sedã, atrai os inimigos com ondas sonoras e os faz dançar.` },
+  vitao: { name: 'Vitão', weapon: 'lata', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: toca violão, afasta e atordoa os inimigos.` },
+  bruno: { name: 'Bruno Marvelous Stone', weapon: 'raquete', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: para o jogo, o juiz rubro-negro revisa o VAR e expulsa todos os inimigos da tela, inclusive chefes.` },
+  thiagao: { name: 'Thiagão da massa', weapon: 'frango', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: para e solta um "$&#*"; todos os inimigos, inclusive chefes, congelam de constrangimento com a mão na boca por 5s.` },
+  ber: { name: 'Ber', weapon: 'vara', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: gira uma massa de pizza que sai em espiral ao seu redor até deixar a tela, causando 50 de dano em cada inimigo que acertar.` },
+  luigi: { name: 'Luigi', weapon: 'flor', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: arremessa cascos verdes em 5 direções; cada um ricocheteia 3 vezes nas paredes e atropela quem estiver no caminho.` },
+  shadowpedro: { name: 'Shadow Pedro', weapon: 'placa', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: a tela azul do Windows aparece, todos os inimigos entram em glitch e levam 80 de dano.` },
+  matheus: { name: 'Matheus', weapon: 'whisky', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: um raio de sol bate na careca e ele gira, refletindo o raio para atingir todos os inimigos na tela.` },
 };
 const HERO_SKINS = {
   jorgito: [{ id: 'idol', name: 'Idol K-pop', icon: '🎤', cost: 120, power: 'dança e elimina inimigos comuns após a música; chefes não são eliminados instantaneamente' }],
@@ -126,7 +126,8 @@ const LOCAL_PLAYER = player;
 const stat = {
   speed: () => (player.hero === 'vitao' ? 5.2 : 7.2) * (1 + P('pique')) * (player.hero === 'jorgito' && player.heroT > 0 ? 1.35 : 1) * (pool.active ? (player.layer === 'deep' ? 0.8 : 0.9) : 1) * (br.active ? brSpeedMult() : 1),
   atkRate: () => 1 + P('tinto'),
-  dashMax: () => (br.active ? 2 : 1 + meta.up.dash) + boonLvl('dash_extra'),
+  // Battle royale: dashes are running shoes picked up on the map (BR_DASH), no base charges.
+  dashMax: () => (br.active ? BR_DASH.max : 1 + meta.up.dash) + boonLvl('dash_extra'),
   dmgTaken: () => Math.max(0.35, 1 - P('ruana')),
   // the battle royale ignores the hub upgrades: everyone starts equal and the loot makes the difference
   weaponMult: () => (br.active ? 1 : (1 + player.weaponLvl * 0.2) * (1 + meta.up.forca * 0.06)),
@@ -348,10 +349,10 @@ function updatePlayer(dt) {
   const p = player; if (!p.alive) return;
   p.invuln -= dt; p.hurtBlink -= dt; p.atkCd -= dt; p.spCd -= dt; p.castCd -= dt; p.aimLock -= dt; p.comboT -= dt; p.swingT -= dt; p.spinT -= dt; p.atkSlow -= dt; p.whipT -= dt;
   // The hero power only charges while fighting (not in the yard, shops, fountains or cleared rooms).
-  const wasReady = p.safeT >= HERO_POWER_CHARGE;
+  const chargeT = heroPowerChargeTime(br.active), wasReady = p.safeT >= chargeT;
   p.charging = br.active ? br.phase === 'live' : heroPowerCharges({ state: game.state, begun: game.begun, cleared: game.cleared, hostiles: enemies.some((e) => !e.dead && !e.def.dummy) ? 1 : 0, pending: pendingSpawns.length });
-  if (p.charging) p.safeT = Math.min(HERO_POWER_CHARGE, p.safeT + dt);
-  if (!wasReady && p.safeT >= HERO_POWER_CHARGE && p.heroT <= 0 && game.state === 'play') {
+  if (p.charging) p.safeT = Math.min(chargeT, p.safeT + dt);
+  if (!wasReady && p.safeT >= chargeT && p.heroT <= 0 && game.state === 'play') {
     AudioSys.sfx('ready'); floatText(p.pos.x, 2.6, p.pos.z, `${HERO_POWER_ICON[p.hero]} PODER PRONTO!`, 'info');
     shockRing(p.pos.x, p.pos.z, 2.2, 0.4, '#ffd166');
   }
@@ -364,7 +365,8 @@ function updatePlayer(dt) {
   updateWeaponAura(p, dt);
   if (p.hero === 'jorgito') { p.root.scale.setScalar(p.heroT > 0 ? 1.16 : 1); p.rig.tigerMask.visible = p.heroT > 0; }
   if (p.comboT <= 0) p.combo = 0;
-  if (p.dashCharges < stat.dashMax()) { p.dashRegen -= dt; if (p.dashRegen <= 0) { p.dashCharges++; p.dashRegen = 0.45; } }
+  // Dashes come back on their own in the story mode; in the battle royale each one is a pair of shoes found on the map.
+  if (!br.active && p.dashCharges < stat.dashMax()) { p.dashRegen -= dt; if (p.dashRegen <= 0) { p.dashCharges++; p.dashRegen = 0.45; } }
   const locked = specialLocksMovement(p.specialKind, p.heroT), blocked = netInputBlocked() || brInputBlocked();
   const inp = locked || blocked ? { x: 0, z: 0 } : moveInput();
   if (pool.active) updatePoolPlayer(dt, locked);
@@ -395,7 +397,7 @@ function updatePlayer(dt) {
   }
   if (!blocked && !busy && (mouse.right || keys.KeyK || gamepad.buttons[1] || touch.special) && p.dashT <= 0) {
     p.face = aimAngle(); p.aimLock = 0.4;
-    if (p.safeT >= HERO_POWER_CHARGE) { startPowerIntro(); return; }
+    if (p.safeT >= heroPowerChargeTime(br.active)) { startPowerIntro(); return; }
     else if (p.spCd <= 0) p.spCd = p.spMax = Wp.special();
   }
   if (inputBuffer.cast > 0 && p.castCd <= 0 && p.dashT <= 0) { inputBuffer.cast = 0; p.face = aimAngle(); p.aimLock = 0.25; castTrompo(); p.castCd = p.castMax; }
@@ -1098,7 +1100,7 @@ function hurtPlayer(dmg, sx, sz, layer, o = {}) {
   if (layer !== undefined && pool.active && !layersMeet(layer, p.layer)) return false;
   if (!p.alive || (!o.drown && (p.invuln > 0 || p.jumpT > 0)) || game.state !== 'play') return false;
   dmg = o.drown ? dmg : Math.max(1, Math.round(dmg * stat.dmgTaken() * incomingDamageScale(difficultyRoom(game.room))));
-  const lostPower = p.safeT >= HERO_POWER_CHARGE;
+  const lostPower = p.safeT >= heroPowerChargeTime(br.active);
   p.hp -= dmg; p.safeT = 0;
   if (!o.drown) { p.invuln = 0.85; p.hurtBlink = 0.85; addShake(0.55); hitstop = 0.08; }
   if (sx !== undefined) { const dx = p.pos.x - sx, dz = p.pos.z - sz, l = Math.hypot(dx, dz) || 1; p.vel.x += dx / l * 9; p.vel.z += dz / l * 9; camKick(dx, dz, 0.35); }
@@ -1534,6 +1536,17 @@ function firePool(x, z, r, dur, hit, dps, source) {
   });
 }
 const WEAPONS = {
+  // Empty hands: how everyone lands in the battle royale. Not a real weapon (hidden from stands, lobbies and loot):
+  // the attack button only shrugs until a weapon is picked up from the ground, a chest or a supply crate.
+  nada: {
+    name: 'Sem arma', icon: '✋', hidden: true,
+    desc: 'Mãos vazias. Pegue uma arma no chão, num Baú Viking ou na caixa da Volvo.',
+    attack() {
+      const p = player; if (game.time - (p.noWeaponT || 0) > 1.2) { p.noWeaponT = game.time; floatText(p.pos.x, 2.4, p.pos.z, '✋ sem arma!', 'burn'); AudioSys.sfx('deny'); }
+      return 0.4;
+    },
+    special() { return WEAPONS.nada.attack(); },
+  },
   bola: {
     name: 'Bola de Futebol', icon: '⚽',
     desc: 'Chute que quica nas paredes e volta pro pé. Clique de novo para chamar a bola. <b>Especial:</b> Bicicleta — salto com impacto em área.',

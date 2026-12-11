@@ -61,8 +61,9 @@ function brStart() {
   game.type = 'br'; game.begun = true; game.cleared = false; game.exits = []; game.room = 0; game.wave = 0; game.waves = [];
   document.body.classList.add('br'); $('brHud').classList.remove('hidden');
   buildVikingMap();
-  // Everyone gets the same health; the lobby weapon is where you start (common rarity).
-  p.maxHp = BR_HP; p.hp = BR_HP; p.revives = 0; p.dashCharges = stat.dashMax(); p.kills = 0;
+  // Everyone gets the same health, lands empty-handed (weapons come from the map) and without dashes (running shoes).
+  p.maxHp = BR_HP; p.hp = BR_HP; p.revives = 0; p.kills = 0;
+  brEquip('nada', 0); p.dashCharges = 0; p.dashRegen = 0;
   // Chests and floor loot come out the same on every machine (fixed spots, rolled from the match seed).
   for (const c of vk.chests) spawnBreakable('bau', c.x, c.z);
   const rng = brRng(br.seed ^ 0x10075);
@@ -360,8 +361,8 @@ function brLocalDown(killerKey, icon) {
   burst(p.pos.x, 1, p.pos.z, ['#ffffff', '#ffd23f', '#1d3fbb'], 30, 4, 0.25, 0.8);
   if (p.rig) p.rig.body.rotation.x = -1.45;
   zoomPunch(0.6); addShake(0.5); $('lowHp').classList.remove('on');
-  const drop = { w: p.weapon, r: br.rarity, a: br.armor, v: br.vision };
-  br.armor = 0; br.vision = 0; brResetStatus();
+  const drop = { w: p.weapon, r: br.rarity, a: br.armor, v: br.vision, d: p.dashCharges };
+  br.armor = 0; br.vision = 0; p.dashCharges = 0; brResetStatus();
   const x = +p.pos.x.toFixed(2), z = +p.pos.z.toFixed(2);
   if (brAuthority()) brOnFighterDown(brMyKey(), killerKey, icon, drop, x, z);
   else netToHost({ t: 'bd', k: killerKey, ic: icon, d: drop, x, z });
@@ -379,9 +380,10 @@ function brOnFighterDown(vKey, kKey, icon, drop, x, z) {
   brApplyDown(msg);
   if (drop) {
     const loot = [];
-    if (drop.w && WEAPONS[drop.w]) loot.push({ k: 'w', w: drop.w, r: clamp(drop.r | 0, 0, 4) });
+    if (drop.w && WEAPONS[drop.w] && !WEAPONS[drop.w].hidden) loot.push({ k: 'w', w: drop.w, r: clamp(drop.r | 0, 0, 4) });
     for (let a = drop.a || 0; a >= BR_ARMOR_PIECE; a -= BR_ARMOR_PIECE) loot.push({ k: 'a' });
     for (let v = clamp(drop.v | 0, 0, BR_VISION_STEPS); v > 0; v--) loot.push({ k: 'v' });
+    for (let d = clamp(drop.d | 0, 0, BR_DASH.max); d > 0; d--) loot.push({ k: 'd' });
     loot.push({ k: 'h', h: Math.random() < 0.3 ? 'pastel' : 'pinhao' });
     brSpawnItems(loot, x, z);
   }
@@ -494,6 +496,7 @@ function brItemColor(it) {
   if (it.k === 'a') return '#4cc9f0';
   if (it.k === 'b') return PATRONS[BOON_BY_ID[it.b]?.p]?.color || '#ffd166';
   if (it.k === 'v') return '#f8961e';
+  if (it.k === 'd') return '#f72585';
   return '#57cc99';
 }
 function brItemMesh(it) {
@@ -524,6 +527,16 @@ function brItemMesh(it) {
     part('cyl', '#e9c46a', 0.15, 0.14, 0.15, 0, 0.3, 0, tube);
     const lens = part('cyl', '#9be7ff', 0.11, 0.03, 0.11, 0, 0.38, 0, tube); lens.material = M('#9be7ff', { emissive: '#4cc9f0', emissiveIntensity: 0.8 });
     const glint = new THREE.Mesh(SG.sph, brGlowMat('#ffffff', 0.45)); glint.scale.setScalar(0.09); glint.position.set(0.26, 0.34, 0); body.add(glint);
+  } else if (it.k === 'd') {
+    // a pair of pink running shoes with white soles and laces, toes pointing the same way
+    for (const s of [-1, 1]) {
+      const shoe = new THREE.Group(); shoe.position.set(s * 0.17, -0.1, 0); shoe.rotation.y = 0.35; shoe.scale.setScalar(1.25); body.add(shoe);
+      part('box', '#ffffff', 0.2, 0.07, 0.42, 0, 0, 0, shoe);
+      part('box', '#f72585', 0.18, 0.12, 0.34, 0, 0.09, 0.02, shoe);
+      part('box', '#f72585', 0.17, 0.1, 0.12, 0, 0.17, -0.1, shoe);
+      part('box', '#ffffff', 0.05, 0.02, 0.16, 0, 0.16, 0.08, shoe);
+      part('box', '#ffffff', 0.19, 0.03, 0.08, 0, 0.1, 0.1, shoe);
+    }
   }
   const ring = new THREE.Mesh(ringGeo, brGlowMat(col, 0.55)); ring.scale.setScalar(0.72); ring.position.y = 0.05; g.add(ring);
   if ((it.k === 'w' && it.r >= 1) || it.k === 'b') { const beam = new THREE.Mesh(SG.cyl, brGlowMat(col, it.k === 'w' && it.r >= 3 ? 0.32 : 0.2)); beam.scale.set(0.16, 4, 0.16); beam.position.y = 2; g.add(beam); }
@@ -555,6 +568,7 @@ function brItemName(it) {
   if (it.k === 'h') return `${BR_HEALS[it.h].icon} ${BR_HEALS[it.h].name}`;
   if (it.k === 'a') return '🧥 Casaco de frio';
   if (it.k === 'v') return `${BR_VISION.icon} ${BR_VISION.name}`;
+  if (it.k === 'd') return `${BR_DASH.icon} ${BR_DASH.name}`;
   const b = BOON_BY_ID[it.b]; return `${PATRONS[b.p].icon} ${b.name}`;
 }
 function brUseful(it) {
@@ -562,6 +576,7 @@ function brUseful(it) {
   if (it.k === 'h') return p.hp < p.maxHp;
   if (it.k === 'a') return br.armor < BR_ARMOR_MAX;
   if (it.k === 'v') return br.vision < BR_VISION_STEPS;
+  if (it.k === 'd') return p.dashCharges < stat.dashMax();
   return it.k === 'b';
 }
 function brUpdateItems(dt) {
@@ -607,7 +622,7 @@ function brGrant(id, who, dw) {
   const m = { t: 'bx', id, to: who, it: item.it };
   if (net.inRun) netBroadcast(m);
   if (who === brMyId()) brUseItem(item.it);
-  if (dw && WEAPONS[dw[0]]) brSpawnItems([{ k: 'w', w: dw[0], r: clamp(dw[1] | 0, 0, 4) }], item.x, item.z);
+  if (dw && WEAPONS[dw[0]] && !WEAPONS[dw[0]].hidden) brSpawnItems([{ k: 'w', w: dw[0], r: clamp(dw[1] | 0, 0, 4) }], item.x, item.z);
 }
 function brApplyGrant(m) {
   const item = br.items.get(m.id), early = item && item.mine;
@@ -636,13 +651,18 @@ function brUseItem(it) {
     const now = brVisionRadius(br.vision);
     netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `${BR_VISION.icon} visão ${now}m`, 'info')); AudioSys.sfx('boon');
     toast(now > before ? `${BR_VISION.icon} <b>${BR_VISION.name}</b> — a câmera se afasta: você enxerga ${now}m${br.vision >= BR_VISION_STEPS ? ' (máximo)' : ''}` : `${BR_VISION.icon} ${BR_VISION.name} — visão já no máximo`, 2.4);
+  } else if (it.k === 'd') {
+    const max = stat.dashMax(), had = p.dashCharges;
+    p.dashCharges = Math.min(max, p.dashCharges + 1);
+    netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `${BR_DASH.icon} esquiva ${p.dashCharges}/${max}`, 'info')); AudioSys.sfx('pickup');
+    if (had === 0) toast(`${BR_DASH.icon} <b>${BR_DASH.name}</b> — agora você pode esquivar (${glyph('dash')}). Cada par vale uma esquiva, até ${max}.`, 2.6);
   } else if (it.k === 'b') {
     const b = BOON_BY_ID[it.b]; if (!b) return;
     if (b.max && boonLvl(b.id) >= b.max) { healPlayer(20); toast(`${PATRONS[b.p].icon} ${b.name} já está no máximo — virou cura.`, 2); return; }
     const rar = RARITY[clamp(it.r | 0, 0, 2)];
     takeBoon({ b, rar, value: b.base * rar.mult * (boonLvl(b.id) && !b.flat ? 0.7 : 1) });
     toast(`${PATRONS[b.p].icon} <b>${b.name}</b> (${rar.name}) — ${b.desc(player.boons[b.id].power)}`, 3);
-    if (it.b === 'dash_extra') p.dashCharges = stat.dashMax();
+    if (it.b === 'dash_extra') p.dashCharges = Math.min(stat.dashMax(), p.dashCharges + 1);
   }
 }
 // Swapping weapons mid-match (setupPlayer would rebuild the whole hero).
@@ -885,7 +905,7 @@ function brHud(dt) {
   setStyle($('brArmorFill'), 'width', (br.armor / BR_ARMOR_MAX * 100).toFixed(0) + '%');
   setText($('brArmorText'), br.armor > 0 ? `🧥 ${br.armor}` : '🧥 sem casaco');
   const rar = BR_RARITY[br.rarity] || BR_RARITY[0], W = WEAPONS[p.weapon];
-  const wHtml = `${W.icon} ${W.name} · <b style="color:${rar.color}">${rar.name}</b> · ${BR_VISION.icon} ${brVisionRadius(br.vision)}m`;
+  const wHtml = `${W.hidden ? `${W.icon} <b>Sem arma</b> · ache uma no chão` : `${W.icon} ${W.name} · <b style="color:${rar.color}">${rar.name}</b>`} · ${BR_VISION.icon} ${brVisionRadius(br.vision)}m · ${BR_DASH.icon} ${p.dashCharges}`;
   const wEl = $('brWeapon'); if (wEl._html !== wHtml) { wEl._html = wHtml; wEl.innerHTML = wHtml; }
   setStyle($('slotSp'), 'borderColor', rar.color);
   // kill feed
