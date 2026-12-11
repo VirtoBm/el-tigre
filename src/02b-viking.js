@@ -106,9 +106,9 @@ let vkRand = Math.random;
 // See-through: anything above head height near the line between the hero and the camera is dithered away,
 // so trees and roofs never hide the local hero (InstancedMesh-safe; the shadow pass is untouched).
 const vkSee = { uSeeP: { value: new THREE.Vector3(0, -99, 0) }, uSeeD: { value: new THREE.Vector3(0, 30, 21).normalize() }, uSeeR: { value: 2.6 } };
-function seeThrough(mat) {
+function seeThrough(mat, uniforms = vkSee) {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, vkSee);
+    Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeeW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 seeW = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nseeW = instanceMatrix * seeW;\n#endif\nvSeeW = (modelMatrix * seeW).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSeeP; uniform vec3 uSeeD; uniform float uSeeR; varying vec3 vSeeW;')
