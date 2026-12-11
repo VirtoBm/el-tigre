@@ -767,8 +767,8 @@ function updateHubHud(dt) {
   $('hubHint').innerHTML = inputDevice === 'touch'
     ? `Stick esquerdo ou toque no chão para andar · toque numa estação para usá-la · stick direito ataca o boneco<br>${goal}`
     : inputDevice === 'pad'
-    ? `${glyph('move')} andar · ${glyph('use')} usar estação · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · <span class="kb pad">Select</span> menu · <span class="kb pad">Start</span> ${hub.mode === 'warp' ? 'jogar' : 'Sala das Fases'}`
-    : `${glyph('move')} andar · ${glyph('use')} usar estação · clique numa estação para ir até ela · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · ${glyph('pause')} menu<br>${goal}`;
+    ? `${glyph('move')} andar · ${glyph('use')} usar estação · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · ${glyph('emote')} emote · <span class="kb pad">Select</span> menu · <span class="kb pad">Start</span> ${hub.mode === 'warp' ? 'jogar' : 'Sala das Fases'}`
+    : `${glyph('move')} andar · ${glyph('use')} usar estação · clique numa estação para ir até ela · ${glyph('attack')} ataca o boneco · ${glyph('dash')} esquiva · ${glyph('emote')} emote · ${glyph('pause')} menu<br>${goal}`;
 }
 
 // ---------- boot ----------
@@ -785,4 +785,4 @@ $('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner, EMOTES, EMOTE_UI, startEmote, emoteEnd, canEmote };

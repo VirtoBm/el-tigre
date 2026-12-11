@@ -229,6 +229,7 @@ function cleanupHeroPower() {
 
 function setupPlayer(weapon, heroOverride = null) {
   cleanupHeroPower();
+  if (player.emote) emoteEnd(player);
   if (player.root) { scene.remove(player.root); disposeOwn(player.root); }
   if (player.pad?.mesh) { player.pad.mesh.parent?.remove(player.pad.mesh); player.pad = null; }
   if (player.ball) { scene.remove(player.ball.mesh); player.ball = null; }
@@ -323,6 +324,9 @@ function updatePlayer(dt) {
   }
   // The activation cinematic owns the hero until the power goes off.
   if (p.introT > 0) { updatePowerIntro(dt); return; }
+  // Emotes (B / D-pad down / 😄): the hero stands and plays the scene until it ends or any input cuts it.
+  if (p.emote) { if (updateLocalEmote(dt)) { if (WEAPONS[p.weapon].update) WEAPONS[p.weapon].update(dt); return; } }
+  else if (emotePressed() && canEmote()) { startEmote(); return; }
   if (p.heroT > 0) { p.heroT = Math.max(0, p.heroT - dt); updateHeroPower(dt); }
   if (p.hero === 'jorgito') { p.root.scale.setScalar(p.heroT > 0 ? 1.16 : 1); p.rig.tigerMask.visible = p.heroT > 0; }
   if (p.comboT <= 0) p.combo = 0;

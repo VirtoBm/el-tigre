@@ -45,6 +45,7 @@ function buildTouchUI() {
   ui.special = btn('tbSpecial', '⭐', 'mid', 'ESPECIAL');
   ui.cast = btn('tbCast', '🌀', 'sm', 'TROMPO');
   ui.interact = btn('tbUse', '✋', 'sm hidden', 'USAR');
+  ui.emote = btn('tbEmote', '😄', 'sm', 'EMOTE');
   ui.dive = btn('tbDive', '🤿', 'sm hidden', 'MERGULHAR');
   ui.attack = btn('tbAtk', '🥊', 'mid hidden', 'ATACAR');
   ui.pause = btn('tbPause', '⏸', 'pause', '');
@@ -88,6 +89,7 @@ function buildTouchUI() {
   bindBtn(ui.dash, () => { pressed.Space = true; vib(8); });
   bindBtn(ui.cast, () => { pressed.KeyQ = true; vib(8); });
   bindBtn(ui.interact, () => { pressed.KeyE = true; vib(8); });
+  bindBtn(ui.emote, () => { pressed.KeyB = true; vib(8); });
   bindBtn(ui.dive, () => { pressed.KeyF = true; vib(10); });
   bindBtn(ui.pause, () => { pressed.Escape = true; });
   bindBtn(ui.attack, () => { touch.aim.x = Math.sin(player.face); touch.aim.y = Math.cos(player.face); touch.aim.active = true; vib(6); }, () => { touch.aim.active = false; });
@@ -99,7 +101,7 @@ function touchRelease(key) {
   s.knob.style.transform = 'translate(0px,0px)';
   if (key === 'move') { touch.moveX = touch.moveY = 0; } else { touch.aim.active = false; }
 }
-function touchResetAll() { touchRelease('move'); touchRelease('aim'); touch.special = false; for (const b of ['dash', 'special', 'cast', 'interact', 'pause', 'attack', 'dive']) touch.ui[b].classList.remove('down'); }
+function touchResetAll() { touchRelease('move'); touchRelease('aim'); touch.special = false; for (const b of ['dash', 'special', 'cast', 'interact', 'pause', 'attack', 'dive', 'emote']) touch.ui[b].classList.remove('down'); }
 
 // Switch between touch and mouse/keyboard modes by what the player actually uses (the Android app is always touch).
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { touch.on = true; if (typeof inputDevice !== 'undefined') inputDevice = 'touch'; } else if (e.pointerType === 'mouse' && !IS_ANDROID_APP) touch.on = false; }, true);
@@ -130,6 +132,7 @@ function updateTouchUI() {
   ui.special.querySelector('.ti').textContent = ready ? HERO_POWER_ICON[p.hero] || '⭐' : WEAPONS[p.weapon].icon;
   ui.special.querySelector('.tl').textContent = ready ? 'PODER!' : 'ESPECIAL';
   ui.cast.classList.toggle('cd', p.castCd > 0);
+  ui.emote.classList.toggle('cd', !p.emote && !canEmote());
   const canUse = game.state === 'hub' ? !!(hub.nearest && hub.nearest.action) : game.interact.some((it) => it.near && !it.done) || (br.active && (!!br.nearItem || !LOCAL_PLAYER.alive));
   if (canUse !== touch.interactVisible) { touch.interactVisible = canUse; ui.interact.classList.toggle('hidden', !canUse); }
   ui.dash.classList.toggle('cd', p.dashCharges <= 0);
