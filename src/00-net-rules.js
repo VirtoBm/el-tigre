@@ -6,6 +6,36 @@ const NET_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao',
 // 'hero' is the character's own signature emote (see 04c-emotes.js).
 const LOBBY_EMOTES = ['hero', 'wave', 'dance', 'punch', 'jump'];
 const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango', 'flor', 'placa', 'whisky'];
+// TURN relay for networks that block direct WebRTC (company/school Wi-Fi): a credentials URL (Metered, or the
+// Cloudflare Worker in turn-worker/) hands out short-lived TURN logins. Empty = PeerJS defaults only.
+const NET_TURN_URL = '';
+// Fixed Metered credential (app "eltigre", free 500 MB/month): used when there is no credentials URL. It only
+// opens the relay, so it is fine in the page; if the month's quota runs out the relay just stops until it renews.
+const NET_TURN_STATIC = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  {
+    urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'],
+    username: '7dddd1ceaa4db018c12b92e8', credential: 'iTNw0/vzBHshL3Mf',
+  },
+];
+// The Worker's answer as RTCIceServer entries: port 53 dropped (browsers block it), plus a public STUN.
+function turnIceServers(resp) {
+  const raw = resp && resp.iceServers;
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const out = [];
+  for (const s of list) {
+    if (!s || !s.urls) continue;
+    const urls = (Array.isArray(s.urls) ? s.urls : [s.urls]).filter((u) => typeof u === 'string' && !/:53(\?|$)/.test(u));
+    if (!urls.length) continue;
+    const e = { urls };
+    if (s.username) { e.username = s.username; e.credential = s.credential; }
+    out.push(e);
+  }
+  if (!out.some((s) => s.urls.some((u) => /^turns?:/.test(u)))) return null;
+  out.unshift({ urls: 'stun:stun.l.google.com:19302' });
+  return out;
+}
 // Room codes skip look-alike characters (0/O, 1/I/L) so they can be read aloud or typed from a phone.
 const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_LEN = 5;
