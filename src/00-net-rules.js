@@ -6,8 +6,8 @@ const NET_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao',
 // 'hero' is the character's own signature emote (see 04c-emotes.js).
 const LOBBY_EMOTES = ['hero', 'wave', 'dance', 'punch', 'jump'];
 const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango', 'flor', 'placa', 'whisky'];
-// TURN relay for networks that block direct WebRTC (company/school Wi-Fi): a Cloudflare Worker hands out
-// short-lived credentials (see turn-worker/README.md). Empty = PeerJS defaults only.
+// TURN relay for networks that block direct WebRTC (company/school Wi-Fi): a credentials URL (Metered, or the
+// Cloudflare Worker in turn-worker/) hands out short-lived TURN logins. Empty = PeerJS defaults only.
 const NET_TURN_URL = '';
 // The Worker's answer as RTCIceServer entries: port 53 dropped (browsers block it), plus a public STUN.
 function turnIceServers(resp) {
