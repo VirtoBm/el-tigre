@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ NET_MAX_PLAYERS, makeRoomCode, normalizeRoomCode, validRoomCode, joinRoster, applyPick, rosterValid, coopHpScale, coopWaveScale, exitVote, EXIT_WAIT, LOBBY_EMOTES })`);
+const rules = vm.runInNewContext(`${source}\n({ NET_MAX_PLAYERS, makeRoomCode, normalizeRoomCode, validRoomCode, joinRoster, applyPick, rosterValid, coopHpScale, coopWaveScale, exitVote, EXIT_WAIT, LOBBY_EMOTES, turnIceServers })`);
 
 test('room codes use 5 unambiguous characters and survive sloppy typing', () => {
   for (let i = 0; i < 50; i++) assert.ok(rules.validRoomCode(rules.makeRoomCode()));
@@ -70,4 +70,14 @@ test('the party leaves when everyone stands on one exit, or a majority waits lon
   assert.deepEqual({ go: v.go, majority: v.majority }, { go: -1, majority: 1 });
   assert.equal(rules.exitVote([at(4), at(4), away], exits, D, rules.EXIT_WAIT).go, 1);
   assert.equal(rules.exitVote([at(4), away, away], exits, D, 99).go, -1);
+});
+
+test('TURN credentials from the Worker become ICE servers without port 53', () => {
+  const resp = { iceServers: { urls: ['stun:stun.cloudflare.com:3478', 'turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' } };
+  const ice = rules.turnIceServers(resp);
+  assert.equal(ice[0].urls, 'stun:stun.l.google.com:19302');
+  assert.deepEqual([...ice[1].urls], ['stun:stun.cloudflare.com:3478', 'turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp']);
+  assert.equal(ice[1].username, 'u');
+  assert.equal(rules.turnIceServers({ iceServers: [{ urls: 'stun:x:3478' }] }), null);
+  assert.equal(rules.turnIceServers(null), null);
 });

@@ -6,6 +6,26 @@ const NET_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao',
 // 'hero' is the character's own signature emote (see 04c-emotes.js).
 const LOBBY_EMOTES = ['hero', 'wave', 'dance', 'punch', 'jump'];
 const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'raquete', 'frango', 'flor', 'placa', 'whisky'];
+// TURN relay for networks that block direct WebRTC (company/school Wi-Fi): a Cloudflare Worker hands out
+// short-lived credentials (see turn-worker/README.md). Empty = PeerJS defaults only.
+const NET_TURN_URL = '';
+// The Worker's answer as RTCIceServer entries: port 53 dropped (browsers block it), plus a public STUN.
+function turnIceServers(resp) {
+  const raw = resp && resp.iceServers;
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const out = [];
+  for (const s of list) {
+    if (!s || !s.urls) continue;
+    const urls = (Array.isArray(s.urls) ? s.urls : [s.urls]).filter((u) => typeof u === 'string' && !/:53(\?|$)/.test(u));
+    if (!urls.length) continue;
+    const e = { urls };
+    if (s.username) { e.username = s.username; e.credential = s.credential; }
+    out.push(e);
+  }
+  if (!out.some((s) => s.urls.some((u) => /^turns?:/.test(u)))) return null;
+  out.unshift({ urls: 'stun:stun.l.google.com:19302' });
+  return out;
+}
 // Room codes skip look-alike characters (0/O, 1/I/L) so they can be read aloud or typed from a phone.
 const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_LEN = 5;

@@ -9,8 +9,38 @@ function netPeerOptions() {
   const q = new URLSearchParams(location.search), o = { debug: 0 };
   // ?peerHost=localhost&peerPort=9000 points the room server at a local PeerServer (tests, LAN parties).
   if (q.get('peerHost')) { o.host = q.get('peerHost'); o.port = +(q.get('peerPort') || 9000); o.path = q.get('peerPath') || '/'; o.secure = q.get('peerSecure') === '1'; }
+  // TURN relay (Cloudflare, also over TLS on 443) for networks that block direct WebRTC.
+  if (netIceCache && netIceCache.until > Date.now()) o.config = { iceServers: netIceCache.servers };
+  // ?relay=1 forces every link through TURN (to check the relay works without a blocking network).
+  if (o.config && q.get('relay') === '1') o.config.iceTransportPolicy = 'relay';
   return o;
 }
+// ---------- TURN credentials ----------
+// ?turnUrl=https://… overrides NET_TURN_URL (testing a Worker before baking it into the build).
+let netIceCache = null, netIceWait = null, netIceTok = 0;
+function netTurnUrl() { return new URLSearchParams(location.search).get('turnUrl') || NET_TURN_URL; }
+function netIceServers() {
+  const url = netTurnUrl();
+  if (!url) return Promise.resolve(null);
+  if (netIceCache && netIceCache.until > Date.now()) return Promise.resolve(netIceCache.servers);
+  if (netIceWait) return netIceWait;
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => ctl?.abort(), 4000);
+  netIceWait = fetch(url, { cache: 'no-store', signal: ctl?.signal })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => { const servers = turnIceServers(j); if (servers) netIceCache = { servers, until: Date.now() + 3 * 3600e3 }; return servers; })
+    .catch(() => null)
+    .finally(() => { clearTimeout(timer); netIceWait = null; });
+  return netIceWait;
+}
+// Runs fn once the TURN credentials are in (or failed / timed out: then PeerJS' defaults are used).
+function netWithIce(fn) {
+  const url = netTurnUrl();
+  if (!url || (netIceCache && netIceCache.until > Date.now())) { fn(); return; }
+  const tok = ++netIceTok;
+  netIceServers().then(() => { if (tok === netIceTok) fn(); });
+}
+if (netTurnUrl()) setTimeout(() => netIceServers(), 3000);
 const netPeerId = (code) => 'eltigre-' + code.toLowerCase();
 function netErrorText(err) {
   switch (err && err.type) {
@@ -42,7 +72,8 @@ function netShutdown() {
   $('party').classList.add('hidden');
   lobbyClearStage();
 }
-function netCreateRoom(attempt = 0) {
+function netCreateRoom(attempt = 0, iceReady = false) {
+  if (!iceReady && netTurnUrl() && !netIceCache) { netWithIce(() => netCreateRoom(attempt, true)); return; }
   netShutdown();
   const code = makeRoomCode();
   const peer = new Peer(netPeerId(code), netPeerOptions());
@@ -65,12 +96,13 @@ function netCreateRoom(attempt = 0) {
   peer.on('disconnected', () => { if (net.peer === peer && !peer.destroyed) setTimeout(() => { if (net.peer === peer && !peer.destroyed) peer.reconnect(); }, 1500); });
   peer.on('error', (err) => {
     if (net.peer !== peer) return;
-    if (err.type === 'unavailable-id' && attempt < 4) { netCreateRoom(attempt + 1); return; }
+    if (err.type === 'unavailable-id' && attempt < 4) { netCreateRoom(attempt + 1, true); return; }
     if (err.type === 'peer-unavailable' || (net.roster.length && (err.type === 'network' || err.type === 'disconnected'))) return; // the room still works
     netFail(netErrorText(err));
   });
 }
-function netJoinRoom(code) {
+function netJoinRoom(code, iceReady = false) {
+  if (!iceReady && netTurnUrl() && !netIceCache) { netWithIce(() => netJoinRoom(code, true)); return; }
   netShutdown();
   const peer = new Peer(netPeerOptions());
   Object.assign(net, { peer, code, client: true, active: true, iceOk: false, status: `Entrando na sala ${code}…`, lobbyOpen: true });
