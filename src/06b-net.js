@@ -11,6 +11,7 @@ function netPeerOptions() {
   if (q.get('peerHost')) { o.host = q.get('peerHost'); o.port = +(q.get('peerPort') || 9000); o.path = q.get('peerPath') || '/'; o.secure = q.get('peerSecure') === '1'; }
   // TURN relay (Cloudflare, also over TLS on 443) for networks that block direct WebRTC.
   if (netIceCache && netIceCache.until > Date.now()) o.config = { iceServers: netIceCache.servers };
+  else if (!netTurnUrl() && NET_TURN_STATIC.length) o.config = { iceServers: NET_TURN_STATIC.map((e) => ({ ...e })) };
   // ?relay=1 forces every link through TURN (to check the relay works without a blocking network).
   if (o.config && q.get('relay') === '1') o.config.iceTransportPolicy = 'relay';
   return o;

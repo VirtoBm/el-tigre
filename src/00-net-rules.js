@@ -9,6 +9,16 @@ const NET_WEAPON_ORDER = ['bola', 'pet', 'controle', 'luvas', 'lata', 'vara', 'r
 // TURN relay for networks that block direct WebRTC (company/school Wi-Fi): a credentials URL (Metered, or the
 // Cloudflare Worker in turn-worker/) hands out short-lived TURN logins. Empty = PeerJS defaults only.
 const NET_TURN_URL = '';
+// Fixed Metered credential (app "eltigre", free 500 MB/month): used when there is no credentials URL. It only
+// opens the relay, so it is fine in the page; if the month's quota runs out the relay just stops until it renews.
+const NET_TURN_STATIC = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  {
+    urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'],
+    username: '7dddd1ceaa4db018c12b92e8', credential: 'iTNw0/vzBHshL3Mf',
+  },
+];
 // The Worker's answer as RTCIceServer entries: port 53 dropped (browsers block it), plus a public STUN.
 function turnIceServers(resp) {
   const raw = resp && resp.iceServers;
