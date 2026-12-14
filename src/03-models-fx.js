@@ -163,7 +163,7 @@ const kaiserCanEndMaterial = new THREE.MeshStandardMaterial({ color: '#b5bcc1', 
 kaiserCanEndMaterial.userData.shared = true;
 
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false }, o);
   const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const legs = [];
@@ -407,7 +407,8 @@ function buildKid(o = {}) {
     const stripe = part('box', '#3b2a1a', 0.045, 0.17, 0.025, s * 0.19, 0.07, 0.1, tigerMask); stripe.rotation.z = s * 0.42;
     part('sph', '#fff8e7', 0.075, 0.035, 0.025, s * 0.12, 0.02, 0.11, tigerMask);
   }
-  const neck = new THREE.Group(); neck.position.set(0, 1.18, 0); body.add(neck);
+  // neckForward slides the whole neck (and the head pivot) forward on the shoulders; headForward only offsets the head on top of it.
+  const neck = new THREE.Group(); neck.position.set(0, 1.18, c.neckForward); body.add(neck);
   const neckMesh = part('cyl', c.skin, 0.075, 0.24, 0.075, 0, 0.12, 0, neck);
   neckMesh.rotation.x = Math.PI / 2;
   head.position.set(0, 0.24, c.headForward); body.remove(head); neck.add(head);
