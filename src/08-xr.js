@@ -640,7 +640,11 @@ async function xrTryStart() {
 }
 xrBtn.addEventListener('click', (e) => { e.stopPropagation(); xrTryStart(); });
 xrBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-if (navigator.xr && navigator.xr.isSessionSupported) {
+// Phones and tablets also report immersive-ar (ARCore), but the diorama needs headset controllers and the button just
+// covers the touch controls, so only headset browsers (Quest/Oculus Browser, Pico, Wolvic...) get the entry button.
+const XR_HEADSET_UA = /OculusBrowser|Quest|Pico|Wolvic|VR\b/i.test(navigator.userAgent);
+const XR_PHONE_UA = !XR_HEADSET_UA && (IS_ANDROID_APP || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+if (navigator.xr && navigator.xr.isSessionSupported && !XR_PHONE_UA) {
   navigator.xr.isSessionSupported('immersive-ar').then((ok) => {
     XR.supported = !!ok; updateXrButton();
     // Installed Quest app (or ?xr in the URL): go straight into the headset view; browsers that want a tap keep the button.
