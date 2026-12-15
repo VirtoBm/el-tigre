@@ -11,31 +11,40 @@ function buyMetaUpgrade(meta, upgrade) {
   meta.up[upgrade.id] = level + 1;
   return { status: 'bought', level: level + 1, cost };
 }
+// Skins are paid either in marbles (🔮 canicas, from the campaign) or in Tigritos (🐯, the battle royale coin:
+// `skin.tigritos` is the price). The new looks cost Tigritos; the original four keep their marble price.
+const CURRENCY = { canicas: { icon: '🔮', name: 'bolinhas de gude' }, tigritos: { icon: '🐯', name: 'Tigritos' } };
+function skinPrice(skin) { return skin.tigritos ? { cur: 'tigritos', cost: skin.tigritos } : { cur: 'canicas', cost: skin.cost }; }
+function skinPriceText(skin) { const { cur, cost } = skinPrice(skin); return `${CURRENCY[cur].icon} ${cost}`; }
+function skinMissing(meta, skin) { const { cur, cost } = skinPrice(skin); return Math.max(0, cost - (meta[cur] || 0)); }
+function skinMissingText(meta, skin) { return `${CURRENCY[skinPrice(skin).cur].icon} ${skinMissing(meta, skin)}`; }
+function canAffordSkin(meta, skin) { return skinMissing(meta, skin) === 0; }
+function paySkin(meta, skin) { const { cur, cost } = skinPrice(skin); meta[cur] = (meta[cur] || 0) - cost; meta.unlockedSkins ||= {}; meta.unlockedSkins[skin.id] = true; }
 function skinStationAction(meta, hero, skin) {
   if (!skin) return 'none';
   if (meta.unlockedSkins?.[skin.id]) return meta.equippedSkins?.[hero] === skin.id ? 'unequip' : 'equip';
-  return meta.canicas >= skin.cost ? 'buy' : 'poor';
+  return canAffordSkin(meta, skin) ? 'buy' : 'poor';
 }
 function applySkinStation(meta, hero, skin) {
   const action = skinStationAction(meta, hero, skin);
   if (action === 'buy') {
-    meta.canicas -= skin.cost;
-    meta.unlockedSkins[skin.id] = true;
+    paySkin(meta, skin);
     meta.equippedSkins[hero] = skin.id;
   } else if (action === 'equip') meta.equippedSkins[hero] = skin.id;
   else if (action === 'unequip') meta.equippedSkins[hero] = 'base';
   return action;
-}// Character select popup: what the confirm button does for a hero and the look picked in it.
+}
+// Character select popup: what the confirm button does for a hero and the look picked in it.
 // skin is null for the hero's normal look, otherwise { id, cost }.
 function heroPickAction(meta, hero, skin) {
   const skinId = skin ? skin.id : 'base';
-  if (skin && !meta.unlockedSkins?.[skin.id]) return meta.canicas >= skin.cost ? 'buy' : 'poor';
+  if (skin && !meta.unlockedSkins?.[skin.id]) return canAffordSkin(meta, skin) ? 'buy' : 'poor';
   return meta.hero === hero && (meta.equippedSkins?.[hero] || 'base') === skinId ? 'same' : 'choose';
 }
 function applyHeroPick(meta, hero, skin) {
   const action = heroPickAction(meta, hero, skin);
   if (action === 'poor') return action;
-  if (action === 'buy') { meta.canicas -= skin.cost; meta.unlockedSkins[skin.id] = true; }
+  if (action === 'buy') paySkin(meta, skin);
   meta.hero = hero;
   meta.equippedSkins ||= {};
   meta.equippedSkins[hero] = skin ? skin.id : 'base';
