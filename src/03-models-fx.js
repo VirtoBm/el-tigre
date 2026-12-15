@@ -128,6 +128,16 @@ const jerseyNumberMap = (() => {
   ctx.fillStyle = '#111111'; ctx.fillText('10', 64, 67);
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
 })();
+// Band tee print: a white lightning bolt over spiky lettering, the kind of shirt a guitar player wears.
+const bandLogoMap = (() => {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f4f4f4'; ctx.strokeStyle = '#c9262e'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(142, 14); ctx.lineTo(96, 104); ctx.lineTo(132, 104); ctx.lineTo(108, 170); ctx.lineTo(170, 80); ctx.lineTo(136, 80); ctx.lineTo(160, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.font = '900 64px Impact, Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 8; ctx.strokeText('METAL', 128, 212); ctx.fillText('METAL', 128, 212);
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
+})();
 const kaiserCanTexture = (() => {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext('2d');
@@ -163,7 +173,7 @@ const kaiserCanEndMaterial = new THREE.MeshStandardMaterial({ color: '#b5bcc1', 
 kaiserCanEndMaterial.userData.shared = true;
 
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false, shirtless: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0 }, o);
   // shirtless: the torso, shoulders and arms show skin and the shirt options (stripe, polo collar, tee) are skipped
   if (c.shirtless) { c.shirt = c.skin; c.stripe = c.skin; c.polo = false; c.tee = null; c.jersey = false; c.checkeredShirt = false; c.verticalStripes = null; c.rolledSleeves = false; }
   const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
@@ -222,6 +232,10 @@ function buildKid(o = {}) {
       part('box', c.verticalStripes, 0.035, 0.39, 0.018, s * 0.14, 0.84, z, body);
     }
   }
+  if (c.bandLogo) {
+    const print = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: bandLogoMap, transparent: true, depthWrite: false }));
+    print.position.set(0, 0.86, 0.255 * c.wide); body.add(print);
+  }
   const arms = [];
   for (const s of [-1, 1]) {
     const piv = new THREE.Group(); piv.position.set(0.36 * s * c.wide, 1.0, 0); body.add(piv);
@@ -259,15 +273,25 @@ function buildKid(o = {}) {
   // the other hand: boxing gloves come as a pair (see equipWeapon)
   const hand2 = new THREE.Group(); hand2.position.set(0, -0.4, 0.02); arms[1].add(hand2);
   const head = new THREE.Group(); head.position.set(0, 1.42, 0); body.add(head);
-  part('sph', c.skin, c.longFace ? 0.36 : 0.42, c.longFace ? 0.47 : 0.4, c.longFace ? 0.38 : 0.4, 0, 0, 0, head);
+  // headTall stretches the skull (not the face parts) and lifts the hair on it by dy; neckUp lengthens the visible neck.
+  const dy = (c.headTall - 1) * 0.4;
+  part('sph', c.skin, c.longFace ? 0.36 : 0.42, (c.longFace ? 0.47 : 0.4) * c.headTall, c.longFace ? 0.38 : 0.4, 0, dy * 0.5, 0, head);
   if (c.bald) {
     // Shaved head: a soft shine on the crown (the sun ray bounces off it) and stubble on the sides.
     const shine = part('sph', M('#ffffff', { transparent: true, opacity: 0.35, roughness: 0.1 }), 0.13, 0.05, 0.1, -0.08, 0.385, 0.08, head);
     shine.rotation.z = 0.35; shine.castShadow = false;
     for (const s of [-1, 1]) part('sph', shade(c.skin, 0.84), 0.06, 0.14, 0.2, s * 0.39, 0.02, -0.06, head);
-  } else part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12, -0.04, head);
-  if (!c.slickBack && !c.bald) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
-  if (c.bald) { /* nothing on top */ } else if (c.slickBack && c.slickShort) {
+  } else if (c.sideQuiff) part('sph', c.hair, 0.435, 0.25, 0.415, 0, 0.2 + dy, -0.03, head); // higher hairline: short cut
+  else part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12 + dy, -0.04, head);
+  if (!c.slickBack && !c.bald && !c.sideQuiff) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
+  if (c.bald) { /* nothing on top */ } else if (c.sideQuiff) {
+    // Short, neat hair with a low fringe and a small quiff combed up and over to one side.
+    part('sph', c.hair, 0.43, 0.19, 0.4, 0, 0.28 + dy, -0.03, head);
+    for (const s of [-1, 1]) part('box', c.hair, 0.07, 0.16, 0.12, s * 0.36, 0.1 + dy, 0.14, head);
+    part('box', c.hair, 0.48, 0.06, 0.12, 0, 0.31 + dy, 0.31, head).rotation.x = 0.4;
+    const quiff = part('sph', c.hair, 0.16, 0.11, 0.14, 0.05, 0.43 + dy, 0.24, head); quiff.rotation.set(-0.35, 0, -0.5);
+    const tip = part('sph', c.hair, 0.1, 0.08, 0.1, 0.19, 0.4 + dy, 0.25, head); tip.rotation.z = -0.8;
+  } else if (c.slickBack && c.slickShort) {
     // Short-to-medium straight hair combed back: neat volume on top, trimmed at the nape.
     const top = part('sph', c.hair, 0.37, 0.15, 0.4, 0, 0.28, -0.02, head); top.rotation.x = -0.16;
     const front = part('sph', c.hair, 0.3, 0.09, 0.16, 0, 0.3, 0.2, head); front.rotation.x = -0.45;
@@ -345,6 +369,10 @@ function buildKid(o = {}) {
       part('sph', c.beard, 0.4, 0.24, 0.33, 0, -0.2, 0.08, head);
       part('sph', c.beard, 0.2, 0.13, 0.13, 0, -0.33, 0.27, head);
       for (const s of [-1, 1]) part('box', c.beard, 0.07, 0.22, 0.13, s * 0.37, -0.06, 0.08, head);
+    } else if (c.stubbleGoatee) {
+      // Close-cropped goatee: a thin patch on the chin joined to the lip by two short strips.
+      part('sph', c.beard, 0.12, 0.06, 0.04, 0, -0.315, 0.35, head);
+      for (const s of [-1, 1]) part('box', c.beard, 0.025, 0.1, 0.018, s * 0.105, -0.235, 0.372, head);
     } else if (c.smallGoatee) {
       part('sph', c.beard, 0.085, 0.065, 0.06, 0, -0.32, 0.34, head);
     } else {
@@ -415,9 +443,9 @@ function buildKid(o = {}) {
   }
   // neckForward slides the whole neck (and the head pivot) forward on the shoulders; headForward only offsets the head on top of it.
   const neck = new THREE.Group(); neck.position.set(0, 1.18, c.neckForward); body.add(neck);
-  const neckMesh = part('cyl', c.skin, 0.075, 0.24, 0.075, 0, 0.12, 0, neck);
-  neckMesh.rotation.x = Math.PI / 2;
-  head.position.set(0, 0.24, c.headForward); body.remove(head); neck.add(head);
+  const neckMesh = part('cyl', c.neckUp ? shade(c.skin, 0.9) : c.skin, c.neckUp ? 0.1 : 0.075, 0.44 + c.neckUp, c.neckUp ? 0.1 : 0.075, 0, 0.02 + c.neckUp / 2, 0, neck);
+  // (the cylinder stands upright: with neckUp it shows between the collar and the chin, otherwise it is hidden inside both)
+  head.position.set(0, 0.24 + c.neckUp, c.headForward); body.remove(head); neck.add(head);
   // One merged mesh per pivot and look instead of dozens of parts; the torso keeps its own mesh (powers recolour it).
   bakeRig(root, [torso]);
   return { root, body, legs, arms, head, hand, hand2, torso, tigerMask, neck, neckMesh };
