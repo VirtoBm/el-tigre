@@ -150,6 +150,8 @@ test('chests open by hand within arm\'s reach of the lid', () => {
   assert.ok(brChestInReach(0.65 + BR_CHEST.reach - 0.01, 0.65));
   assert.ok(!brChestInReach(0.65 + BR_CHEST.reach + 0.5, 0.65));
   assert.ok(BR_CHEST.name.bau && BR_CHEST.icon.carga);
+});
+
 test('only the winner of a battle royale earns Tigritos, 30 per win', () => {
   assert.equal(br.BR_WIN_TIGRITOS, 30);
   assert.equal(br.brTigritosFor(true), 30);
