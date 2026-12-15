@@ -337,6 +337,29 @@ body.br .armorbar{display:block}
 #brArmorText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:900;text-shadow:0 1px 0 #000,0 0 3px #000}
 #brWeapon{display:none;font-size:12.5px;font-weight:800;text-shadow:0 1px 0 #000;white-space:nowrap}
 body.br #brWeapon{display:block}
+/* battle royale winner screen: top banner + bottom bar, the middle stays clear for the champion's emotes */
+#brWin{position:fixed;inset:0;z-index:6;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;align-items:center}
+#brWin .bw-top{width:100%;padding:34px 16px 26px;text-align:center;background:linear-gradient(180deg,rgba(20,12,6,.88),rgba(20,12,6,.55) 70%,transparent);animation:fadeUp .5s both}
+#brWin .bw-crown{font-size:54px;line-height:1;animation:bwCrown 1.6s ease-in-out infinite;filter:drop-shadow(0 6px 0 rgba(0,0,0,.35))}
+#brWin h1{margin:2px 0 0;font-family:var(--display);font-size:52px;letter-spacing:2px;color:#fff3d6;-webkit-text-stroke:2px #2a1c12;text-shadow:0 5px 0 #2a1c12,0 0 30px rgba(255,209,102,.45);animation:bannerIn .55s cubic-bezier(.2,1.6,.4,1)}
+#brWin h3{margin:8px 0 0;font-size:19px;font-weight:800;color:var(--gold);text-shadow:0 2px 0 #2a1c12}
+#brWin .unlock{display:inline-block;margin-top:10px;background:rgba(255,209,102,.18);border:2px solid var(--gold);border-radius:999px;padding:4px 16px;font-weight:900}
+#brWin .bw-bottom{width:100%;padding:18px 16px 22px;display:flex;flex-direction:column;align-items:center;gap:8px;background:linear-gradient(0deg,rgba(20,12,6,.9),rgba(20,12,6,.6) 70%,transparent);animation:fadeUp .6s .2s both}
+#brWin .bw-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#brWin .bw-stats span{display:flex;flex-direction:column;align-items:center;background:rgba(36,24,16,.8);border:2px solid var(--line-dim);border-radius:12px;padding:5px 14px;min-width:96px}
+#brWin .bw-stats small{opacity:.75;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+#brWin .bw-stats b{color:var(--gold);font-size:17px}
+#brWin .bw-btns{display:flex;flex-wrap:wrap;justify-content:center}
+#brWin .btn{min-width:200px;padding:9px 22px;font-size:18px}
+#brWin .btn.em{background:#ff9ec4;border-color:#4a1f33;box-shadow:0 5px 0 #4a1f33}
+#brWin .btn.em.focus{background:#ffb8d4;box-shadow:0 8px 0 #4a1f33,0 0 0 4px rgba(255,158,196,.5)}
+#brWin .btn .kb{font-size:13px;margin-left:6px;vertical-align:middle}
+#brWin .bw-help{font-size:13px;opacity:.8;text-shadow:0 1px 0 #000}
+@keyframes bwCrown{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-8px) rotate(6deg)}}
+body.brwin #hud,body.brwin #brHud,body.brwin #hint,body.brwin #banner{display:none}
+body.touch #brWin .bw-top{padding:12px 12px 14px}body.touch #brWin .bw-crown{font-size:34px}body.touch #brWin h1{font-size:30px}body.touch #brWin h3{font-size:14px;margin-top:4px}
+body.touch #brWin .bw-bottom{padding:8px 10px 10px;gap:5px}body.touch #brWin .bw-stats span{padding:3px 9px;min-width:72px}body.touch #brWin .bw-stats b{font-size:13px}body.touch #brWin .bw-stats small{font-size:9.5px}
+body.touch #brWin .btn{min-width:150px;padding:7px 14px;font-size:14px;margin:3px}
 #brHud{position:fixed;inset:0;pointer-events:none;z-index:3}
 #brTop{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:6px;white-space:nowrap}
 #brTop span{background:rgba(36,24,16,.72);border:2px solid var(--line-dim);border-radius:999px;padding:3px 11px;font-weight:900;font-size:14px;text-shadow:0 1px 0 #000}
@@ -618,6 +641,7 @@ body.lobby #hubHud{display:none}
 <div id="warpFx"><div class="tunnel"></div><div class="stars"></div><div class="warp-name"></div><div class="flash"></div></div>
 <div id="party" class="hidden"></div>
 <div id="brFrost"></div>
+<div id="brWin" class="hidden"></div>
 <div id="brHud" class="hidden"><div id="brHitDir">▲</div><div id="brTop"></div><canvas id="brMini" width="150" height="130"></canvas><div id="brFeed"></div></div>
 <div id="brMap" class="hidden"><div class="bm-box"><div id="brMapHd"></div><canvas id="brMapCv" width="869" height="750"></canvas></div></div>
 <div id="modal" class="overlay hidden"></div>

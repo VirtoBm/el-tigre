@@ -21,7 +21,7 @@ const br = {
   rarity: 0, armor: 0, kills: 0, placement: 0, alive: 0, total: 0, humans: 1, botCount: 0, botOption: 'fill',
   st: null, items: new Map(), nextItemId: 10000, pending: new Map(), nearItem: null, prompt: null, promptKey: '',
   proxies: new Map(), fighters: new Map(), bots: new Map(), out: new Map(), sendT: 0, lastHit: null, lastAtk: -9, hidden: false,
-  mapOpen: false, endShown: false, deathShown: false, winner: null, zoneTick: 0, prevHeroT: 0, powerDealt: new Map(),
+  mapOpen: false, endShown: false, deathShown: false, winner: null, nearChest: null, win: null, zoneTick: 0, prevHeroT: 0, powerDealt: new Map(),
   feed: [], spectate: null, deathLine: '', diedAt: 0, meshes: null, umbrellas: new Map(), hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
   subjectHall: null, itemT: 0, startedAt: 0,
   // vision: how many spyglasses this hero holds; the camera starts close and pulls back with each one (BR_VISION).
@@ -37,6 +37,8 @@ function brMyName() { return net.inRun ? netName() : 'Você'; }
 function brPhaseAt(t) { return t < BR_DROP_PICK ? 'pick' : t < BR_ZONE_T0 ? 'fall' : 'live'; }
 function brFallY(t) { const k = clamp((t - BR_DROP_PICK) / BR_DROP_FALL, 0, 1); return BR_FALL_H * Math.pow(1 - k, 1.15); }
 function brInputBlocked() { return br.active && (br.phase !== 'live' || br.st.stun > 0); }
+// On the winner screen the champion (and nobody else) may keep playing their hero's emote.
+function brWinnerCanEmote() { return br.active && br.phase === 'over' && br.endShown && !!br.winner && br.winner.w === brMyKey(); }
 function brSpeedMult() {
   let k = br.st.slow > 0 ? 1 - br.st.slowAmt : 1;
   if (vkCoverAt(LOCAL_PLAYER.pos.x, LOCAL_PLAYER.pos.z) & VK_COVER.water) k *= 0.6;
@@ -44,7 +46,7 @@ function brSpeedMult() {
 }
 // Limited vision: the camera sits close to the hero and pulls back with every spyglass (brVisionRadius / max).
 // Spectators get the full view; falling with the umbrella pulls the camera back further.
-function brCamZoom() { return !br.active ? 1 : br.phase === 'fall' ? 1.3 : LOCAL_PLAYER.alive ? br.camK : 1.12; }
+function brCamZoom() { return !br.active ? 1 : br.phase === 'over' && br.endShown ? 0.62 : br.phase === 'fall' ? 1.3 : LOCAL_PLAYER.alive ? br.camK : 1.12; }
 function brNear(e, r) { const s = netCameraSubject(); return Math.hypot(e.pos.x - s.pos.x, e.pos.z - s.pos.z) < r; }
 
 // ---------- start / stop ----------
@@ -52,7 +54,7 @@ function brStart() {
   const p = LOCAL_PLAYER, room = net.inRun;
   Object.assign(br, {
     active: true, seed: room ? net.brSeed >>> 0 : Math.floor(Math.random() * 2 ** 31), t: 0, phase: 'pick', zoneKey: '', rarity: 0, armor: 0, kills: 0, placement: 0,
-    nextItemId: 10000, nearItem: null, promptKey: '', sendT: 0, lastHit: null, lastAtk: -9, hidden: false, mapOpen: false, endShown: false, deathShown: false,
+    nextItemId: 10000, nearItem: null, nearChest: null, win: null, promptKey: '', sendT: 0, lastHit: null, lastAtk: -9, hidden: false, mapOpen: false, endShown: false, deathShown: false,
     winner: null, zoneTick: 0.5, prevHeroT: 0, feed: [], spectate: null, deathLine: '', hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
     subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill', topN: {}, cheerT: 0, vision: 0, camK: brVisionRadius(0) / BR_VISION.max,
   });
@@ -92,6 +94,7 @@ function brStart() {
 function brStop() {
   if (!br.active && !br.meshes) return;
   br.active = false; br.phase = 'off';
+  brHideWin();
   for (const it of br.items.values()) brDisposeItem(it);
   br.items.clear(); br.pending.clear(); br.proxies.clear(); br.bots.clear(); br.fighters.clear(); br.out.clear();
   for (const [root, m] of br.umbrellas) root.remove(m); br.umbrellas.clear();
@@ -168,7 +171,7 @@ function brEnterPhase(ph) {
   if (ph === 'live') {
     p.root.position.y = 0;
     burst(p.pos.x, 0.2, p.pos.z, '#efe3c8', 16, 4, 0.25, 0.5, -6, 2); AudioSys.sfx('dash', p.pos.x);
-    showBanner('Pegue armas e baús!', 'A frente fria vem aí — fique dentro do círculo', 2.8);
+    showBanner('Pegue armas e baús!', `${glyph('use')} abre os baús · a frente fria vem aí — fique dentro do círculo`, 2.8);
     if (touch.on && navigator.vibrate) navigator.vibrate(30);
   }
 }
@@ -589,7 +592,8 @@ function brUseful(it) {
 }
 function brUpdateItems(dt) {
   const p = LOCAL_PLAYER, live = br.phase === 'live' && p.alive;
-  let near = null, nd = BR_WEAPON_R;
+  brUpdateChests(dt);
+  let near = null, nd = BR_WEAPON_R, chest = null, cd = Infinity;
   for (const item of br.items.values()) {
     if (!live || br.pending.has(item.id)) continue;
     const d = Math.hypot(item.x - p.pos.x, item.z - p.pos.z);
@@ -597,7 +601,25 @@ function brUpdateItems(dt) {
     if (item.it.k === 'w') { if (d < nd) { nd = d; near = item; } }
     else if (d < BR_GRAB_R && brUseful(item.it)) brTryPickup(item);
   }
-  br.nearItem = near;
+  // the nearest closed chest within arm's reach; it wins over a weapon on the floor when it is closer
+  if (live) for (const b of world.breakables) {
+    if ((b.kind !== 'bau' && b.kind !== 'carga') || b.openT) continue;
+    const d = Math.hypot(b.x - p.pos.x, b.z - p.pos.z);
+    if (brChestInReach(d, b.r) && d < cd) { cd = d; chest = b; }
+  }
+  if (chest && near && nd < cd) chest = null; else if (chest) near = null;
+  br.nearItem = near; br.nearChest = chest;
+  if (chest) {
+    const key = 'c:' + chest.x.toFixed(1) + ':' + chest.z.toFixed(1) + ':' + inputDevice;
+    if (key !== br.promptKey) {
+      br.promptKey = key;
+      const html = `<span class="ic">${BR_CHEST.icon[chest.kind]}</span><b>${BR_CHEST.name[chest.kind]}</b><br>${glyph('use')} abrir`;
+      if (!br.prompt || !worldLabels.includes(br.prompt)) { br.prompt = makeLabel(html, chest.x, 2.2, chest.z); br.prompt.el.classList.add('br-item'); }
+      br.prompt.el.innerHTML = html; br.prompt.x = chest.x; br.prompt.z = chest.z;
+    }
+    if (pressed.KeyE || pressed.Enter || gamepad.pressed[0]) { p.face = Math.atan2(chest.x - p.pos.x, chest.z - p.pos.z); brOpenChest(chest); }
+    return;
+  }
   // pending pickups the authority never answered come back
   for (const [id, t] of br.pending) if (game.time - t > 1.2) { br.pending.delete(id); const item = br.items.get(id); if (item && item.mine) brRemoveItem(id); else if (item) item.g.visible = true; }
   // weapon prompt
@@ -687,7 +709,26 @@ function brEquip(w, r) {
   if (WEAPONS[w].init) WEAPONS[w].init();
   p.atkCd = 0.2; p.spCd = Math.max(p.spCd, 0.4); p.combo = 0; p.whipT = 0; p.swingT = 0;
 }
-// Chests (Baú Viking) and the Volvo supply crates are breakables: hit them to open (from breakBreakable).
+// Opening a chest by hand (E / A / ✋, or a bot): the lid lifts for BR_CHEST.open seconds, then the chest breaks
+// open (breakBreakable -> brChestOpened) and the authority rolls the loot for everyone.
+function brOpenChest(b) {
+  if (!b || b.openT || !world.breakables.includes(b)) return;
+  b.openT = BR_CHEST.open; b.openK = 0;
+  AudioSys.sfx('wood', b.x);
+  burst(b.x, 0.7, b.z, ['#ffd166', '#fff3d6'], 6, 2.5, 0.12, 0.35, -3, 1);
+}
+function brUpdateChests(dt) {
+  for (let i = world.breakables.length - 1; i >= 0; i--) {
+    const b = world.breakables[i];
+    if (!b.openT) continue;
+    b.openK = Math.min(1, b.openK + dt / BR_CHEST.open);
+    const lid = b.g.userData.lid;
+    if (lid) { lid.position.y = 0.58 + b.openK * 0.35; lid.rotation.x = -b.openK * 1.1; }
+    b.g.position.y = Math.sin(b.openK * Math.PI) * 0.12; b.g.rotation.z = Math.sin(b.openK * 24) * 0.08 * (1 - b.openK);
+    if (b.openK >= 1) breakBreakable(b);
+  }
+}
+// Chests (Baú Viking) and the Volvo supply crates break open once opened by hand (from breakBreakable).
 function brChestOpened(b) {
   burst(b.x, 0.8, b.z, ['#ffd166', '#ffffff', '#ffb703'], 16, 4, 0.18, 0.6);
   AudioSys.sfx('boon', b.x);
@@ -704,7 +745,7 @@ function brChestMesh(kind) {
     const beam = new THREE.Mesh(SG.cyl, brGlowMat('#ffb703', 0.25)); beam.scale.set(0.25, 9, 0.25); beam.position.y = 4.5; g.add(beam);
   } else {
     part('box', '#8b5a2b', 1.0, 0.55, 0.68, 0, 0.3, 0, g);
-    const lid = part('cyl', '#a0522d', 0.34, 1.0, 0.34, 0, 0.58, 0, g); lid.rotation.z = Math.PI / 2; lid.scale.set(0.34, 1.0, 0.34);
+    const lid = part('cyl', '#a0522d', 0.34, 1.0, 0.34, 0, 0.58, 0, g); lid.rotation.z = Math.PI / 2; lid.scale.set(0.34, 1.0, 0.34); g.userData.lid = lid;
     for (const x of [-0.38, 0, 0.38]) part('box', '#ffd166', 0.07, 0.6, 0.72, x, 0.32, 0, g);
     part('box', '#ffd166', 0.16, 0.18, 0.06, 0, 0.5, 0.36, g);
     const shield = part('cyl', '#d62828', 0.2, 0.04, 0.2, 0, 0.3, 0.36, g); shield.rotation.x = Math.PI / 2;
@@ -752,6 +793,7 @@ function brUpdateSupplies(dt) {
 // ---------- per frame (visuals: every frame while the match is on) ----------
 function brFrame(dt) {
   const p = LOCAL_PLAYER, subj = netCameraSubject();
+  if (br.win) brWinUpdate(dt);
   const hd = $('brHitDir'), age = br.hitDir ? game.time - br.hitDir.t : 9;
   if (age < 1 && p.alive) { hd.style.opacity = (1 - age).toFixed(2); hd.style.transform = `translate(-50%,-50%) rotate(${br.hitDir.deg.toFixed(0)}deg) translateY(-${touch.on ? 70 : 96}px)`; }
   else if (hd.style.opacity !== '0') hd.style.opacity = '0';
@@ -818,7 +860,7 @@ function brFrame(dt) {
   brHud(dt);
 }
 function brHiddenFrom(x, z, atkT) {
-  if (!(vkCoverAt(x, z) & VK_COVER.bush)) return false;
+  if (br.phase === 'over' || !(vkCoverAt(x, z) & VK_COVER.bush)) return false;
   const s = netCameraSubject();
   return Math.hypot(s.pos.x - x, s.pos.z - z) > 3.2 && game.time - atkT > 1.2;
 }
@@ -1003,20 +1045,77 @@ function brShowEnd() {
   const first = won && !meta.cleared.viking;
   if (won) { meta.wins++; meta.cleared.viking = true; }
   saveMeta();
-  game.state = won ? 'win' : 'dead';
+  // The match is over but the scene keeps playing (game.state stays 'play'): the camera closes in on the champion,
+  // who can keep doing their hero's emote while everyone watches. Movement stays blocked (brInputBlocked).
+  game.cleared = true;
   aimReticle.visible = false; $('lowHp').classList.remove('on');
+  const w = brFighterObject(br.winner && br.winner.w);
+  if (!won && w && brSubjectAlive(w)) br.spectate = w;
+  brCloseMap();
   const heroName = heroDisplayName(LOCAL_PLAYER.hero), winner = br.winner && br.winner.name ? netEsc(br.winner.name) : 'ninguém';
-  const title = won ? '👑 Último de pé na Viking!' : `${pl <= 3 ? '🏅' : /congelou/.test(br.deathLine) ? '🥶' : '💀'} ${pl}º de ${br.total}`;
-  const story = won ? `${heroName} sobreviveu à frente fria e a ${br.total - 1} rivais na Associação Viking. Que tal um pinhão pra comemorar?`
-    : `Quem venceu foi <b>${winner}</b>. ${heroName} volta pro quentinho — e a próxima partida já começa.`;
+  const wHero = w === LOCAL_PLAYER ? LOCAL_PLAYER.hero : w ? w.hero || w.brHero : null;
+  const title = won ? 'VOCÊ VENCEU!' : `${winner} venceu`;
+  const sub = won ? `${heroName} é o último de pé na Associação Viking!` : `${wHero ? `${HERO_POWER_ICON[wHero] || ''} ${heroDisplayName(wHero)} · ` : ''}${heroName} ficou em ${pl}º de ${br.total}`;
   const stats = [['Colocação', `${pl}º de ${br.total}`], ['Eliminações', br.kills], ['Tempo de partida', brTimeText(Math.max(0, br.t - BR_ZONE_T0))], ['Arma final', `${WEAPONS[LOCAL_PLAYER.weapon].icon} ${BR_RARITY[br.rarity].name}`], ['Bolinhas de gude', `🔮 +${earned}`]];
-  const buttons = net.inRun ? '<button class="btn" data-nav="lobby">👥 Voltar à sala</button><button class="btn alt" data-nav="leave">Sair da sala</button>'
-    : '<button class="btn" data-nav="again">Jogar de novo ▶</button><button class="btn alt" data-nav="hub">Voltar ao pátio</button>';
-  Menu.open(`<h1>${title}</h1><h3>${story}</h3>${first ? '<div class="unlock">🏆 Primeira vitória no Battle Royale Viking!</div>' : ''}
-    <div class="stats">${stats.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>
-    <div class="btns h">${buttons}</div>${navHelp(true, false)}`,
-  { actions: net.inRun ? netRunEnded() : { again: () => startRun('viking'), hub: () => openHub(true) }, lock: 0.6, horizontal: true });
+  // Tigritos (the game's coin) are awarded in brApplyWin (brAwardWin); the screen just shows the prize when it exists.
+  if (won && typeof BR_WIN_TIGRITOS !== 'undefined') stats.push(['Tigritos', `🐯 +${BR_WIN_TIGRITOS}`]);
+  const emoteUi = EMOTE_UI[LOCAL_PLAYER.hero];
+  const buttons = (won && emoteUi && EMOTES[LOCAL_PLAYER.hero] ? `<button class="btn em" data-act="emote">${emoteUi[0]} ${emoteUi[1]} ${glyph('emote')}</button>` : '')
+    + (net.inRun ? '<button class="btn" data-act="lobby">👥 Voltar à sala</button><button class="btn alt" data-act="leave">Sair da sala</button>'
+      : '<button class="btn" data-act="again">Jogar de novo ▶</button><button class="btn alt" data-act="hub">Voltar ao pátio</button>');
+  const el = $('brWin');
+  el.innerHTML = `<div class="bw-top"><div class="bw-crown">👑</div><h1>${title}</h1><h3>${sub}</h3>${first ? '<div class="unlock">🏆 Primeira vitória no Battle Royale Viking!</div>' : ''}</div>
+    <div class="bw-bottom"><div class="bw-stats">${stats.map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join('')}</div>
+    <div class="bw-btns">${buttons}</div>${inputDevice === 'touch' ? '' : `<div class="bw-help">${won ? `${glyph('emote')} emote · ` : ''}${inputDevice === 'pad' ? '<span class="kb pad">✚</span> escolher · <span class="kb pad">A</span> confirmar' : '<kbd>←</kbd><kbd>→</kbd> escolher · <kbd>Enter</kbd> confirmar'}</div>`}</div>`;
+  el.classList.remove('hidden'); document.body.classList.add('brwin');
+  const actions = net.inRun ? Object.assign({}, netRunEnded()) : { again: () => startRun('viking'), hub: () => openHub(true) };
+  actions.emote = () => { if (canEmote()) startEmote(); };
+  const items = [...el.querySelectorAll('[data-act]')];
+  br.win = { items, idx: 0, actions, lockT: 0.6, repeatT: 0 };
+  items.forEach((it, i) => {
+    it.addEventListener('mouseenter', () => brWinFocus(i, true));
+    it.addEventListener('click', (ev) => { ev.stopPropagation(); brWinFocus(i); brWinActivate(); });
+  });
+  brWinFocus(won && items.length > 1 ? 1 : 0);
   AudioSys.setMuffle(false);
+  // The champion strikes a pose: the local winner's emote plays by itself once, and a winning bot does its hero's
+  // emote on every machine (its brain is frozen, so the pose is not fought over).
+  setTimeout(() => {
+    if (!br.active || !br.endShown) return;
+    if (won) { if (canEmote()) startEmote(); }
+    else if (w && w.brHero && !w.remote && EMOTES[w.brHero]) { w.wMesh = w.rig.brWMesh; w.face = w.face || 0; netQuietly(() => emoteBegin(w, w.brHero)); }
+  }, 1200);
+}
+function brWinFocus(i, sound = false) {
+  const W = br.win; if (!W || !W.items.length) return;
+  i = (i + W.items.length) % W.items.length;
+  if (i === W.idx && W.items[i].classList.contains('focus')) return;
+  W.items.forEach((x) => x.classList.remove('focus'));
+  W.idx = i; W.items[i].classList.add('focus');
+  if (sound) AudioSys.sfx('hover', null, { pitch: 1 });
+}
+function brWinActivate() {
+  const W = br.win; if (!W || W.lockT > 0) return;
+  const it = W.items[W.idx]; if (!it) return;
+  const fn = W.actions[it.dataset.act]; if (!fn) return;
+  AudioSys.sfx('select', null, { pitch: 1 }); fn(it);
+}
+// Keyboard / gamepad on the winner screen (it is not a modal, so the winner's emote key keeps working).
+function brWinUpdate(dt) {
+  const W = br.win; if (!W || Menu.active) return;
+  W.lockT -= dt; W.repeatT -= dt;
+  let dx = 0;
+  if (pressed.ArrowLeft || pressed.KeyA || gamepad.pressed[14]) dx = -1;
+  if (pressed.ArrowRight || pressed.KeyD || gamepad.pressed[15]) dx = 1;
+  const sx = gamepad.moveX;
+  if (!dx && W.repeatT <= 0 && Math.abs(sx) > 0.6) { dx = Math.sign(sx); W.repeatT = 0.2; } else if (Math.abs(sx) < 0.3) W.repeatT = 0;
+  if (dx) brWinFocus(W.idx + dx, true);
+  if (pressed.Enter || pressed.NumpadEnter || pressed.KeyE || gamepad.pressed[0]) { brWinActivate(); clearPressed(); gamepad.pressed = []; }
+}
+function brHideWin() {
+  br.win = null;
+  const el = $('brWin'); if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+  document.body.classList.remove('brwin');
 }
 
 // ---------- network (messages and the host's per-guest snapshots) ----------

@@ -601,6 +601,8 @@ function breakBreakable(b) {
   player.broken = (player.broken || 0) + 1;
 }
 function damageBreakable(b) {
+  // Battle royale chests and supply crates are opened by hand (brOpenChest), not broken by hits.
+  if (b.kind === 'bau' || b.kind === 'carga') return false;
   if (game.time - b.lastHit < 0.18) return false;
   b.lastHit = game.time; b.hp--; b.wobble = 1;
   if (b.hp <= 0) breakBreakable(b); else { AudioSys.sfx('wood', b.x); burst(b.x, 0.6, b.z, ['#a0703c', '#7a5230'], 6, 2.5, 0.12, 0.35); }

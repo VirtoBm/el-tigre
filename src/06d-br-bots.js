@@ -59,6 +59,8 @@ function brBotSetWeapon(e, w, r) {
   if (e.bot) { e.bot.w = w; e.bot.r = e.brR; }
 }
 function animBrBot(e, dt) {
+  // A bot that wins the match plays its hero's emote on the winner screen (started in brShowEnd on every machine).
+  if (e.emote) { netQuietly(() => emoteFrame(e, dt)); return; }
   const v = Math.hypot(e.vel.x, e.vel.z), mv = Math.min(1, v / 6), rig = e.rig, h = e.brHero;
   e.data.ph = (e.data.ph || 0) + v * dt * 1.7;
   animHero(h, rig, mv, e.data.ph);
@@ -116,7 +118,7 @@ function aiBrBot(e, dt) {
     if (!world.breakables.includes(b.chest)) { b.chest = null; b.think = 0; }
     else if (d < 1.9) {
       want = null; e.face = Math.atan2(ax, az);
-      if (b.atkCd <= 0) { b.atkCd = 0.38; e.data.swingT = 0.15; AudioSys.sfx('punch', e.pos.x); damageBreakable(b.chest); }
+      if (b.atkCd <= 0 && !b.chest.openT) { b.atkCd = 0.6; e.data.swingT = 0.15; brOpenChest(b.chest); }
     }
   } else if (b.mode === 'loot') {
     const item = br.items.get(b.loot);
