@@ -27,6 +27,9 @@ const br = {
   // vision: how many spyglasses this hero holds; the camera starts close and pulls back with each one (BR_VISION).
   // camK is the smoothed zoom factor (1 = the normal camera distance, reached with every spyglass)
   vision: 0, camK: 1,
+  // backpack (BR_INV.slots entries, null or { k, h?, n }), the single blessing in the upgrade slot ({ b, r, lvl } or null),
+  // upgrade XP in hand and which HUD cell the gamepad highlights (0-2 backpack, 3 blessing, 4 weapon).
+  inv: [], boon: null, xp: 0, invSel: 0,
   // solo or duos (BR_MODES): `teams` is the same on every machine (brMakeTeams from the seed); `wantMode` is the
   // choice made on the hub pad for a match against bots (a room takes the host's net.brMode).
   mode: 'solo', teams: [], wantMode: 'solo',
@@ -73,6 +76,7 @@ function brStart() {
     winner: null, zoneTick: 0.5, prevHeroT: 0, feed: [], spectate: null, deathLine: '', hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
     subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill', topN: {}, cheerT: 0, vision: 0, camK: brVisionRadius(0) / BR_VISION.max,
     mode: brModeOf(room ? net.brMode : br.wantMode), teams: [], mateT: 0,
+    inv: new Array(BR_INV.slots).fill(null), boon: null, xp: 0, invSel: 0, invHint: false, xpHint: false,
   });
   brResetStatus();
   br.items.clear(); br.pending.clear(); br.proxies.clear(); br.fighters.clear(); br.bots.clear(); br.out.clear(); br.powerDealt.clear(); br.umbrellas.clear();
@@ -122,6 +126,8 @@ function brStop() {
   br.prompt = null;
   document.body.classList.remove('br'); $('brHud').classList.add('hidden'); $('brMap').classList.add('hidden'); $('brFrost').style.opacity = 0;
   const sp = $('slotSp'); sp.style.borderColor = ''; sp._borderColor = undefined;
+  const inv = $('brInv'); if (inv) { inv.innerHTML = ''; inv._html = ''; }
+  br.inv = []; br.boon = null; br.xp = 0; br.invHint = false; br.xpHint = false;
   if (scene.fog) scene.fog._fit = 0;
   vkSee.uSeeP.value.set(0, -99, 0);
 }
@@ -387,8 +393,9 @@ function brLocalDown(killerKey, icon) {
   burst(p.pos.x, 1, p.pos.z, ['#ffffff', '#ffd23f', '#1d3fbb'], 30, 4, 0.25, 0.8);
   if (p.rig) p.rig.body.rotation.x = -1.45;
   zoomPunch(0.6); addShake(0.5); $('lowHp').classList.remove('on');
-  const drop = { w: p.weapon, r: br.rarity, a: br.armor, v: br.vision, d: p.dashCharges };
+  const drop = { w: p.weapon, r: br.rarity, a: br.armor, v: br.vision, d: p.dashCharges, inv: br.inv, x: br.xp, b: br.boon ? { b: br.boon.b, r: br.boon.r } : null };
   br.armor = 0; br.vision = 0; p.dashCharges = 0; brResetStatus();
+  br.inv = new Array(BR_INV.slots).fill(null); br.xp = 0; if (br.boon) brDropBoon();
   const x = +p.pos.x.toFixed(2), z = +p.pos.z.toFixed(2);
   if (brAuthority()) brOnFighterDown(brMyKey(), killerKey, icon, drop, x, z);
   else netToHost({ t: 'bd', k: killerKey, ic: icon, d: drop, x, z });
@@ -410,6 +417,10 @@ function brOnFighterDown(vKey, kKey, icon, drop, x, z) {
     for (let a = drop.a || 0; a >= BR_ARMOR_PIECE; a -= BR_ARMOR_PIECE) loot.push({ k: 'a' });
     for (let v = clamp(drop.v | 0, 0, BR_VISION_STEPS); v > 0; v--) loot.push({ k: 'v' });
     for (let d = clamp(drop.d | 0, 0, BR_DASH.max); d > 0; d--) loot.push({ k: 'd' });
+    // the backpack, the XP in hand and the blessing in the slot fall too
+    if (Array.isArray(drop.inv)) loot.push(...brInvLoot(drop.inv.slice(0, BR_INV.slots).filter((s) => s && typeof s === 'object' && (s.k === 'a' || (s.k === 'h' && BR_HEALS[s.h])))));
+    if ((drop.x | 0) > 0) loot.push({ k: 'x', n: clamp(drop.x | 0, 1, BR_XP.max) });
+    if (drop.b && BOON_BY_ID[drop.b.b]) loot.push({ k: 'b', b: drop.b.b, r: clamp(drop.b.r | 0, 0, 2) });
     loot.push({ k: 'h', h: Math.random() < 0.3 ? 'pastel' : 'pinhao' });
     brSpawnItems(loot, x, z);
   }
@@ -542,6 +553,7 @@ function brItemColor(it) {
   if (it.k === 'b') return PATRONS[BOON_BY_ID[it.b]?.p]?.color || '#ffd166';
   if (it.k === 'v') return '#f8961e';
   if (it.k === 'd') return '#f72585';
+  if (it.k === 'x') return '#ffd166';
   return '#57cc99';
 }
 function brItemMesh(it) {
@@ -583,6 +595,13 @@ function brItemMesh(it) {
       part('box', '#ffffff', 0.19, 0.03, 0.08, 0, 0.1, 0.1, shoe);
     }
   }
+  else if (it.k === 'x') {
+    // upgrade XP: a golden star that spins, with a soft glow around it
+    const star = new THREE.Group(); star.scale.setScalar(1.1); body.add(star);
+    for (let i = 0; i < 5; i++) { const arm = part('cone', '#ffd166', 0.09, 0.3, 0.09, Math.sin(i / 5 * TAU) * 0.12, Math.cos(i / 5 * TAU) * 0.12, 0, star); arm.rotation.z = -i / 5 * TAU; arm.material = M('#ffd166', { emissive: '#ffb703', emissiveIntensity: 0.7 }); }
+    const core = new THREE.Mesh(SG.sph, M('#fff3b0', { emissive: '#ffd166', emissiveIntensity: 1 })); core.scale.setScalar(0.14); star.add(core);
+    const halo = new THREE.Mesh(SG.sph, brGlowMat('#ffd166', 0.22)); halo.scale.setScalar(0.42); body.add(halo);
+  }
   const ring = new THREE.Mesh(ringGeo, brGlowMat(col, 0.55)); ring.scale.setScalar(0.72); ring.position.y = 0.05; g.add(ring);
   if ((it.k === 'w' && it.r >= 1) || it.k === 'b') { const beam = new THREE.Mesh(SG.cyl, brGlowMat(col, it.k === 'w' && it.r >= 3 ? 0.32 : 0.2)); beam.scale.set(0.16, 4, 0.16); beam.position.y = 2; g.add(beam); }
   return { g, body };
@@ -614,16 +633,21 @@ function brItemName(it) {
   if (it.k === 'a') return '🧥 Casaco de frio';
   if (it.k === 'v') return `${BR_VISION.icon} ${BR_VISION.name}`;
   if (it.k === 'd') return `${BR_DASH.icon} ${BR_DASH.name}`;
+  if (it.k === 'x') return `${BR_XP.icon} ${BR_XP.name} +${it.n | 0}`;
   const b = BOON_BY_ID[it.b]; return `${PATRONS[b.p].icon} ${b.name}`;
 }
+// Picked up by walking over it? Heals and coats only while the backpack has room; a blessing only into an empty
+// upgrade slot (or the same blessing, which levels it up). Otherwise the item waits for E, like a weapon.
 function brUseful(it) {
   const p = LOCAL_PLAYER;
-  if (it.k === 'h') return p.hp < p.maxHp;
-  if (it.k === 'a') return br.armor < BR_ARMOR_MAX;
+  if (it.k === 'h' || it.k === 'a') return brInvCanTake(br.inv, it);
   if (it.k === 'v') return br.vision < BR_VISION_STEPS;
   if (it.k === 'd') return p.dashCharges < stat.dashMax();
-  return it.k === 'b';
+  if (it.k === 'x') return br.xp < BR_XP.max;
+  return it.k === 'b' && (!br.boon || (br.boon.b === it.b && brXpBoonCost(br.boon.lvl, BOON_BY_ID[it.b]?.max) !== null));
 }
+// Items that ask for a press (E / A / ✋) when nearby: weapons, and a different blessing while the slot is taken.
+function brNeedsPress(it) { return it.k === 'w' || (it.k === 'b' && !!br.boon && !brUseful(it)); }
 function brUpdateItems(dt) {
   const p = LOCAL_PLAYER, live = br.phase === 'live' && p.alive;
   brUpdateChests(dt);
@@ -632,7 +656,7 @@ function brUpdateItems(dt) {
     if (!live || br.pending.has(item.id)) continue;
     const d = Math.hypot(item.x - p.pos.x, item.z - p.pos.z);
     if (d > BR_WEAPON_R + 0.5) continue;
-    if (item.it.k === 'w') { if (d < nd) { nd = d; near = item; } }
+    if (brNeedsPress(item.it)) { if (d < nd) { nd = d; near = item; } }
     else if (d < BR_GRAB_R && brUseful(item.it)) brTryPickup(item);
   }
   // the nearest closed chest within arm's reach; it wins over a weapon on the floor when it is closer
@@ -656,14 +680,21 @@ function brUpdateItems(dt) {
   }
   // pending pickups the authority never answered come back
   for (const [id, t] of br.pending) if (game.time - t > 1.2) { br.pending.delete(id); const item = br.items.get(id); if (item && item.mine) brRemoveItem(id); else if (item) item.g.visible = true; }
-  // weapon prompt
-  const key = near ? near.id + ':' + p.weapon + ':' + br.rarity + ':' + inputDevice : '';
+  // weapon (or blessing swap) prompt
+  const key = near ? near.id + ':' + p.weapon + ':' + br.rarity + ':' + (br.boon?.b || '') + ':' + inputDevice : '';
   if (key !== br.promptKey) {
     br.promptKey = key;
     if (!near) { if (br.prompt) { removeLabel(br.prompt); br.prompt = null; } }
     else {
-      const it = near.it, rar = BR_RARITY[it.r], W = WEAPONS[it.w];
-      const html = `<span class="ic">${W.icon}</span><b style="color:${rar.color}">${W.name}</b><br><small>${rar.name} · dano ×${rar.mult.toFixed(2).replace('.', ',')}</small><br>${glyph('use')} ${p.weapon === it.w && it.r <= br.rarity ? 'trocar (mesma arma)' : 'pegar'}`;
+      const it = near.it;
+      let html;
+      if (it.k === 'b') {
+        const b = BOON_BY_ID[it.b], pt = PATRONS[b.p], cur = BOON_BY_ID[br.boon.b];
+        html = `<span class="ic">${pt.icon}</span><b style="color:${pt.color}">${b.name}</b><br><small>${b.desc(b.base * RARITY[clamp(it.r | 0, 0, 2)].mult)}</small><br>${glyph('use')} ${cur === b ? 'já no máximo · pegar (vira cura)' : `trocar por ${PATRONS[cur.p].icon} ${cur.name}`}`;
+      } else {
+        const rar = BR_RARITY[it.r], W = WEAPONS[it.w];
+        html = `<span class="ic">${W.icon}</span><b style="color:${rar.color}">${W.name}</b><br><small>${rar.name} · dano ×${rar.mult.toFixed(2).replace('.', ',')}</small><br>${glyph('use')} ${p.weapon === it.w && it.r <= br.rarity ? 'trocar (mesma arma)' : 'pegar'}`;
+      }
       if (!br.prompt || !worldLabels.includes(br.prompt)) { br.prompt = makeLabel(html, near.x, 2.2, near.z); br.prompt.el.classList.add('br-item'); }
       br.prompt.el.innerHTML = html; br.prompt.x = near.x; br.prompt.z = near.z;
     }
@@ -672,7 +703,8 @@ function brUpdateItems(dt) {
 }
 function brTryPickup(item) {
   if (br.pending.has(item.id)) return;
-  const dw = item.it.k === 'w' ? [LOCAL_PLAYER.weapon, br.rarity] : null;
+  // what comes off the hero and falls where the item was: the weapon in hand, or the blessing leaving the slot
+  const dw = item.it.k === 'w' ? [LOCAL_PLAYER.weapon, br.rarity] : item.it.k === 'b' && br.boon && br.boon.b !== item.it.b ? { k: 'b', b: br.boon.b, r: br.boon.r } : null;
   if (brAuthority()) { brGrant(item.id, brMyId(), dw); return; }
   br.pending.set(item.id, game.time); item.g.visible = false;
   netToHost({ t: 'bp', id: item.id, dw });
@@ -686,14 +718,15 @@ function brGrant(id, who, dw) {
   const m = { t: 'bx', id, to: who, it: item.it };
   if (net.inRun) netBroadcast(m);
   if (who === brMyId()) brUseItem(item.it);
-  if (dw && WEAPONS[dw[0]] && !WEAPONS[dw[0]].hidden) brSpawnItems([{ k: 'w', w: dw[0], r: clamp(dw[1] | 0, 0, 4) }], item.x, item.z);
+  if (Array.isArray(dw) && WEAPONS[dw[0]] && !WEAPONS[dw[0]].hidden) brSpawnItems([{ k: 'w', w: dw[0], r: clamp(dw[1] | 0, 0, 4) }], item.x, item.z);
+  else if (dw && dw.k === 'b' && BOON_BY_ID[dw.b]) brSpawnItems([{ k: 'b', b: dw.b, r: clamp(dw.r | 0, 0, 2) }], item.x, item.z);
 }
 function brApplyGrant(m) {
   const item = br.items.get(m.id), early = item && item.mine;
   if (item) brRemoveItem(m.id);
   br.pending.delete(m.id);
   if (m.to !== brMyId()) return;
-  if (m.no) { if (early) { toast('🙅 Alguém pegou antes!', 1.6); if (item.prev) brEquip(item.prev[0], item.prev[1]); } return; }
+  if (m.no) { if (early) { toast('🙅 Alguém pegou antes!', 1.6); if (item.prev) brEquip(item.prev[0], item.prev[1]); brInvRemoveOne(br.inv, item.it); } return; }
   if (!early && m.it) brUseItem(m.it);
 }
 function brUseItem(it) {
@@ -703,12 +736,18 @@ function brUseItem(it) {
     const rar = BR_RARITY[it.r];
     netQuietly(() => floatText(p.pos.x, 2.7, p.pos.z, `${WEAPONS[it.w].icon} ${rar.name}!`, it.r >= 3 ? 'crit' : 'info'));
     AudioSys.sfx(it.r >= 3 ? 'boon' : 'pickup');
-  } else if (it.k === 'h') {
-    healPlayer(BR_HEALS[it.h].heal); AudioSys.sfx('heal');
-    burst(p.pos.x, 1, p.pos.z, ['#57cc99', '#ffffff'], 8, 3, 0.16, 0.4);
-  } else if (it.k === 'a') {
-    br.armor = Math.min(BR_ARMOR_MAX, br.armor + BR_ARMOR_PIECE);
-    netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `🧥 +${BR_ARMOR_PIECE}`, 'info')); AudioSys.sfx('pickup');
+  } else if (it.k === 'h' || it.k === 'a') {
+    // into the backpack; the first one explains how to use it
+    const i = brInvAdd(br.inv, it);
+    if (i < 0) { brConsume(it); return; }
+    const first = !br.invHint; br.invHint = true;
+    netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `${BR_INV.icon} ${brItemName(it)}`, 'info')); AudioSys.sfx('pickup');
+    if (first) toast(`${BR_INV.icon} <b>${BR_INV.name}</b> — ${brItemName(it)} guardado. ${brInvHowTo()}`, 3);
+  } else if (it.k === 'x') {
+    const n = clamp(it.n | 0, 1, BR_XP.max), had = br.xp;
+    br.xp = Math.min(BR_XP.max, br.xp + n);
+    netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `${BR_XP.icon} +${br.xp - had} XP`, 'crit')); AudioSys.sfx('boon');
+    if (!br.xpHint) { br.xpHint = true; toast(`${BR_XP.icon} <b>${BR_XP.name}</b> — gaste na arma (${brInvKeyHint(4)}) ou na melhoria (${brInvKeyHint(3)}) pelo painel da mochila.`, 3.4); }
   } else if (it.k === 'v') {
     const before = brVisionRadius(br.vision);
     br.vision = Math.min(BR_VISION_STEPS, br.vision + 1);
@@ -722,12 +761,134 @@ function brUseItem(it) {
     if (had === 0) toast(`${BR_DASH.icon} <b>${BR_DASH.name}</b> — agora você pode esquivar (${glyph('dash')}). Cada par vale uma esquiva, até ${max}.`, 2.6);
   } else if (it.k === 'b') {
     const b = BOON_BY_ID[it.b]; if (!b) return;
-    if (b.max && boonLvl(b.id) >= b.max) { healPlayer(20); toast(`${PATRONS[b.p].icon} ${b.name} já está no máximo — virou cura.`, 2); return; }
+    // one blessing at a time: the same one levels up, a different one takes the slot (the old one fell on the floor)
+    if (br.boon && br.boon.b === it.b) {
+      if (brXpBoonCost(br.boon.lvl, b.max) === null) { brConsume({ k: 'h', h: 'pinhao' }); toast(`${PATRONS[b.p].icon} ${b.name} já está no máximo — virou cura.`, 2); return; }
+      brBoonLevelUp(); return;
+    }
+    if (br.boon) brDropBoon();
     const rar = RARITY[clamp(it.r | 0, 0, 2)];
-    takeBoon({ b, rar, value: b.base * rar.mult * (boonLvl(b.id) && !b.flat ? 0.7 : 1) });
+    takeBoon({ b, rar, value: b.base * rar.mult });
+    br.boon = { b: b.id, r: clamp(it.r | 0, 0, 2), lvl: 1 };
     toast(`${PATRONS[b.p].icon} <b>${b.name}</b> (${rar.name}) — ${b.desc(player.boons[b.id].power)}`, 3);
     if (it.b === 'dash_extra') p.dashCharges = Math.min(stat.dashMax(), p.dashCharges + 1);
   }
+}
+// A guest stored a heal or coat before the authority said no: it comes back out of the backpack.
+function brInvRemoveOne(inv, it) {
+  const key = brInvKey(it); if (!key) return;
+  const i = inv.findIndex((s) => s && brInvKey(s) === key);
+  if (i >= 0) brInvTake(inv, i);
+}
+// Eats a heal / puts on a coat right away (from the backpack, or when it is full and the item has nowhere to go).
+function brConsume(it) {
+  const p = LOCAL_PLAYER;
+  if (it.k === 'h') {
+    healPlayer(BR_HEALS[it.h].heal); AudioSys.sfx('heal');
+    burst(p.pos.x, 1, p.pos.z, ['#57cc99', '#ffffff'], 8, 3, 0.16, 0.4);
+  } else if (it.k === 'a') {
+    br.armor = Math.min(BR_ARMOR_MAX, br.armor + BR_ARMOR_PIECE);
+    netQuietly(() => floatText(p.pos.x, 2.6, p.pos.z, `🧥 +${BR_ARMOR_PIECE}`, 'info')); AudioSys.sfx('pickup');
+  }
+}
+// ---------- backpack, upgrade slot and XP ----------
+// How the current device activates a HUD cell (0-2 backpack, 3 blessing, 4 weapon).
+function brInvKeyHint(i) {
+  if (inputDevice === 'touch') return 'toque';
+  if (inputDevice === 'pad') return '<span class="kb pad">⬅ ➡</span> escolher · <span class="kb pad">⬆</span> usar';
+  return `<kbd>${i + 1}</kbd>`;
+}
+function brInvHowTo() { return inputDevice === 'touch' ? 'Toque no item para usar.' : inputDevice === 'pad' ? '<span class="kb pad">⬅ ➡</span> escolhe o slot, <span class="kb pad">⬆</span> usa.' : 'Teclas <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> usam.'; }
+// Uses the item in backpack slot i: a heal only when hurt, a coat only below the cap (nothing is wasted).
+function brInvUse(i) {
+  const p = LOCAL_PLAYER, s = br.inv[i];
+  if (!s || !p.alive || br.phase !== 'live') return false;
+  if (s.k === 'h' && p.hp >= p.maxHp) { toast('❤️ Vida cheia — guarde pra depois.', 1.4); return false; }
+  if (s.k === 'a' && br.armor >= BR_ARMOR_MAX) { toast('🧥 Casaco já no máximo.', 1.4); return false; }
+  brConsume(brInvTake(br.inv, i));
+  brInvFlash(i);
+  return true;
+}
+// Spends XP: the weapon in hand goes up one rarity.
+function brUpgradeWeapon() {
+  const p = LOCAL_PLAYER, W = WEAPONS[p.weapon], cost = brXpWeaponCost(br.rarity);
+  if (!p.alive || br.phase !== 'live') return false;
+  if (W.hidden) { toast('✋ Sem arma pra melhorar — ache uma no chão.', 1.6); return false; }
+  if (cost === null) { toast(`${W.icon} ${W.name} já é ${BR_RARITY[br.rarity].name}.`, 1.6); return false; }
+  if (br.xp < cost) { toast(`${BR_XP.icon} Faltam ${cost - br.xp} XP pra melhorar a arma.`, 1.6); return false; }
+  br.xp -= cost; br.rarity = clamp(br.rarity + 1, 0, BR_RARITY.length - 1);
+  const rar = BR_RARITY[br.rarity];
+  netQuietly(() => floatText(p.pos.x, 2.8, p.pos.z, `${W.icon} ${rar.name}!`, 'crit')); AudioSys.sfx('boon');
+  burst(p.pos.x, 1.2, p.pos.z, [rar.color, '#ffffff'], 14, 4, 0.18, 0.5);
+  toast(`${BR_XP.icon} <b>${W.name}</b> melhorou: <b style="color:${rar.color}">${rar.name}</b> · dano ×${rar.mult.toFixed(2).replace('.', ',')}`, 2.4);
+  brInvFlash(4);
+  return true;
+}
+// Spends XP: the blessing in the upgrade slot goes up a level.
+function brUpgradeBoon() {
+  const p = LOCAL_PLAYER;
+  if (!p.alive || br.phase !== 'live') return false;
+  if (!br.boon) { toast('🔮 Nenhuma melhoria no slot — ache uma nos baús.', 1.6); return false; }
+  const b = BOON_BY_ID[br.boon.b], cost = brXpBoonCost(br.boon.lvl, b.max);
+  if (cost === null) { toast(`${PATRONS[b.p].icon} ${b.name} já está no máximo.`, 1.6); return false; }
+  if (br.xp < cost) { toast(`${BR_XP.icon} Faltam ${cost - br.xp} XP pra melhorar ${b.name}.`, 1.6); return false; }
+  br.xp -= cost;
+  brBoonLevelUp();
+  brInvFlash(3);
+  return true;
+}
+function brBoonLevelUp() {
+  const p = LOCAL_PLAYER, b = BOON_BY_ID[br.boon.b], rar = RARITY[br.boon.r];
+  takeBoon({ b, rar, value: b.base * rar.mult * (b.flat ? 1 : 0.7) });
+  br.boon.lvl++;
+  if (b.id === 'dash_extra') p.dashCharges = Math.min(stat.dashMax(), p.dashCharges + 1);
+  netQuietly(() => floatText(p.pos.x, 2.8, p.pos.z, `${PATRONS[b.p].icon} Nv ${br.boon.lvl}!`, 'crit'));
+  toast(`${PATRONS[b.p].icon} <b>${b.name}</b> Nv ${br.boon.lvl} — ${b.desc(player.boons[b.id].power)}`, 2.6);
+}
+// The blessing leaves the slot: its effect goes with it.
+function brDropBoon() {
+  const p = LOCAL_PLAYER, id = br.boon?.b; if (!id) return;
+  delete player.boons[id];
+  br.boon = null;
+  p.dashCharges = Math.min(p.dashCharges, stat.dashMax());
+  refreshBoonList();
+}
+// A tap or click on a HUD cell (touch and mouse); the panel is the only part of the HUD that takes pointer events.
+$('brInv')?.addEventListener('pointerdown', (e) => { const c = e.target.closest('.bi-cell'); if (!c) return; e.preventDefault(); AudioSys.init(); brInvActivate(+c.dataset.i); });
+function brInvFlash(i) { const el = $('brInv')?.children[i]; if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
+// Activates HUD cell i (keys 1-5, D-pad ⬆ on the highlighted cell, or a tap).
+function brInvActivate(i) {
+  if (!br.active || Menu.active) return;
+  br.invSel = clamp(i, 0, 4);
+  if (i <= 2) brInvUse(i); else if (i === 3) brUpgradeBoon(); else brUpgradeWeapon();
+}
+// Per frame: keyboard digits and the D-pad (⬅ ➡ move the highlight, ⬆ activates).
+function brInvInput() {
+  if (!br.active || br.phase !== 'live' || !LOCAL_PLAYER.alive || Menu.active || br.mapOpen) return;
+  for (let i = 0; i < 5; i++) if (pressed['Digit' + (i + 1)] || pressed['Numpad' + (i + 1)]) brInvActivate(i);
+  if (gamepad.pressed[14]) br.invSel = (br.invSel + 4) % 5;
+  if (gamepad.pressed[15]) br.invSel = (br.invSel + 1) % 5;
+  if (gamepad.pressed[12]) brInvActivate(br.invSel);
+}
+// The backpack panel under the health bar: three item slots, the blessing slot and the weapon with their XP costs.
+function brInvHud() {
+  const p = LOCAL_PLAYER, root = $('brInv'); if (!root) return;
+  const pad = inputDevice === 'pad', cells = [];
+  const hint = (i) => inputDevice === 'touch' ? '' : `<small class="k">${i + 1}</small>`;
+  for (let i = 0; i < BR_INV.slots; i++) {
+    const s = br.inv[i];
+    const icon = !s ? '' : s.k === 'h' ? BR_HEALS[s.h].icon : '🧥';
+    const title = !s ? 'vazio' : s.k === 'h' ? `${BR_HEALS[s.h].name} · cura ${BR_HEALS[s.h].heal}` : `Casaco de frio · +${BR_ARMOR_PIECE}`;
+    cells.push(`<div class="bi-cell${s ? '' : ' empty'}${pad && br.invSel === i ? ' sel' : ''}" data-i="${i}" title="${title}"><span class="ic">${icon}</span>${s ? `<b class="n">${s.n}</b>` : ''}${hint(i)}</div>`);
+  }
+  const b = br.boon ? BOON_BY_ID[br.boon.b] : null, bc = b ? brXpBoonCost(br.boon.lvl, b.max) : null;
+  const bCost = !b ? '' : bc === null ? '<small class="c max">MÁX</small>' : `<small class="c${br.xp >= bc ? ' ok' : ''}">${BR_XP.icon}${bc}</small>`;
+  cells.push(`<div class="bi-cell up${b ? '' : ' empty'}${pad && br.invSel === 3 ? ' sel' : ''}" data-i="3" style="${b ? `border-color:${PATRONS[b.p].color}` : ''}" title="${b ? `${b.name} Nv ${br.boon.lvl}` : 'Melhoria (slot único) — vem dos baús'}"><span class="ic">${b ? PATRONS[b.p].icon : '🔮'}</span>${b ? `<b class="n">Nv${br.boon.lvl}</b>` : ''}${bCost}${hint(3)}</div>`);
+  const W = WEAPONS[p.weapon], rar = BR_RARITY[br.rarity], wc = W.hidden ? null : brXpWeaponCost(br.rarity);
+  const wCost = W.hidden ? '' : wc === null ? '<small class="c max">MÁX</small>' : `<small class="c${br.xp >= wc ? ' ok' : ''}">${BR_XP.icon}${wc}</small>`;
+  cells.push(`<div class="bi-cell up${W.hidden ? ' empty' : ''}${pad && br.invSel === 4 ? ' sel' : ''}" data-i="4" style="${W.hidden ? '' : `border-color:${rar.color}`}" title="${W.hidden ? 'Sem arma' : `${W.name} · ${rar.name}`}"><span class="ic">${W.hidden ? '✋' : W.icon}</span>${wCost}${hint(4)}</div>`);
+  const html = cells.join('');
+  if (root._html !== html) { root._html = html; root.innerHTML = html; }
 }
 // Swapping weapons mid-match (setupPlayer would rebuild the whole hero).
 function brEquip(w, r) {
@@ -892,6 +1053,7 @@ function brFrame(dt) {
   if (scene.fog) { const fit = viewFit(), z = brCamZoom(); scene.fog.near = 50 * fit * z; scene.fog.far = 104 * fit * z; scene.fog._fit = fit; }
   // the camera eases out as spyglasses are picked up
   br.camK = damp(br.camK, brVisionRadius(br.vision) / BR_VISION.max, 2.2, dt);
+  brInvInput();
   brHud(dt);
 }
 function brHiddenFrom(x, z, atkT) {
@@ -996,9 +1158,10 @@ function brHud(dt) {
   setStyle($('brArmorFill'), 'width', (br.armor / BR_ARMOR_MAX * 100).toFixed(0) + '%');
   setText($('brArmorText'), br.armor > 0 ? `🧥 ${br.armor}` : '🧥 sem casaco');
   const rar = BR_RARITY[br.rarity] || BR_RARITY[0], W = WEAPONS[p.weapon];
-  const wHtml = `${W.hidden ? `${W.icon} <b>Sem arma</b> · ache uma no chão` : `${W.icon} ${W.name} · <b style="color:${rar.color}">${rar.name}</b>`} · ${BR_VISION.icon} ${brVisionRadius(br.vision)}m · ${BR_DASH.icon} ${p.dashCharges}`;
+  const wHtml = `${W.hidden ? `${W.icon} <b>Sem arma</b> · ache uma no chão` : `${W.icon} ${W.name} · <b style="color:${rar.color}">${rar.name}</b>`} · <b style="color:var(--gold)">${BR_XP.icon} ${br.xp}</b> XP · ${BR_VISION.icon} ${brVisionRadius(br.vision)}m · ${BR_DASH.icon} ${p.dashCharges}`;
   const wEl = $('brWeapon'); if (wEl._html !== wHtml) { wEl._html = wHtml; wEl.innerHTML = wHtml; }
   setStyle($('slotSp'), 'borderColor', rar.color);
+  brInvHud();
   // kill feed
   const feed = br.feed.filter((f) => game.time - f.t < 7).slice(0, 5).map((f) => `<div>${f.html}</div>`).join('');
   const fe = $('brFeed'); if (fe._html !== feed) { fe._html = feed; fe.innerHTML = feed; }
@@ -1177,7 +1340,7 @@ function brHandleAtHost(from, m) {
   switch (m.t) {
     case 'bh': if (m.to === net.id) brTakeHit(m.h); else netSendTo(net.conns.get(m.to), m); return;
     case 'bd': brOnFighterDown('p:' + from, typeof m.k === 'string' ? m.k : 'self', String(m.ic || '💥').slice(0, 4), m.d || null, +m.x || 0, +m.z || 0); return;
-    case 'bp': brGrant(m.id, from, Array.isArray(m.dw) ? m.dw : null); return;
+    case 'bp': brGrant(m.id, from, Array.isArray(m.dw) || (m.dw && typeof m.dw === 'object' && m.dw.k === 'b') ? m.dw : null); return;
   }
 }
 function brHandleAtGuest(m) {

@@ -151,6 +151,42 @@ function brVisionRadius(lunetas = 0) { return Math.min(BR_VISION.max, BR_VISION.
 // Nobody can dash at the start: each pair of running shoes ("tênis de corrida") on the map is one dash,
 // held up to `max` at a time (no regeneration in the match). They drop again when the hero falls.
 const BR_DASH = { max: 3, icon: '👟', name: 'Tênis de corrida' };
+// ---------- backpack (mochila) ----------
+// Heals (pinhão, pastel) and coats are no longer eaten on the spot: they go into the backpack, 3 slots of up to 2
+// of the same item each, and are used when the player wants (keys 1-3, D-pad, or a tap on the slot).
+const BR_INV = { slots: 3, stack: 2, icon: '🎒', name: 'Mochila' };
+// Kinds that go into the backpack; the stack key tells two items apart (pinhão and pastel are different stacks).
+function brInvKey(it) { return !it ? null : it.k === 'h' ? 'h:' + it.h : it.k === 'a' ? 'a' : null; }
+// Adds an item to a backpack (array of BR_INV.slots entries: null or { k, h?, n }); returns the slot index or -1 when full.
+function brInvAdd(inv, it) {
+  const key = brInvKey(it); if (!key) return -1;
+  let i = inv.findIndex((s) => s && brInvKey(s) === key && s.n < BR_INV.stack);
+  if (i < 0) i = inv.findIndex((s) => !s);
+  if (i < 0) return -1;
+  if (inv[i]) inv[i].n++; else inv[i] = Object.assign({}, it.k === 'h' ? { k: 'h', h: it.h } : { k: 'a' }, { n: 1 });
+  return i;
+}
+function brInvCanTake(inv, it) { const key = brInvKey(it); return !!key && inv.some((s) => !s || (brInvKey(s) === key && s.n < BR_INV.stack)); }
+// Takes one item out of slot i (the slot empties at 0); returns the item or null.
+function brInvTake(inv, i) {
+  const s = inv[i]; if (!s || s.n <= 0) return null;
+  const it = s.k === 'h' ? { k: 'h', h: s.h } : { k: 'a' };
+  if (--s.n <= 0) inv[i] = null;
+  return it;
+}
+// Everything in a backpack as floor items (what drops when the hero falls).
+function brInvLoot(inv) {
+  const out = [];
+  for (const s of inv || []) if (s) for (let n = Math.min(BR_INV.stack, s.n | 0); n > 0; n--) out.push(s.k === 'h' && BR_HEALS[s.h] ? { k: 'h', h: s.h } : { k: 'a' });
+  return out;
+}
+// ---------- upgrade XP ----------
+// "XP de melhoria" comes out of chests (more from a Volvo crate). It pays for two upgrades: the weapon in hand goes
+// up one rarity (cost by the rarity it leaves), or the blessing in the upgrade slot goes up a level.
+const BR_XP = { icon: '✨', name: 'XP de melhoria', chest: 15, supply: 30, weapon: [20, 30, 40, 50], boon: 25, boonMaxLvl: 3, max: 200 };
+function brXpWeaponCost(rarity) { return rarity >= BR_RARITY.length - 1 ? null : BR_XP.weapon[Math.max(0, rarity | 0)]; }
+// Cost of the next level of the blessing in the slot (null when it is at its ceiling: the blessing's own max or BR_XP.boonMaxLvl).
+function brXpBoonCost(lvl, max) { return lvl >= Math.min(BR_XP.boonMaxLvl, max || BR_XP.boonMaxLvl) ? null : BR_XP.boon; }
 // Empty-handed punch (heroes and bots): short reach and very little damage, so a rival with any weapon still wins the duel.
 // `dmg` is the base before the PvP table (BR_PVP_MULT.nada), so a punch lands for about 3 on another hero.
 const BR_PUNCH = { range: 1.8, arc: 1.9, dmg: 10, knock: 2, cd: 0.32 };
@@ -177,7 +213,7 @@ function brPickWeighted(list, rng) {
   return list[list.length - 1].v;
 }
 const brPickOne = (arr, rng) => arr[Math.floor(rng() * arr.length) % arr.length];
-// Items: { k: 'w', w: weapon, r: rarity } · { k: 'h', h: 'pinhao'|'pastel' } · { k: 'a' } armour · { k: 'b', b: boonId, r: rarity } · { k: 'v' } spyglass (+vision) · { k: 'd' } running shoes (+1 dash)
+// Items: { k: 'w', w: weapon, r: rarity } · { k: 'h', h: 'pinhao'|'pastel' } · { k: 'a' } armour · { k: 'b', b: boonId, r: rarity } · { k: 'v' } spyglass (+vision) · { k: 'd' } running shoes (+1 dash) · { k: 'x', n } upgrade XP
 function brRollLoot(kind, rng, boonIds = []) {
   const t = BR_LOOT_TABLES[kind] || BR_LOOT_TABLES.floor;
   const weapon = () => ({ k: 'w', w: brPickOne(BR_WEAPONS, rng), r: brRollRarity(t.rarity, rng) });
@@ -186,14 +222,14 @@ function brRollLoot(kind, rng, boonIds = []) {
     return [v === 'w' ? weapon() : v === 'a' ? { k: 'a' } : v === 'v' ? { k: 'v' } : v === 'd' ? { k: 'd' } : { k: 'h', h: v }];
   }
   if (kind === 'chest') {
-    const out = [weapon(), rng() < 0.55 ? { k: 'a' } : { k: 'h', h: rng() < 0.4 ? 'pastel' : 'pinhao' }];
+    const out = [weapon(), rng() < 0.55 ? { k: 'a' } : { k: 'h', h: rng() < 0.4 ? 'pastel' : 'pinhao' }, { k: 'x', n: BR_XP.chest }];
     if (boonIds.length && rng() < 0.45) out.push({ k: 'b', b: brPickOne(boonIds, rng), r: brRollRarity([60, 30, 10], rng) });
     else out.push(rng() < 0.5 ? { k: 'v' } : { k: 'h', h: 'pinhao' });
     if (rng() < 0.5) out.push({ k: 'd' });
     return out;
   }
   if (kind === 'supply') {
-    const out = [weapon(), { k: 'a' }, { k: 'a' }, { k: 'h', h: 'pastel' }, { k: 'v' }, { k: 'd' }];
+    const out = [weapon(), { k: 'a' }, { k: 'a' }, { k: 'h', h: 'pastel' }, { k: 'v' }, { k: 'd' }, { k: 'x', n: BR_XP.supply }];
     if (boonIds.length) out.push({ k: 'b', b: brPickOne(boonIds, rng), r: 2 });
     return out;
   }
