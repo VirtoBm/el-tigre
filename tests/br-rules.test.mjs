@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
-  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText, BR_WIN_TIGRITOS, brTigritosFor, BR_DUO_TIGRITOS, BR_MODES, brModeOf, brDuoBotCount, brMakeTeams, brTeamIndex, brMateOf, brTeamsAlive })`);
+  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText, BR_WIN_TIGRITOS, brTigritosFor, BR_DUO_TIGRITOS, BR_MODES, brModeOf, brDuoBotCount, brMakeTeams, brTeamIndex, brMateOf, brTeamsAlive, BR_PUNCH })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
 const net = vm.runInNewContext(`${netSource}\n({ joinRoster, applyPick, rosterValid })`);
 
@@ -81,6 +81,11 @@ test('player-vs-player damage scales by weapon and rarity, and coats soak hits f
   assert.ok(br.brPvpDamage(15, 'luvas', 'attack', 0) < 15);
   assert.ok(br.brPvpDamage(15, 'luvas', 'attack', 4) > br.brPvpDamage(15, 'luvas', 'attack', 0));
   assert.equal(br.brPvpDamage(0.2, 'pet', 'attack', 0), 1);
+  // the bare-handed punch hurts, but less than the weakest glove jab and far less than a legendary one
+  const punch = br.brPvpDamage(br.BR_PUNCH.dmg, 'nada', 'attack', 0);
+  assert.ok(punch >= 2 && punch <= 4, `punch: ${punch}`);
+  assert.ok(punch < br.brPvpDamage(15, 'luvas', 'attack', 0));
+  assert.ok(br.BR_PUNCH.range < 2.5);
   assert.deepEqual({ ...br.brAbsorb(25, 10) }, { armor: 15, hp: 0, soaked: 10 });
   assert.deepEqual({ ...br.brAbsorb(5, 12) }, { armor: 0, hp: 7, soaked: 5 });
 });
