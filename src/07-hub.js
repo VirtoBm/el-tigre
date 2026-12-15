@@ -271,7 +271,8 @@ function buildCofrinho() {
 }
 
 // ---------- wardrobe (skins) ----------
-function currentSkin() { return (HERO_SKINS[meta.hero] || [])[0]; }
+// The wardrobe shows the look being worn, else the first look still locked, else the hero's first look.
+function currentSkin() { const list = HERO_SKINS[meta.hero] || []; return list.find((k) => meta.equippedSkins[meta.hero] === k.id) || list.find((k) => !meta.unlockedSkins[k.id]) || list[0]; }
 function buildMannequin() {
   const w = hub.wardrobe; if (!w) return;
   if (w.rig) { w.holder.remove(w.rig.root); disposeObject(w.rig.root); }
@@ -286,13 +287,14 @@ function wardrobeHtml(near) {
   if (!near) return `👕 Arara de Fantasias${skin && meta.equippedSkins[meta.hero] === skin.id ? ' <span class="pill">VESTIDA</span>' : ''}`;
   if (!skin) return `<span class="ic">👕</span><b>Arara de Fantasias</b><div class="st-desc">${name} ainda não tem fantasias.</div>`;
   const unlocked = meta.unlockedSkins[skin.id], equipped = meta.equippedSkins[meta.hero] === skin.id;
-  const action = unlocked ? keyHint(equipped ? 'tirar fantasia' : 'vestir') : `${keyHint('desbloquear')} <span class="price ${meta.canicas >= skin.cost ? '' : 'poor'}">🔮 ${skin.cost}</span>`;
-  return `<span class="ic">${skin.icon}</span><b>${skin.name}</b> <small>(${name})</small><div class="st-desc">Especial: ${skin.power}.</div>${action}${equipped ? ' <span class="pill">VESTIDA</span>' : ''}`;
+  const action = unlocked ? keyHint(equipped ? 'tirar fantasia' : 'vestir') : `${keyHint('desbloquear')} <span class="price ${canAffordSkin(meta, skin) ? '' : 'poor'}">${skinPriceText(skin)}</span>`;
+  const desc = skin.power ? `Especial: ${skin.power}.` : 'Só muda o visual: o poder continua o mesmo.';
+  return `<span class="ic">${skin.icon}</span><b>${skin.name}</b> <small>(${name})</small><div class="st-desc">${desc}</div>${action}${equipped ? ' <span class="pill">VESTIDA</span>' : ''}`;
 }
 function useWardrobe() {
   const skin = currentSkin(), action = applySkinStation(meta, meta.hero, skin);
   if (action === 'none') { toast(`👕 ${heroDisplayName(meta.hero)} ainda não tem fantasias.`, 1.8); return; }
-  if (action === 'poor') { toast(`😅 Faltam 🔮 ${skin.cost - meta.canicas} para ${skin.name}.`, 1.8); AudioSys.sfx('deny'); return; }
+  if (action === 'poor') { toast(`😅 Faltam ${skinMissingText(meta, skin)} para ${skin.name}.${skinPrice(skin).cur === 'tigritos' ? ' Tigritos vêm da vitória no Battle Royale (🐯 ' + BR_WIN_TIGRITOS + ' por vitória).' : ''}`, 2.6); AudioSys.sfx('deny'); return; }
   saveMeta();
   buildHeroStatue(meta.hero);
   const msg = action === 'buy' ? `${skin.icon} ${skin.name} desbloqueada e vestida!` : action === 'equip' ? `${skin.icon} ${skin.name} vestida!` : `👕 ${heroDisplayName(meta.hero)} voltou à roupa normal.`;
@@ -753,14 +755,14 @@ function updateHubHud(dt) {
   const p = player, w = WEAPONS[meta.weapon], affinity = weaponAffinity(meta.hero, meta.weapon), heroName = heroDisplayName(meta.hero);
   const skin = currentSkin(), skinOn = skin && meta.equippedSkins[meta.hero] === skin.id;
   const special = p.heroT > 0 ? 'Poder em ação!' : p.safeT >= HERO_POWER_CHARGE.story ? `⭐ Poder PRONTO — ${inputDevice === 'pad' ? 'B' : 'botão direito / K'}` : `⭐ O poder do personagem só carrega em combate (${HERO_POWER_CHARGE.story}s sem dano)`;
-  const key = [hub.mode, meta.canicas, meta.hero, meta.weapon, skinOn, special, meta.runs, meta.wins, meta.best, controllerStatus, inputDevice].join('|');
+  const key = [hub.mode, meta.canicas, meta.tigritos, meta.hero, meta.weapon, skinOn, special, meta.runs, meta.wins, meta.best, controllerStatus, inputDevice].join('|');
   if (key === hub.hudKey) return;
   hub.hudKey = key;
   setText($('hubBrand').querySelector('.hub-title'), hub.mode === 'warp' ? 'Sala das Fases' : 'Pátio de Treino');
   const combo = affinity.active
     ? `<div class="combo-affinity active">Combo ativo: +${Math.round(affinity.bonus * 100)}% de dano nos ataques básicos</div>`
     : `<div class="combo-affinity">Afinidade de ${heroName}: ${WEAPONS[affinity.weapon].icon} ${WEAPONS[affinity.weapon].name} (+${Math.round(affinity.bonus * 100)}%)</div>`;
-  $('hubInfo').innerHTML = `<div class="hub-chip">🔮 <b>${meta.canicas}</b> bolinhas de gude</div>
+  $('hubInfo').innerHTML = `<div class="hub-chip">🔮 <b>${meta.canicas}</b> bolinhas de gude</div><div class="hub-chip tig">🐯 <b>${meta.tigritos || 0}</b> Tigritos</div>
     <div class="hub-loadout"><div>${HERO_POWER_ICON[meta.hero]} <b>${heroName}</b>${skinOn ? ` · ${skin.icon} ${skin.name}` : ''}</div><div>${w.icon} ${w.name}</div>${combo}<div class="hub-special">${special}</div></div>`;
   $('hubStats').innerHTML = `<span id="controller-status">${controllerStatus}</span><br>Partidas: <b>${meta.runs}</b> · Vitórias: <b>${meta.wins}</b> · Fases zeradas: <b>${PHASES.filter((p) => meta.cleared[p.id]).length}/${PHASES.filter((p) => !p.soon).length}</b>`;
   const goal = hub.mode === 'warp' ? 'Escolha uma fase pelos <b>hologramas</b> · a porta ao sul volta ao pátio' : 'Siga o <b>tapete vermelho</b> até a <b>Sala das Fases</b> ao norte';

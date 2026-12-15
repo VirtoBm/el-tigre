@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
-  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText })`);
+  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText, BR_WIN_TIGRITOS, brTigritosFor })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
 const net = vm.runInNewContext(`${netSource}\n({ joinRoster, applyPick, rosterValid })`);
 
@@ -150,4 +150,8 @@ test('chests open by hand within arm\'s reach of the lid', () => {
   assert.ok(brChestInReach(0.65 + BR_CHEST.reach - 0.01, 0.65));
   assert.ok(!brChestInReach(0.65 + BR_CHEST.reach + 0.5, 0.65));
   assert.ok(BR_CHEST.name.bau && BR_CHEST.icon.carga);
+test('only the winner of a battle royale earns Tigritos, 30 per win', () => {
+  assert.equal(br.BR_WIN_TIGRITOS, 30);
+  assert.equal(br.brTigritosFor(true), 30);
+  assert.equal(br.brTigritosFor(false), 0);
 });

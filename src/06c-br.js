@@ -420,11 +420,18 @@ function brDeclareWinner() {
   if (net.inRun) netBroadcast(msg);
   brApplyWin(msg);
 }
+// The winner's Tigritos (the game's coin, spent on new looks in the hub). Saved right away: closing the tab after
+// the crown still keeps them.
+function brAwardWin() {
+  const earned = brTigritosFor(true); if (!earned) return;
+  meta.tigritos = (meta.tigritos || 0) + earned; saveMeta();
+  setTimeout(() => { if (br.active) toast(`🐯 +${earned} Tigritos! Troque por fantasias novas no pátio.`, 3); }, 1200);
+}
 function brApplyWin(m) {
   if (br.winner) return;
   br.winner = m; br.phase = 'over';
   const won = m.w === brMyKey();
-  if (won) { br.placement = 1; brFeed(`👑 ${netEsc(m.name)} venceu!`); }
+  if (won) { br.placement = 1; brFeed(`👑 ${netEsc(m.name)} venceu!`); brAwardWin(); }
   showBanner(won ? '👑 VOCÊ VENCEU!' : `👑 ${netEsc(m.name || 'Ninguém')} venceu`, won ? 'Último de pé na Associação Viking!' : 'Fim de partida', 2.6);
   AudioSys.sfx(won ? 'win' : 'clear');
   // confetti over whoever is left standing (the camera is on them)
@@ -1051,7 +1058,7 @@ function brShowEnd() {
   const sub = won ? `${heroName} é o último de pé na Associação Viking!` : `${wHero ? `${HERO_POWER_ICON[wHero] || ''} ${heroDisplayName(wHero)} · ` : ''}${heroName} ficou em ${pl}º de ${br.total}`;
   const stats = [['Colocação', `${pl}º de ${br.total}`], ['Eliminações', br.kills], ['Tempo de partida', brTimeText(Math.max(0, br.t - BR_ZONE_T0))], ['Arma final', `${WEAPONS[LOCAL_PLAYER.weapon].icon} ${BR_RARITY[br.rarity].name}`], ['Bolinhas de gude', `🔮 +${earned}`]];
   // Tigritos (the game's coin) are awarded in brApplyWin (brAwardWin); the screen just shows the prize when it exists.
-  if (won && typeof BR_WIN_TIGRITOS !== 'undefined') stats.push(['Tigritos', `🪙 +${BR_WIN_TIGRITOS}`]);
+  if (won && typeof BR_WIN_TIGRITOS !== 'undefined') stats.push(['Tigritos', `🐯 +${BR_WIN_TIGRITOS}`]);
   const emoteUi = EMOTE_UI[LOCAL_PLAYER.hero];
   const buttons = (won && emoteUi && EMOTES[LOCAL_PLAYER.hero] ? `<button class="btn em" data-act="emote">${emoteUi[0]} ${emoteUi[1]} ${glyph('emote')}</button>` : '')
     + (net.inRun ? '<button class="btn" data-act="lobby">👥 Voltar à sala</button><button class="btn alt" data-act="leave">Sair da sala</button>'
