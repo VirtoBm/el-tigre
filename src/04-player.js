@@ -126,7 +126,7 @@ let player = {
 };
 const LOCAL_PLAYER = player;
 const stat = {
-  speed: () => (player.hero === 'vitao' ? 5.2 : 7.2) * (1 + P('pique')) * (player.hero === 'jorgito' && player.heroT > 0 ? 1.35 : 1) * (pool.active ? (player.layer === 'deep' ? 0.8 : 0.9) : 1) * (br.active ? brSpeedMult() : 1),
+  speed: () => 7.2 * (1 + P('pique')) * (player.hero === 'jorgito' && player.heroT > 0 ? 1.35 : 1) * (pool.active ? (player.layer === 'deep' ? 0.8 : 0.9) : 1) * (br.active ? brSpeedMult() : 1),
   atkRate: () => 1 + P('tinto'),
   // Battle royale: dashes are running shoes picked up on the map (BR_DASH), no base charges.
   dashMax: () => (br.active ? BR_DASH.max : 1 + meta.up.dash) + boonLvl('dash_extra'),
