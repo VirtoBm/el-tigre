@@ -7,7 +7,7 @@
 // props and effects, start/end for set-up and clean-up. `E` is the emote state hung on the hero (or avatar).
 const EMOTE_UI = {
   jorgito: ['🐯', 'Virar tigre'], crazyleleo: ['🐝', 'Voo de abelhinha'], japa: ['💞', 'Abraço da ruivinha'], matheusinho: ['💨', 'Vape'],
-  vitao: ['🍺', 'Kaiser até cair'], bruno: ['🪘', 'Samba de pandeiro'], thiagao: ['🎸', 'Solo de guitarra'], ber: ['🎣', 'Pescaria'],
+  vitao: ['🍺', 'Kaiser até cair'], bruno: ['🪘', 'Samba de pandeiro'], thiagao: ['🎸', 'Solo de guitarra elétrica'], ber: ['🎣', 'Pescaria'],
   luigi: ['🎧', 'Mesa de DJ'], shadowpedro: ['🏴', 'Flag de IT'], matheus: ['✨', 'Lustrar a careca'],
 };
 
@@ -30,7 +30,7 @@ function emoteDispose(root) {
   root.traverse((o) => { if (o.userData.baked && o.geometry) o.geometry.dispose(); });
   disposeOwn(root);
 }
-function emoteSfx(who, name) { AudioSys.sfx(name, who.pos.x); }
+function emoteSfx(who, name, opts) { AudioSys.sfx(name, who.pos.x, opts); }
 const emoteHandsOnHips = (rig) => { rig.arms[0].rotation.set(0.25, 0, -0.95); rig.arms[1].rotation.set(0.25, 0, 0.95); };
 
 // ---------- props built only for emotes (kept out of 03-models-fx.js) ----------
@@ -79,6 +79,55 @@ function buildGuitar() {
   const neck = part('box', '#754c29', 0.12, 0.82, 0.1, 0, 0.62, 0, g); neck.rotation.z = -0.25;
   for (let i = 0; i < 4; i++) { const s = part('box', '#dee2e6', 0.008, 1.0, 0.004, -0.03 + i * 0.02, 0.45, 0.09, g); s.rotation.z = -0.25; s.castShadow = false; }
   part('cyl', '#5a3a22', 0.13, 0.1, 0.13, -0.1, 1.04, 0, g);
+  return g;
+}
+// Thiagão's electric guitar: a cherry double-cutaway solid body with a cream pickguard, three pickups, a chrome
+// bridge, a maple neck with a dark fretboard and a pointy headstock with six in-line tuners. Everything on the
+// string line (pickups, bridge, strings, head) sits in the tilted `neck` group so it stays aligned.
+function buildElectricGuitar() {
+  const g = new THREE.Group();
+  const red = '#d62839', dark = '#1b1b1b', cream = '#f5f0e1', maple = '#e9c893', rose = '#3d2a1e';
+  const chrome = M('#d9dee3', { metalness: 0.8, roughness: 0.3 });
+  const flat = (m) => { m.castShadow = false; return m; };
+  // solid body: lower bout, upper bout and two horns (the bass-side horn is longer, like a Strat)
+  part('sph', red, 0.4, 0.4, 0.1, 0, -0.14, 0, g);
+  part('sph', red, 0.33, 0.32, 0.1, 0, 0.12, 0, g);
+  part('sph', red, 0.11, 0.27, 0.09, -0.2, 0.32, 0, g).rotation.z = 0.22;
+  part('sph', red, 0.1, 0.21, 0.09, 0.2, 0.29, 0, g).rotation.z = -0.28;
+  flat(part('sph', cream, 0.24, 0.38, 0.014, 0.04, -0.02, 0.1, g));
+  // knobs and a pickup switch on the lower bout
+  for (const [x, y] of [[0.2, -0.1], [0.2, -0.22], [0.14, -0.33]]) flat(part('cyl', dark, 0.035, 0.03, 0.035, x, y, 0.11, g)).rotation.x = Math.PI / 2;
+  flat(part('box', cream, 0.012, 0.08, 0.03, 0.23, 0.03, 0.11, g)).rotation.z = 0.3;
+  const neck = new THREE.Group(); neck.position.set(0, 0.05, 0); neck.rotation.z = -0.25; g.add(neck);
+  part('box', maple, 0.11, 0.86, 0.06, 0, 0.68, -0.01, neck);
+  flat(part('box', rose, 0.11, 0.86, 0.02, 0, 0.68, 0.03, neck));
+  for (let i = 0; i < 6; i++) flat(part('cyl', cream, 0.016, 0.01, 0.016, 0, 0.36 + i * 0.13, 0.042, neck)).rotation.x = Math.PI / 2;
+  // pickups + chrome bridge on the body, under the strings
+  for (const y of [0.1, -0.04, -0.18]) flat(part('box', dark, 0.18, 0.045, 0.03, 0, y, 0.12, neck));
+  flat(part('box', chrome, 0.2, 0.05, 0.035, 0, -0.29, 0.125, neck));
+  for (let i = 0; i < 6; i++) flat(part('box', '#e9ecef', 0.006, 1.38, 0.004, -0.035 + i * 0.014, 0.4, 0.14, neck));
+  // pointy headstock with six in-line tuners
+  const head = new THREE.Group(); head.position.set(0, 1.11, 0); head.rotation.z = 0.12; neck.add(head);
+  part('box', red, 0.13, 0.26, 0.04, -0.02, 0.12, -0.01, head);
+  part('box', red, 0.1, 0.15, 0.04, -0.07, 0.25, -0.01, head).rotation.z = 0.55;
+  for (let i = 0; i < 6; i++) flat(part('cyl', chrome, 0.018, 0.05, 0.018, -0.095, 0.03 + i * 0.037, 0, head)).rotation.z = Math.PI / 2;
+  // jack on the lower edge: the amp cable plugs in here (world position read every frame)
+  const jack = new THREE.Group(); jack.position.set(0.3, -0.3, 0.02); g.add(jack); g.userData.jack = jack;
+  flat(part('cyl', chrome, 0.03, 0.05, 0.03, 0, 0, 0, jack)).rotation.z = Math.PI / 2;
+  return g;
+}
+// A small practice amp (black box, cream grille, chrome handle, a row of knobs and a red power light) that
+// thumps with every power chord.
+function buildAmp() {
+  const g = new THREE.Group();
+  part('box', '#1f2124', 0.72, 0.62, 0.42, 0, 0.31, 0, g);
+  const grille = part('box', '#c9bf9e', 0.6, 0.4, 0.03, 0, 0.26, 0.21, g); grille.castShadow = false;
+  for (let i = 0; i < 5; i++) part('box', '#3a3f46', 0.6, 0.012, 0.012, 0, 0.1 + i * 0.08, 0.225, g).castShadow = false;
+  part('box', '#2b2f35', 0.68, 0.1, 0.03, 0, 0.55, 0.21, g).castShadow = false;
+  for (let i = 0; i < 5; i++) { const k = part('cyl', '#e9ecef', 0.022, 0.025, 0.022, -0.26 + i * 0.1, 0.55, 0.235, g); k.rotation.x = Math.PI / 2; k.castShadow = false; }
+  const led = part('sph', M('#ff3b30', { emissive: '#ff3b30', emissiveIntensity: 1.5 }), 0.025, 0.025, 0.025, 0.3, 0.55, 0.235, g); led.castShadow = false;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 12, Math.PI), M('#2b2f35')); handle.position.set(0, 0.63, 0); handle.castShadow = true; g.add(handle);
+  const jack = new THREE.Group(); jack.position.set(0.3, 0.42, 0.22); g.add(jack); g.userData.jack = jack;
   return g;
 }
 function buildPandeiro() {
@@ -331,10 +380,18 @@ const EMOTES = {
       tickNotes(E, dt);
     },
   },
-  // Thiagão: guitar slung across the chest, power chords, headbanging, a windmill strum and a jump to finish.
+  // Thiagão: electric guitar slung across the chest, plugged into a small amp: power chords, headbanging, a windmill
+  // strum with feedback and a jump to finish on a big open chord.
   thiagao: {
     dur: 4.6,
-    start(E, who) { const g = buildGuitar(); g.position.set(0.12, 0.8, 0.36); g.rotation.set(-0.25, 0, -1.15); g.scale.setScalar(0.85); E.props.guitar = g; emoteAdd(E, g, who.rig.body); E.hideWeapon = true; },
+    start(E, who) {
+      const g = buildElectricGuitar(); g.position.set(0.12, 0.8, 0.36); g.rotation.set(-0.25, 0, -1.15); g.scale.setScalar(0.8); E.props.guitar = g; emoteAdd(E, g, who.rig.body); E.hideWeapon = true;
+      // the amp sits behind him on the jack side, away from the neck, plugged in with a cable that follows the guitar
+      const f = emoteFwd(who), amp = buildAmp(); amp.position.set(who.pos.x - f.x * 1.2 - f.sx * 1.6, who.root.position.y, who.pos.z - f.z * 1.2 - f.sz * 1.6); amp.rotation.y = who.face - 0.45; E.props.amp = amp; emoteAdd(E, amp);
+      const cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#111111' }));
+      cable.frustumCulled = false; E.mats.push(cable.material); E.props.cable = cable; emoteAdd(E, cable);
+      E.thump = 0; E.riff = 0;
+    },
     pose(rig, k, t, E) {
       const bang = win(k, 0.25, 0.32) * (1 - win(k, 0.78, 0.84)), mill = win(k, 0.84, 0.9) * (1 - win(k, 0.93, 0.96)), jump = win(k, 0.9, 1);
       rig.arms[1].rotation.set(-1.25, 0, 0.9); rig.arms[0].rotation.set(-1.05 + Math.sin(t * 24) * 0.25 * (1 - mill) + Math.sin(t * 2.5) * 0.1, 0, 0.42);
@@ -345,9 +402,18 @@ const EMOTES = {
       if (jump > 0 && jump < 1) { rig.legs[0].rotation.x = -0.8; rig.legs[1].rotation.x = -0.5; rig.arms[0].rotation.set(-2.9, 0, -0.3); }
     },
     tick(E, who, k, dt) {
+      // power-chord riff (E E G A) through the amp; the windmill ends on a feedback squeal and the jump on a big open E
       const chord = Math.floor(E.t / 0.55);
-      if (chord !== E.chord && k < 0.9) { E.chord = chord; emoteSfx(who, 'guitar'); }
-      once(E, 'land', k, 0.995, () => { emoteSfx(who, 'kick'); addShake(0.25); burst(who.pos.x, 0.15, who.pos.z, '#efe3c8', 12, 3, 0.18, 0.4); });
+      if (chord !== E.chord && k < 0.9) { E.chord = chord; emoteSfx(who, 'eguitar', { pitch: [1, 1, 1.189, 1.335][chord % 4] }); E.thump = 1; }
+      once(E, 'squeal', k, 0.86, () => emoteSfx(who, 'feedback'));
+      once(E, 'land', k, 0.995, () => { emoteSfx(who, 'eguitar', { pitch: 1 }); emoteSfx(who, 'kick'); addShake(0.3); burst(who.pos.x, 0.15, who.pos.z, '#efe3c8', 12, 3, 0.18, 0.4); E.thump = 1.6; });
+      E.thump = Math.max(0, E.thump - dt * 6);
+      const amp = E.props.amp; amp.scale.set(1 + E.thump * 0.06, 1 - E.thump * 0.05, 1 + E.thump * 0.06);
+      if (E.thump > 0.5 && Math.random() < dt * 20) emoteNote(E, pick(['♪', '♫']), amp.position.x + rand(-0.3, 0.3), amp.position.y + 0.7, amp.position.z, pick(['#ffd166', '#f4a261']), 0.4);
+      // cable: amp jack -> a sag point -> guitar jack
+      const a = amp.userData.jack.getWorldPosition(new THREE.Vector3()), b = E.props.guitar.userData.jack.getWorldPosition(new THREE.Vector3());
+      const pos = E.props.cable.geometry.attributes.position;
+      pos.setXYZ(0, a.x, a.y, a.z); pos.setXYZ(1, (a.x + b.x) / 2, Math.min(a.y, b.y) - 0.25, (a.z + b.z) / 2); pos.setXYZ(2, b.x, b.y, b.z); pos.needsUpdate = true;
       if (Math.random() < dt * 8) emoteNote(E, pick(['♪', '♫', '♬']), who.pos.x + rand(-0.7, 0.7), who.root.position.y + 1.5, who.pos.z + rand(-0.3, 0.3), pick(['#ffd166', '#f4a261', '#fff8e7']), 0.55);
       tickNotes(E, dt);
     },

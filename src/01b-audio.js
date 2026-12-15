@@ -258,6 +258,10 @@ const AudioSys = {
       case 'stun': this.tone(1200, 0.25, 'triangle', 0.09, 0.5); break;
       case 'engine': this.tone(82, 0.36, 'sawtooth', 0.12, 1.8); this.tone(164, 0.28, 'triangle', 0.05, 1.35); break;
       case 'sonar': this.tone(660, 0.28, 'sine', 0.13, 0.55); this.tone(990, 0.36, 'sine', 0.07, 0.7, now + 0.08); break;
+      // electric guitar: a distorted power chord (root, fifth, octave on saw + square, slightly detuned so it beats)
+      // with a crunchy pick attack and a low rumble from the amp; `pitch` moves the chord along the riff.
+      case 'eguitar': [82.4, 123.5, 164.8].forEach((f, i) => { this.tone(f, 0.62, 'sawtooth', 0.075, 0.985, now + i * 0.012); this.tone(f * 1.006, 0.56, 'square', 0.04, 0.985, now + i * 0.012); }); this.noise(0.07, 0.16, 2400, 'bandpass', 1.1); this.noise(0.5, 0.05, 420, 'lowpass', 0.8); break;
+      case 'feedback': this.tone(1318, 1.0, 'sawtooth', 0.035, 1.5); this.tone(2637, 0.9, 'sine', 0.03, 1.5, now + 0.1); break;
       case 'guitar': [196, 247, 294, 392].forEach((f, i) => this.tone(f, 0.38, 'triangle', 0.08, 0.72, now + i * 0.025)); this.noise(0.24, 0.05, 1700, 'bandpass', 1.1); break;
       case 'whistle': this.tone(1550, 0.42, 'sine', 0.12, 1.12); this.tone(2050, 0.34, 'sine', 0.07, 0.92, now + 0.04); break;
       case 'bleep': this.tone(1000, 0.62, 'sine', 0.18); break;
