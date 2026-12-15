@@ -337,6 +337,22 @@ body.br .armorbar{display:block}
 #brArmorText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:900;text-shadow:0 1px 0 #000,0 0 3px #000}
 #brWeapon{display:none;font-size:12.5px;font-weight:800;text-shadow:0 1px 0 #000;white-space:nowrap}
 body.br #brWeapon{display:block}
+#brInv{display:none;gap:4px;align-items:flex-end;margin:2px 0 9px;pointer-events:auto}
+body.br #brInv{display:flex}
+.bi-cell{position:relative;width:38px;height:38px;border-radius:9px;background:#2a1c12;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:19px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.bi-cell.empty{opacity:.55;border-style:dashed}
+.bi-cell.up{border-radius:50%;background:#1f1a2e}
+.bi-cell.sel{outline:3px solid var(--gold);outline-offset:1px}
+.bi-cell.flash{animation:slotFlash .35s}
+.bi-cell .ic{line-height:1}
+.bi-cell .n{position:absolute;right:-5px;top:-7px;min-width:16px;padding:0 4px;border-radius:999px;background:var(--gold);color:#2a1c12;font-size:10px;font-weight:900;text-align:center;line-height:16px;border:2px solid #2a1c12}
+.bi-cell .k{position:absolute;left:2px;bottom:-1px;font-size:9px;font-weight:900;opacity:.8;text-shadow:0 1px 0 #000}
+.bi-cell .c{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);white-space:nowrap;font-size:9px;font-weight:900;background:#2a1c12;border:1px solid var(--line-dim);border-radius:999px;padding:0 4px;line-height:11px;color:#bbb}
+.bi-cell .c.ok{color:var(--gold);border-color:var(--gold)}
+.bi-cell .c.max{color:#7bf1a8}
+body.touch .bi-cell{width:30px;height:30px;font-size:15px;border-radius:7px}
+body.touch #brInv{gap:3px;margin-bottom:8px}
+@media(max-width:700px){#brInv{gap:3px}}
 /* battle royale winner screen: top banner + bottom bar, the middle stays clear for the champion's emotes */
 #brWin{position:fixed;inset:0;z-index:6;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;align-items:center}
 #brWin .bw-top{width:100%;padding:34px 16px 26px;text-align:center;background:linear-gradient(180deg,rgba(20,12,6,.88),rgba(20,12,6,.55) 70%,transparent);animation:fadeUp .5s both}
@@ -622,6 +638,7 @@ body.lobby #hubHud{display:none}
       <div class="hpbar" id="hpBar"><div id="hpChip"></div><div id="hpFill"></div><div id="hpText"></div></div>
       <div class="armorbar" id="brArmor"><div id="brArmorFill"></div><span id="brArmorText"></span></div>
       <div id="brWeapon"></div>
+      <div id="brInv"></div>
       <div id="airWrap" class="hidden"><div id="airBar"><div id="airFill"></div><div id="airText"></div></div></div>
       <div class="powerbar" id="powerBar"><div id="powerFill"></div><span id="powerText">PODER</span></div>
       <div class="row">

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
-  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText, BR_WIN_TIGRITOS, brTigritosFor, BR_DUO_TIGRITOS, BR_MODES, brModeOf, brDuoBotCount, brMakeTeams, brTeamIndex, brMateOf, brTeamsAlive, BR_PUNCH })`);
+  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText, BR_WIN_TIGRITOS, brTigritosFor, BR_DUO_TIGRITOS, BR_MODES, brModeOf, brDuoBotCount, brMakeTeams, brTeamIndex, brMateOf, brTeamsAlive, BR_PUNCH, BR_INV, brInvAdd, brInvCanTake, brInvTake, brInvLoot, brInvKey, BR_XP, brXpWeaponCost, brXpBoonCost, BR_HEALS, BR_BOONS: [] })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
 const net = vm.runInNewContext(`${netSource}\n({ joinRoster, applyPick, rosterValid })`);
 
@@ -197,4 +197,52 @@ test('duos: the prize is split, the head count is even and random pairs are the 
   assert.equal(br.brTeamsAlive(teams, fighters).size, 2);
   for (const f of fighters) f.alive = teams[0].includes(f.key);
   assert.equal(JSON.stringify([...br.brTeamsAlive(teams, fighters)]), '[0]');
+});
+
+test('the backpack holds 3 slots of up to 2 of the same item', () => {
+  const inv = new Array(br.BR_INV.slots).fill(null);
+  assert.equal(br.brInvAdd(inv, { k: 'h', h: 'pinhao' }), 0);
+  assert.equal(br.brInvAdd(inv, { k: 'h', h: 'pinhao' }), 0, 'the same item stacks');
+  assert.equal(inv[0].n, 2);
+  assert.equal(br.brInvAdd(inv, { k: 'h', h: 'pinhao' }), 1, 'a third one opens a new slot');
+  assert.equal(br.brInvAdd(inv, { k: 'h', h: 'pastel' }), 2, 'pastel is its own stack');
+  assert.equal(br.brInvAdd(inv, { k: 'a' }), -1, 'no slot left for a coat');
+  assert.equal(br.brInvCanTake(inv, { k: 'a' }), false);
+  assert.equal(br.brInvCanTake(inv, { k: 'h', h: 'pinhao' }), true, 'slot 1 still has room for one pinhão');
+  assert.equal(br.brInvCanTake(inv, { k: 'w', w: 'bola', r: 0 }), false, 'weapons never go in the backpack');
+  assert.equal(br.brInvKey({ k: 'v' }), null);
+});
+
+test('taking from the backpack empties the slot at zero and dropping it lists every item', () => {
+  const inv = new Array(br.BR_INV.slots).fill(null);
+  br.brInvAdd(inv, { k: 'a' }); br.brInvAdd(inv, { k: 'a' }); br.brInvAdd(inv, { k: 'h', h: 'pastel' });
+  assert.equal(br.brInvTake(inv, 0).k, 'a');
+  assert.equal(inv[0].n, 1);
+  assert.equal(br.brInvTake(inv, 0).k, 'a');
+  assert.equal(inv[0], null);
+  assert.equal(br.brInvTake(inv, 0), null);
+  assert.equal(br.brInvTake(inv, 2), null, 'an empty slot gives nothing');
+  br.brInvAdd(inv, { k: 'h', h: 'pinhao' }); br.brInvAdd(inv, { k: 'h', h: 'pinhao' });
+  const loot = br.brInvLoot(inv);
+  assert.equal(loot.length, 3);
+  assert.equal(loot.filter((it) => it.k === 'h' && it.h === 'pinhao').length, 2);
+  assert.equal(loot.filter((it) => it.k === 'h' && it.h === 'pastel').length, 1);
+  assert.equal(JSON.stringify(br.brInvLoot([{ k: 'a', n: 99 }])), '[{"k":"a"},{"k":"a"}]', 'a tampered count is clamped to the stack size');
+});
+
+test('upgrade XP: chests and crates carry it, costs climb with rarity and stop at the ceiling', () => {
+  const rng = br.brRng(7);
+  for (let i = 0; i < 20; i++) {
+    const chest = br.brRollLoot('chest', rng), xp = chest.filter((it) => it.k === 'x');
+    assert.equal(xp.length, 1); assert.equal(xp[0].n, br.BR_XP.chest);
+    assert.equal(br.brRollLoot('floor', rng).some((it) => it.k === 'x'), false, 'floor loot has no XP');
+  }
+  assert.equal(br.brRollLoot('supply', rng).find((it) => it.k === 'x').n, br.BR_XP.supply);
+  assert.equal(br.brXpWeaponCost(0), br.BR_XP.weapon[0]);
+  assert.ok(br.brXpWeaponCost(3) > br.brXpWeaponCost(0));
+  assert.equal(br.brXpWeaponCost(4), null, 'a legendary weapon cannot go higher');
+  assert.equal(br.brXpBoonCost(1), br.BR_XP.boon);
+  assert.equal(br.brXpBoonCost(br.BR_XP.boonMaxLvl), null);
+  assert.equal(br.brXpBoonCost(2, 2), null, 'a blessing with its own cap stops there');
+  assert.equal(br.brXpBoonCost(1, 2), br.BR_XP.boon);
 });
