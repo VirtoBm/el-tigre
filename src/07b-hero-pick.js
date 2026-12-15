@@ -204,7 +204,7 @@ function heroPickRefresh() {
   const sid = skin ? skin.id : 'base';
   for (const el of root.querySelectorAll('.hp-skin')) el.classList.toggle('sel', el.dataset.skin === sid);
   root.querySelector('.hp-ptitle').textContent = info.title;
-  root.querySelector('.hp-pdesc').textContent = skin ? (skin.power ? `Com esta fantasia: ${skin.power}.` : `Só muda o visual. ${HEROES[id].desc}`) : HEROES[id].desc;
+  root.querySelector('.hp-pdesc').textContent = skin ? `Com esta fantasia: ${skin.power}.` : HEROES[id].desc;
   root.style.setProperty('--c1', info.c1); root.style.setProperty('--c2', info.c2); root.style.setProperty('--c3', info.c3);
   const action = heroPickAction(meta, id, skin), btn = root.querySelector('[data-nav="confirm"]');
   const sameHero = meta.hero === id;
