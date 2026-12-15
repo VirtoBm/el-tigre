@@ -9,9 +9,9 @@ const META_UPS = [
   { id: 'trompo', icon: '🌀', name: 'Trompo Afinado', desc: '+25% de dano do trompo', max: 3, cost: (l) => 12 + l * 10 },
 ];
 function loadMeta() {
-  try { const m = JSON.parse(localStorage.getItem(META_KEY)); if (m && m.up) { for (const u of META_UPS) m.up[u.id] ??= 0; m.hero ??= 'jorgito'; if (m.weapon === 'galho' || m.weapon === 'cauchera') m.weapon = 'luvas'; m.unlockedSkins ??= {}; m.equippedSkins ??= {}; m.cleared ??= {}; if (m.best > POOL_START || m.wins > 0) m.cleared.tigre = true; if (m.wins > 0) m.cleared.japa = true; return m; } } catch (e) { /* ignore */ }
+  try { const m = JSON.parse(localStorage.getItem(META_KEY)); if (m && m.up) { for (const u of META_UPS) m.up[u.id] ??= 0; m.hero ??= 'jorgito'; if (m.weapon === 'galho' || m.weapon === 'cauchera') m.weapon = 'luvas'; m.unlockedSkins ??= {}; m.equippedSkins ??= {}; m.tigritos ??= 0; m.cleared ??= {}; if (m.best > POOL_START || m.wins > 0) m.cleared.tigre = true; if (m.wins > 0) m.cleared.japa = true; return m; } } catch (e) { /* ignore */ }
   const up = {}; for (const u of META_UPS) up[u.id] = 0;
-  return { canicas: 0, up, runs: 0, wins: 0, best: 0, weapon: 'luvas', hero: 'jorgito', unlockedSkins: {}, equippedSkins: {}, cleared: {} };
+  return { canicas: 0, tigritos: 0, up, runs: 0, wins: 0, best: 0, weapon: 'luvas', hero: 'jorgito', unlockedSkins: {}, equippedSkins: {}, cleared: {} };
 }
 const meta = loadMeta();
 function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch (e) { /* ignore */ } }
@@ -95,18 +95,20 @@ const HEROES = {
   shadowpedro: { name: 'Shadow Pedro', weapon: 'placa', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: a tela azul do Windows aparece, todos os inimigos entram em glitch e levam 80 de dano.` },
   matheus: { name: 'Matheus', weapon: 'whisky', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: um raio de sol bate na careca e ele gira, refletindo o raio para atingir todos os inimigos na tela.` },
 };
+// `cost` is in marbles (🔮), `tigritos` in Tigritos (🐯, won in the battle royale). Looks without `power` keep the
+// hero's own power: they only change the clothes.
 const HERO_SKINS = {
   jorgito: [{ id: 'idol', name: 'Idol K-pop', icon: '🎤', cost: 120, power: 'dança e elimina inimigos comuns após a música; chefes não são eliminados instantaneamente' }],
   crazyleleo: [{ id: 'abelha', name: 'Fantasia de abelha', icon: '🐝', cost: 100, power: 'mel prende os inimigos e causa dano por 5s' }],
-  matheusinho: [{ id: 'skatista', name: 'Skatista', icon: '🛹', cost: 100, power: 'skate bumerangue atinge os inimigos visíveis' }],
+  matheusinho: [{ id: 'skatista', name: 'Skatista', icon: '🛹', cost: 100, power: 'skate bumerangue atinge os inimigos visíveis' }, { id: 'jetta', name: 'Mecânico do Jetta', icon: '🔧', tigritos: 30 }],
   japa: [{ id: 'piscina', name: 'Roupa de piscina', icon: '🛟', cost: 100, power: 'boia puxa os inimigos e causa dano em área' }],
-  vitao: [],
-  bruno: [],
-  thiagao: [],
-  ber: [],
-  luigi: [],
-  shadowpedro: [],
-  matheus: [],
+  vitao: [{ id: 'surfista', name: 'Surfista', icon: '🏄', tigritos: 30 }],
+  bruno: [{ id: 'juiz', name: 'Juiz de preto', icon: '🟨', tigritos: 30 }],
+  thiagao: [{ id: 'roqueiro', name: 'Roqueiro', icon: '🤘', tigritos: 30 }],
+  ber: [{ id: 'pizzaiolo', name: 'Pizzaiolo', icon: '🍕', tigritos: 30 }],
+  luigi: [{ id: 'encanador', name: 'Encanador verde', icon: '🟩', tigritos: 30 }],
+  shadowpedro: [{ id: 'hacker', name: 'Hacker de moletom', icon: '💻', tigritos: 30 }],
+  matheus: [{ id: 'ferias', name: 'Férias na praia', icon: '🌴', tigritos: 30 }],
 };
 const HERO_SKIN_BY_ID = Object.fromEntries(Object.entries(HERO_SKINS).flatMap(([hero, skins]) => skins.map((skin) => [skin.id, { ...skin, hero }])));
 const HERO_POWER_ICON = { jorgito: '🐯', crazyleleo: '🐝', japa: '🦈', matheusinho: '🚘', vitao: '🎸', bruno: '📺', thiagao: '🤬', ber: '🍕', luigi: '🐢', shadowpedro: '💻', matheus: '☀️' };
@@ -140,7 +142,15 @@ function heroLook(hero, skin = 'base') {
   if (hero === 'jorgito' && skin === 'idol') return { shirt: '#f8f9fa', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', hair: '#682fc4', stripe: '#a855f7', jersey: true, number10: true, sweptHair: true, idol: true };
   if (hero === 'crazyleleo' && skin === 'abelha') return { skin: '#d9a06f', shirt: '#f7c948', shorts: '#252525', pants: '#252525', socks: '#252525', shoes: '#f8f9fa', hair: '#e6bf58', polo: true, beeCostume: true };
   if (hero === 'matheusinho' && skin === 'skatista') return { skin: '#d6a77a', shirt: '#e63946', shorts: '#252525', pants: '#252525', socks: '#f8f9fa', shoes: '#252525', hair: '#1e1b1b', beard: '#33261f', mustache: '#33261f', smallGoatee: true, shortWavy: true, glassesRect: true, slim: true, skateHelmet: true, neckForward: 0.06, headForward: 0.08 };
-  if (hero === 'japa' && skin === 'piscina') return { skin: '#f2d5bf', shirt: '#34a0d4', shorts: '#f4a261', socks: '#ffffff', shoes: '#ffffff', hair: '#242126', polo: true, swimGoggles: true, sidePart: true, wide: 0.92 };
+  if (hero === 'japa' && skin === 'piscina') return { skin: '#f2d5bf', shorts: '#f4a261', socks: '#ffffff', shoes: '#ffffff', hair: '#242126', shirtless: true, swimGoggles: true, sidePart: true, wide: 0.92 };
+  if (hero === 'matheusinho' && skin === 'jetta') return { skin: '#d6a77a', shirt: '#2f4a8a', shorts: '#2f4a8a', pants: '#2f4a8a', socks: '#222', shoes: '#151515', hair: '#1e1b1b', beard: '#33261f', mustache: '#33261f', smallGoatee: true, shortWavy: true, glassesRect: true, slim: true, cap: '#2f4a8a', capBack: true, rolledSleeves: true, stripe: '#e63946', neckForward: 0.06, headForward: 0.08 };
+  if (hero === 'vitao' && skin === 'surfista') return { skin: '#e2b68f', shorts: '#ff7b54', socks: '#e2b68f', shoes: '#2b2b2b', hair: '#d9b25f', beard: '#b8903f', mustache: '#b8903f', smallGoatee: true, longMessyHair: true, narrowEyes: true, scar: true, shirtless: true };
+  if (hero === 'bruno' && skin === 'juiz') return { skin: '#f2d5bf', shirt: '#17191d', stripe: '#17191d', collar: '#f8f9fa', polo: true, shorts: '#17191d', socks: '#17191d', shoes: '#17191d', sole: '#f8f9fa', hair: '#161719', beard: '#51443c', sparseChinBeard: true, longFace: true, roundEyes: true, shortHair: true, verticalStripes: '#ffd23f', wide: 0.96 };
+  if (hero === 'thiagao' && skin === 'roqueiro') return { skin: '#c68642', shirt: '#17181b', stripe: '#17181b', shorts: '#1c1c1f', pants: '#1c1c1f', socks: '#1c1c1f', shoes: '#1c1c1f', sole: '#f8f9fa', hair: '#211c1a', beard: '#46352d', sparseChinBeard: true, roundEyes: true, longMessyHair: true, glasses: true, tee: '#d62828', wide: 1.05 };
+  if (hero === 'ber' && skin === 'pizzaiolo') return { skin: '#efc6a0', shirt: '#f8f9fa', stripe: '#d62828', shorts: '#1c1c1f', pants: '#1c1c1f', socks: '#1c1c1f', shoes: '#f8f9fa', sole: '#cfd4da', hair: '#c6a167', beard: '#ad8752', mustache: '#ad8752', slickBack: true, fullBeard: true, rolledSleeves: true, cap: '#f8f9fa', verticalStripes: '#d62828' };
+  if (hero === 'luigi' && skin === 'encanador') return { skin: '#f0c9a4', shirt: '#2a9d4b', stripe: '#2a9d4b', shorts: '#1d3fbb', pants: '#1d3fbb', socks: '#f8f9fa', shoes: '#5a3a22', sole: '#3a2516', hair: '#2b1d15', mustache: '#2b1d15', thickMustache: true, slickBack: true, slickShort: true, cap: '#2a9d4b' };
+  if (hero === 'shadowpedro' && skin === 'hacker') return { skin: '#e8b98f', shirt: '#1f2328', stripe: '#1f2328', shorts: '#1f2328', pants: '#1f2328', socks: '#1f2328', shoes: '#f8f9fa', sole: '#39ff14', hair: '#111113', beard: '#1d1714', mustache: '#1d1714', thinMustache: true, slickBack: true, slickShort: true, tee: '#39ff14', cap: '#1f2328', capBack: true };
+  if (hero === 'matheus' && skin === 'ferias') return { skin: '#d9a47c', shorts: '#2ec4b6', socks: '#d9a47c', shoes: '#ffbe0b', hair: '#3a2a20', beard: '#3a2a20', mustache: '#3a2a20', fullBeard: true, bald: true, shirtless: true, strawHat: true, glasses: true };
   if (hero === 'matheusinho') return { skin: '#d6a77a', shirt: '#17191d', shorts: '#3155a4', pants: '#3155a4', socks: '#222', shoes: '#151515', hair: '#1e1b1b', beard: '#33261f', mustache: '#33261f', smallGoatee: true, shortWavy: true, glassesRect: true, slim: true, polo: true, neckForward: 0.06, headForward: 0.08 };
   if (hero === 'vitao') return { skin: '#f2d5bf', shirt: '#17191d', shorts: '#3155a4', pants: '#3155a4', socks: '#282828', shoes: '#332b26', hair: '#211c1a', beard: '#33261f', mustache: '#33261f', smallGoatee: true, longMessyHair: true, verticalStripes: '#fff8e7', narrowEyes: true, scar: true };
   if (hero === 'bruno') return { skin: '#f2d5bf', shirt: '#d7efff', shorts: '#27507a', pants: '#315f91', socks: '#292b30', shoes: '#f8f9fa', hair: '#161719', beard: '#51443c', sparseChinBeard: true, checkeredShirt: true, longFace: true, roundEyes: true, shortHair: true, backpackIronBars: true, wide: 0.96 };
@@ -572,7 +582,7 @@ function updateHeroPowerEffects(dt) {
   if (p.specialKind === 'shells') { updateShellsPower(dt); return; }
   if (p.specialKind === 'bsod') { updateBsodPower(dt); return; }
   if (p.specialKind === 'sunray') { updateSunrayPower(dt); return; }
-  if (p.skin !== 'base') { updateSkinPower(dt); return; }
+  if (['idol', 'honey', 'skate', 'buoy'].includes(p.specialKind)) { updateSkinPower(dt); return; }
   if (p.specialKind === 'sedan') { updateSedanPower(dt); return; }
   if (p.specialKind === 'guitar') { updateGuitarPower(dt); return; }
   if (p.specialKind !== 'bees') return;

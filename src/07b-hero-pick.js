@@ -176,7 +176,7 @@ function heroPickChip(id, skin, weapon) {
   const wearing = (meta.equippedSkins?.[id] || 'base') === sid;
   const url = XR.on ? '' : heroPortrait(id, sid, weapon);
   const pic = url ? `<img src="${url}" alt="">` : `<span class="em">${skin ? skin.icon : HERO_POWER_ICON[id]}</span>`;
-  const status = !owned ? `<span class="price ${meta.canicas >= skin.cost ? '' : 'poor'}">🔒 🔮 ${skin.cost}</span>` : wearing ? '<span class="pill">VESTIDA</span>' : '<span class="own">Sua</span>';
+  const status = !owned ? `<span class="price ${canAffordSkin(meta, skin) ? '' : 'poor'}">🔒 ${skinPriceText(skin)}</span>` : wearing ? '<span class="pill">VESTIDA</span>' : '<span class="own">Sua</span>';
   return `<div class="hp-skin${owned ? '' : ' locked'}" data-nav="skin" data-skin="${sid}"><div class="sw">${pic}</div><b>${skin ? skin.name : 'Normal'}</b>${status}</div>`;
 }
 function heroPickHtml(id) {
@@ -185,11 +185,11 @@ function heroPickHtml(id) {
   return `<div class="hp${XR.on ? ' xr' : ''}" id="heroPick">
     ${XR.on ? '' : `<div class="hp-stage"><div class="hp-bgname" style="--len:${Math.max(7, hero.name.length)}">${hero.name}</div><div class="hp-canvas-slot"></div><div class="hp-rot">⟲ arraste para girar</div></div>`}
     <div class="hp-info"><div class="hp-body">
-      <div class="hp-top"><span class="hp-kicker">Escolha de personagem</span><span class="hp-bank">🔮 ${meta.canicas}</span></div>
+      <div class="hp-top"><span class="hp-kicker">Escolha de personagem</span><span class="hp-bank">🔮 ${meta.canicas} · 🐯 ${meta.tigritos || 0}</span></div>
       <h1 class="hp-name">${hero.name}${meta.hero === id ? ' <span class="pill">EM CAMPO</span>' : ''}</h1>
       <div class="hp-power"><span class="ic">${HERO_POWER_ICON[id]}</span><div><b class="hp-ptitle"></b><p class="hp-pdesc"></p></div></div>
       <div class="hp-aff">Afinidade: ${w.icon} ${w.name} · +${Math.round(WEAPON_AFFINITY_BONUS * 100)}% de dano nos ataques básicos</div>
-      <h3 class="hp-sub">Visual</h3>
+      <h3 class="hp-sub">Visual <small class="hp-shop">🐯 Tigritos: ${BR_WIN_TIGRITOS} por vitória no Battle Royale</small></h3>
       <div class="hp-skins">${looks.map((s) => heroPickChip(id, s, weapon)).join('')}${noSkins ? '<div class="hp-soon">Novas fantasias em breve</div>' : ''}</div>
       </div><div class="hp-foot">
       <div class="btns h"><button class="btn" data-nav="confirm"></button><button class="btn alt" data-nav="back">Voltar</button></div>
@@ -204,13 +204,13 @@ function heroPickRefresh() {
   const sid = skin ? skin.id : 'base';
   for (const el of root.querySelectorAll('.hp-skin')) el.classList.toggle('sel', el.dataset.skin === sid);
   root.querySelector('.hp-ptitle').textContent = info.title;
-  root.querySelector('.hp-pdesc').textContent = skin ? `Com esta fantasia: ${skin.power}.` : HEROES[id].desc;
+  root.querySelector('.hp-pdesc').textContent = skin ? (skin.power ? `Com esta fantasia: ${skin.power}.` : `Só muda o visual. ${HEROES[id].desc}`) : HEROES[id].desc;
   root.style.setProperty('--c1', info.c1); root.style.setProperty('--c2', info.c2); root.style.setProperty('--c3', info.c3);
   const action = heroPickAction(meta, id, skin), btn = root.querySelector('[data-nav="confirm"]');
   const sameHero = meta.hero === id;
   btn.innerHTML = action === 'same' ? '✔ Pronto'
-    : action === 'buy' ? `🔓 Desbloquear<span class="hp-long"> e vestir</span> · 🔮 ${skin.cost}`
-    : action === 'poor' ? `🔒 Faltam 🔮 ${skin.cost - meta.canicas}`
+    : action === 'buy' ? `🔓 Desbloquear<span class="hp-long"> e vestir</span> · ${skinPriceText(skin)}`
+    : action === 'poor' ? `🔒 Faltam ${skinMissingText(meta, skin)}`
     : sameHero ? (skin ? `👕 Vestir ${skin.name}` : '👕 Voltar à roupa normal') : `✔ Escolher ${name}`;
   btn.classList.toggle('locked', action === 'poor');
 }

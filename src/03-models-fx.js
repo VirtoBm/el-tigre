@@ -163,7 +163,9 @@ const kaiserCanEndMaterial = new THREE.MeshStandardMaterial({ color: '#b5bcc1', 
 kaiserCanEndMaterial.userData.shared = true;
 
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false, shirtless: false }, o);
+  // shirtless: the torso, shoulders and arms show skin and the shirt options (stripe, polo collar, tee) are skipped
+  if (c.shirtless) { c.shirt = c.skin; c.stripe = c.skin; c.polo = false; c.tee = null; c.jersey = false; c.checkeredShirt = false; c.verticalStripes = null; c.rolledSleeves = false; }
   const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const legs = [];
@@ -210,6 +212,10 @@ function buildKid(o = {}) {
       const lapel = part('box', c.shirt, 0.1, 0.16, 0.04, s * 0.115, 1.0, 0.235, body);
       lapel.rotation.z = s * 0.5;
     }
+  } else if (c.shirtless) {
+    // Bare chest: two soft pecs and a line down the belly so the torso does not read as a plain tube.
+    for (const s of [-1, 1]) part('sph', shade(c.skin, 0.95), 0.1, 0.055, 0.03, s * 0.12 * c.wide, 0.94, 0.235 * c.wide, body).castShadow = false;
+    part('box', shade(c.skin, 0.88), 0.02, 0.24, 0.012, 0, 0.74, 0.248 * c.wide, body).castShadow = false;
   } else if (!c.checkeredShirt) {
     part('cyl', c.stripe, 0.305 * c.wide, 0.07, 0.255 * c.wide, 0, 0.9, 0, body);
     if (c.verticalStripes) for (const z of [-0.258, 0.258]) for (const s of [-1, 0, 1]) {

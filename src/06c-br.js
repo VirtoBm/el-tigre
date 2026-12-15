@@ -417,11 +417,18 @@ function brDeclareWinner() {
   if (net.inRun) netBroadcast(msg);
   brApplyWin(msg);
 }
+// The winner's Tigritos (the game's coin, spent on new looks in the hub). Saved right away: closing the tab after
+// the crown still keeps them.
+function brAwardWin() {
+  const earned = brTigritosFor(true); if (!earned) return;
+  meta.tigritos = (meta.tigritos || 0) + earned; saveMeta();
+  setTimeout(() => { if (br.active) toast(`🐯 +${earned} Tigritos! Troque por fantasias novas no pátio.`, 3); }, 1200);
+}
 function brApplyWin(m) {
   if (br.winner) return;
   br.winner = m; br.phase = 'over';
   const won = m.w === brMyKey();
-  if (won) { br.placement = 1; brFeed(`👑 ${netEsc(m.name)} venceu!`); }
+  if (won) { br.placement = 1; brFeed(`👑 ${netEsc(m.name)} venceu!`); brAwardWin(); }
   showBanner(won ? '👑 VOCÊ VENCEU!' : `👑 ${netEsc(m.name || 'Ninguém')} venceu`, won ? 'Último de pé na Associação Viking!' : 'Fim de partida', 2.6);
   AudioSys.sfx(won ? 'win' : 'clear');
   // confetti over whoever is left standing (the camera is on them)

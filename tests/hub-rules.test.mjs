@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-hub-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ buyMetaUpgrade, applySkinStation, skinStationAction, heroPickAction, applyHeroPick })`);
+const rules = vm.runInNewContext(`${source}\n({ buyMetaUpgrade, applySkinStation, skinStationAction, heroPickAction, applyHeroPick, skinPrice, skinPriceText, skinMissingText, canAffordSkin })`);
 const vitamina = { id: 'forca', max: 2, cost: (level) => 15 + level * 12 };
 const idol = { id: 'idol', cost: 120 };
 
@@ -55,4 +55,25 @@ test('character select popup picks the hero with the chosen look, buying it when
   assert.deepEqual({ canicas: meta.canicas, hero: meta.hero }, { canicas: 10, hero: 'jorgito' });
   assert.equal(rules.applyHeroPick(meta, 'japa', null), 'choose');
   assert.deepEqual({ hero: meta.hero, japa: meta.equippedSkins.japa, jorgito: meta.equippedSkins.jorgito }, { hero: 'japa', japa: 'base', jorgito: 'base' });
+});
+
+test('new looks are paid in Tigritos while the original ones keep their marble price', () => {
+  const surfista = { id: 'surfista', tigritos: 30 };
+  assert.equal(`${rules.skinPrice(surfista).cur}:${rules.skinPrice(surfista).cost}`, 'tigritos:30');
+  assert.equal(`${rules.skinPrice(idol).cur}:${rules.skinPrice(idol).cost}`, 'canicas:120');
+  assert.equal(rules.skinPriceText(surfista), '🐯 30');
+  const meta = { canicas: 500, tigritos: 20, hero: 'vitao', unlockedSkins: {}, equippedSkins: {} };
+  // plenty of marbles does not buy a Tigritos look
+  assert.equal(rules.canAffordSkin(meta, surfista), false);
+  assert.equal(rules.skinMissingText(meta, surfista), '🐯 10');
+  assert.equal(rules.applySkinStation(meta, 'vitao', surfista), 'poor');
+  assert.equal(rules.applyHeroPick(meta, 'vitao', surfista), 'poor');
+  meta.tigritos = 30; // one battle royale win
+  assert.equal(rules.applyHeroPick(meta, 'vitao', surfista), 'buy');
+  assert.deepEqual({ tigritos: meta.tigritos, canicas: meta.canicas, worn: meta.equippedSkins.vitao, owned: meta.unlockedSkins.surfista }, { tigritos: 0, canicas: 500, worn: 'surfista', owned: true });
+  assert.equal(rules.applySkinStation(meta, 'vitao', surfista), 'unequip');
+  // a save from before Tigritos existed has no counter at all
+  const old = { canicas: 50, unlockedSkins: {}, equippedSkins: {} };
+  assert.equal(rules.skinStationAction(old, 'vitao', surfista), 'poor');
+  assert.equal(rules.skinMissingText(old, surfista), '🐯 30');
 });
