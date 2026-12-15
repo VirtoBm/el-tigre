@@ -115,6 +115,9 @@ function brVisionRadius(lunetas = 0) { return Math.min(BR_VISION.max, BR_VISION.
 // Nobody can dash at the start: each pair of running shoes ("tênis de corrida") on the map is one dash,
 // held up to `max` at a time (no regeneration in the match). They drop again when the hero falls.
 const BR_DASH = { max: 3, icon: '👟', name: 'Tênis de corrida' };
+// Empty-handed punch (heroes and bots): short reach and very little damage, so a rival with any weapon still wins the duel.
+// `dmg` is the base before the PvP table (BR_PVP_MULT.nada), so a punch lands for about 3 on another hero.
+const BR_PUNCH = { range: 1.8, arc: 1.9, dmg: 10, knock: 2, cd: 0.32 };
 // Chests (Baú Viking) and the Volvo supply crates are opened by hand (E / A / ✋) instead of being hit:
 // stand within `reach` of the lid, press, and the lid pops after `open` seconds with the loot around it.
 const BR_CHEST = { reach: 1.7, open: 0.55, icon: { bau: '🧰', carga: '📦' }, name: { bau: 'Baú Viking', carga: 'Carga da Volvo' } };
@@ -163,7 +166,7 @@ function brRollLoot(kind, rng, boonIds = []) {
 
 // ---------- damage between players ----------
 // Weapons were tuned against crowds of weak enemies; against another hero they are scaled so a duel lasts a few seconds.
-const BR_PVP_MULT = { bola: 0.62, pet: 0.3, controle: 0.6, luvas: 0.3, lata: 0.55, vara: 0.4, raquete: 0.6, frango: 0.95, flor: 0.6, placa: 0.55, whisky: 0.5, cast: 0.55, power: 0.6, dash: 0.6 };
+const BR_PVP_MULT = { nada: 0.3, bola: 0.62, pet: 0.3, controle: 0.6, luvas: 0.3, lata: 0.55, vara: 0.4, raquete: 0.6, frango: 0.95, flor: 0.6, placa: 0.55, whisky: 0.5, cast: 0.55, power: 0.6, dash: 0.6 };
 function brPvpDamage(base, weapon, source, rarity = 0) {
   const k = source === 'cast' ? BR_PVP_MULT.cast : source === 'dash' ? BR_PVP_MULT.dash : source === 'power' ? BR_PVP_MULT.power : BR_PVP_MULT[weapon] ?? 0.6;
   const r = source === 'attack' || source === 'special' ? (BR_RARITY[rarity] || BR_RARITY[0]).mult : 1;
