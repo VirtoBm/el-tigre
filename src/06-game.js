@@ -414,21 +414,45 @@ function collectReward(rw) {
 
 // ---------- menu controller (keyboard, mouse and gamepad) ----------
 const Menu = {
-  items: [], idx: 0, onBack: null, repeatT: 0, lockT: 0, horizontal: false,
+  items: [], idx: 0, onBack: null, repeatT: 0, lockT: 0, horizontal: false, actions: {}, bound: false,
   get active() { return !$('modal').classList.contains('hidden'); },
   open(html, { actions = {}, onBack = null, focus = 0, lock = 0, horizontal = false, cls = '' } = {}) {
-    const m = $('modal'); m.innerHTML = html; m.classList.remove('hidden', 'show'); m.classList.toggle('lobby', cls === 'lobby'); void m.offsetWidth; m.classList.add('show');
+    const m = $('modal'); this.bind(m); m.innerHTML = html; m.classList.remove('hidden', 'show'); m.classList.toggle('lobby', cls === 'lobby'); void m.offsetWidth; m.classList.add('show');
     this.onBack = onBack; this.lockT = lock; this.horizontal = horizontal; this.repeatT = 0.25; this.actions = actions;
     this.items = [...m.querySelectorAll('[data-nav]')];
-    this.items.forEach((it, i) => {
-      it.addEventListener('mouseenter', () => this.focus(i, true));
-      it.addEventListener('click', (ev) => { ev.stopPropagation(); if (it.dataset.range) return; this.focus(i); this.activate(); });
-      const bar = it.querySelector('.bar');
-      if (bar) bar.addEventListener('pointerdown', (ev) => { const r = bar.getBoundingClientRect(); setOption(it.dataset.range, (ev.clientX - r.left) / r.width); });
-    });
     this.idx = -1; this.focus(Math.min(focus, this.items.length - 1));
     AudioSys.setMuffle(true);
     mouse.left = mouse.right = false;
+  },
+  // Updates a screen that is already open without replaying its entrance animation, losing the scroll position
+  // or moving the focus: only the top-level blocks of the panel whose markup changed are swapped. Used by the
+  // multiplayer room, which is redrawn whenever anyone in the room changes something.
+  refresh(html, { actions = {}, onBack = null } = {}) {
+    const m = $('modal'); this.bind(m);
+    const tpl = document.createElement('template'); tpl.innerHTML = html.trim();
+    const panel = m.firstElementChild, next = tpl.content.firstElementChild;
+    if (!panel || !next || tpl.content.children.length !== 1 || panel.className !== next.className) return false;
+    const was = this.items[this.idx], key = was ? `${was.dataset.nav}|${was.dataset.v ?? ''}` : null;
+    const scroll = panel.scrollTop;
+    const a = [...panel.children], b = [...next.children];
+    b.forEach((nb, i) => { const ob = a[i]; if (!ob) panel.appendChild(nb); else if (ob.outerHTML !== nb.outerHTML) panel.replaceChild(nb, ob); });
+    for (let i = b.length; i < a.length; i++) a[i].remove();
+    panel.scrollTop = scroll;
+    this.actions = actions; this.onBack = onBack;
+    this.items = [...m.querySelectorAll('[data-nav]')];
+    let idx = key ? this.items.findIndex((it) => `${it.dataset.nav}|${it.dataset.v ?? ''}` === key) : -1;
+    if (idx < 0) idx = Math.min(Math.max(0, this.idx), this.items.length - 1);
+    this.items.forEach((x) => x.classList.remove('focus'));
+    this.idx = -1; if (this.items[idx]) { this.idx = idx; this.items[idx].classList.add('focus'); }
+    return true;
+  },
+  // Pointer events are delegated to the modal once, so refreshed blocks need no re-wiring.
+  bind(m) {
+    if (this.bound) return; this.bound = true;
+    const item = (ev) => { const it = ev.target.closest?.('[data-nav]'); const i = it ? this.items.indexOf(it) : -1; return i < 0 ? null : [it, i]; };
+    m.addEventListener('mouseover', (ev) => { const r = item(ev); if (r && !(ev.relatedTarget && r[0].contains(ev.relatedTarget))) this.focus(r[1], true); });
+    m.addEventListener('click', (ev) => { const r = item(ev); if (!r) return; ev.stopPropagation(); if (r[0].dataset.range) return; this.focus(r[1]); this.activate(); });
+    m.addEventListener('pointerdown', (ev) => { const bar = ev.target.closest?.('.bar'); const it = bar?.closest('[data-nav][data-range]'); if (!it) return; const r = bar.getBoundingClientRect(); setOption(it.dataset.range, (ev.clientX - r.left) / r.width); });
   },
   close() { $('modal').classList.add('hidden'); $('modal').classList.remove('lobby'); this.items = []; this.onBack = null; AudioSys.setMuffle(false); mouse.left = mouse.right = false; },
   focus(i, sound = false) {

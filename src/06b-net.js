@@ -890,7 +890,7 @@ function openLobby(force = false) {
   const mainBtn = net.host
     ? `<button class="btn" data-nav="start">${lobby.cd > 0 ? 'Começando…' : `Começar ▶${net.roster.length > 1 ? ` <small>${ready}/${net.roster.length} prontos</small>` : ''}`}</button>`
     : `<button class="btn${me.ready ? ' ok' : ''}" data-nav="ready">${me.ready ? '✅ Pronto!' : 'Marcar pronto'}</button>`;
-  Menu.open(`<div class="lb-panel">
+  const html = `<div class="lb-panel">
     <div class="lb-head"><div class="lb-code">Sala <span class="mp-code" data-nav="copy" title="Copiar o código">${net.code}</span></div><div class="lb-sub">${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · 👥 ${net.roster.length}/${max}${royale ? ` · ${BR_MODES[brModeOf(net.brMode)].icon} ${BR_MODES[brModeOf(net.brMode)].name} · personagens podem repetir` : ''}</div></div>
     <div class="lb-list">${roster}</div>
     <div class="mp-sec">Seu personagem</div><div class="mp-grid">${heroes}</div>
@@ -900,8 +900,8 @@ function openLobby(force = false) {
     <div class="mp-sec">Modo do battle royale</div><div class="mp-grid">${Object.values(BR_MODES).map((o) => `<button class="mp-c wide${brModeOf(net.brMode) === o.id ? ' on' : ''}" data-nav="mode" data-v="${o.id}"><span class="ic">${o.icon}</span>${o.name}<small>${o.desc}</small></button>`).join('')}</div>
     <div class="mp-sec">Bots no battle royale</div><div class="mp-grid">${BR_BOT_OPTIONS.map((o) => { const n = brModeOf(net.brMode) === 'duo' ? brDuoBotCount(net.roster.length, o) : brBotCount(net.roster.length, o); return `<button class="mp-c${(net.brBots ?? 'fill') === o ? ' on' : ''}" data-nav="bots" data-v="${o}"><span class="ic">🤖</span>${o === 'fill' ? `Completar ${BR_MAX_PLAYERS}<small>${n} bots</small>` : o ? `${o} bots${n !== o ? `<small>${n} nas duplas</small>` : ''}` : n ? `Sem bots<small>${n} nas duplas</small>` : 'Sem bots'}</button>`; }).join('')}</div>` : ''}
     <div class="mp-sec">Emotes</div><div class="mp-grid">${emotes}</div>
-    <div class="btns h">${mainBtn}<button class="btn alt" data-nav="hide">Esconder</button><button class="btn danger" data-nav="leave">Sair da sala</button></div>${navHelp(true)}</div>`,
-  { actions: {
+    <div class="btns h">${mainBtn}<button class="btn alt" data-nav="hide">Esconder</button><button class="btn danger" data-nav="leave">Sair da sala</button></div>${navHelp(true)}</div>`;
+  const opts = { actions: {
     hero: (el) => netPick('hero', el.dataset.v), weapon: (el) => netPick('weapon', el.dataset.v), skin: (el) => lobbySkin(el.dataset.v),
     phase: (el) => {
       if (!PHASE_BY_ID[el.dataset.v]?.br && net.roster.length > NET_MAX_PLAYERS) { AudioSys.sfx('deny'); toast(`O co-op aceita até ${NET_MAX_PLAYERS} jogadores.`, 2.4); return; }
@@ -913,6 +913,9 @@ function openLobby(force = false) {
     copy: () => netCopyCode(),
     ready: () => netPick('ready', !netMe()?.ready),
     start: netStartRun, leave, hide: () => { close(); toast('👥 A sala continua aberta: use o botão 👥 para voltar.', 2.6); },
-  }, onBack: close, focus, cls: 'lobby' });
+  }, onBack: close, focus, cls: 'lobby' };
+  // Someone else picking a hero, weapon or skin must not restart this player's screen: when the room is already
+  // on screen only the blocks that changed are redrawn (scroll and focus stay put).
+  if (!(Menu.active && $('modal').classList.contains('lobby') && $('modal').querySelector('.lb-panel .lb-list') && Menu.refresh(html, opts))) Menu.open(html, opts);
   lobbyStageSync();
 }

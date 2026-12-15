@@ -163,7 +163,7 @@ const kaiserCanEndMaterial = new THREE.MeshStandardMaterial({ color: '#b5bcc1', 
 kaiserCanEndMaterial.userData.shared = true;
 
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, baggy: false, shadowSuit: false, shirtless: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false }, o);
   // shirtless: the torso, shoulders and arms show skin and the shirt options (stripe, polo collar, tee) are skipped
   if (c.shirtless) { c.shirt = c.skin; c.stripe = c.skin; c.polo = false; c.tee = null; c.jersey = false; c.checkeredShirt = false; c.verticalStripes = null; c.rolledSleeves = false; }
   const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
@@ -267,7 +267,23 @@ function buildKid(o = {}) {
     for (const s of [-1, 1]) part('sph', shade(c.skin, 0.84), 0.06, 0.14, 0.2, s * 0.39, 0.02, -0.06, head);
   } else part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12, -0.04, head);
   if (!c.slickBack && !c.bald) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
-  if (c.bald) { /* nothing on top */ } else if (c.slickBack && c.slickShort) {
+  if (c.bald) { /* nothing on top */ } else if (c.slickBack && c.middlePart) {
+    // Straight hair parted in the middle and combed back: two halves rising beside a scalp line
+    // that runs from the forehead to the crown, strands fanning back and outward, trimmed at the nape.
+    for (const s of [-1, 1]) {
+      const half = part('sph', c.hair, 0.21, 0.13, 0.4, s * 0.18, 0.28, -0.02, head); half.rotation.set(-0.16, 0, -s * 0.1);
+      const wing = part('sph', c.hair, 0.15, 0.08, 0.16, s * 0.15, 0.3, 0.2, head); wing.rotation.set(-0.45, 0, -s * 0.2);
+      for (const [k, x] of [[0, 0.07], [1, 0.15], [2, 0.23]]) { const comb = part('box', shade(c.hair, 1.35), 0.014, 0.014, 0.22, s * x, 0.41 - k * 0.007, -0.04, head); comb.rotation.set(-0.14, -s * 0.06 * (k + 1), -s * 0.12 * k); }
+    }
+    // The parting: a scalp-coloured groove that follows the curve of the hair cap (sph 0.44 x 0.3 x 0.42 at y 0.12, z -0.04).
+    for (const z of [0.12, 0, -0.12]) {
+      const u = (z + 0.04) / 0.42, r = Math.sqrt(1 - u * u);
+      const line = part('box', shade(c.skin, 0.82), 0.026, 0.02, 0.13, 0, 0.12 + 0.3 * r - 0.006, z, head);
+      line.rotation.x = Math.atan2(0.3 * u / (0.42 * r), 1);
+    }
+    part('sph', c.hair, 0.4, 0.24, 0.2, 0, 0.02, -0.25, head);
+    for (const s of [-1, 1]) part('sph', c.hair, 0.1, 0.2, 0.2, s * 0.37, 0.04, -0.1, head);
+  } else if (c.slickBack && c.slickShort) {
     // Short-to-medium straight hair combed back: neat volume on top, trimmed at the nape.
     const top = part('sph', c.hair, 0.37, 0.15, 0.4, 0, 0.28, -0.02, head); top.rotation.x = -0.16;
     const front = part('sph', c.hair, 0.3, 0.09, 0.16, 0, 0.3, 0.2, head); front.rotation.x = -0.45;
