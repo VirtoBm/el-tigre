@@ -98,9 +98,9 @@ const VK_PATHS = [
 ];
 
 // ---------- geometry helpers ----------
-const vkGeo = { box: BOX(1, 1, 1), cyl6: CYL(1, 1, 1, 6), cyl8: CYL(1, 1, 1, 8), cone7: CONE(1, 1, 7), ico0: ICO(1, 0), ico1: ICO(1, 1), sph: SPH(1, 8, 6) };
+const vkGeo = { box: BOX(1, 1, 1), cyl6: CYL(1, 1, 1, 6), cyl8: CYL(1, 1, 1, 8), cone7: CONE(1, 1, 7), ico0: ICO(1, 0), ico1: ICO(1, 1), sph: SPH(1, 8, 6), quad: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blade: new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0) };
 for (const k in vkGeo) vkGeo[k].userData.shared = true;
-const vk = { chunks: new Map(), statics: [], halls: [], cover: null, water: null, minimap: null, ground: null, roofs: [], chests: [], lootSpots: [], trees: [] };
+const vk = { chunks: new Map(), statics: [], halls: [], cover: null, water: null, minimap: null, ground: null, roofs: [], chests: [], lootSpots: [], trees: [], lamps: [] };
 const _vkM = new THREE.Matrix4(), _vkQ = new THREE.Quaternion(), _vkE = new THREE.Euler(), _vkP = new THREE.Vector3(), _vkSc = new THREE.Vector3(), _vkC = new THREE.Color();
 let vkRand = Math.random;
 // See-through: anything above head height near the line between the hero and the camera is dithered away,
@@ -200,22 +200,34 @@ function vkHallAt(x, z) { for (const h of vk.halls) if (vkInRect(h.r, x, z, -0.3
 
 // ---------- ground painting (3D floor, minimap and full map share it) ----------
 function vkPaintGround() {
-  const CW = 2048, CH = Math.round(2048 * 750 / 869), k = CW / 869;
+  // Alta paints the layout at 3k so court lines and path edges stay crisp with the camera this close; the
+  // finer grain of the grass itself comes from the ground shader (vkGroundDetail), not from the painting.
+  const CW = settings.quality >= 2 ? 3072 : 2048, CH = Math.round(CW * 750 / 869), k = CW / 869;
   const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH;
   const ctx = cv.getContext('2d'); ctx.setTransform(k, 0, 0, k, 0, 0);
   const rng = brRng(90210);
   ctx.fillStyle = '#6f9b4a'; ctx.fillRect(0, 0, 869, 750);
-  for (let i = 0; i < 9000; i++) { ctx.fillStyle = ['#668f43', '#79a652', '#6a9446', '#82ad5a'][i % 4]; ctx.fillRect(rng() * 869, rng() * 750, 1.2 + rng() * 2.5, 1 + rng() * 2); }
+  // soft mottling: big faint patches (worn and lush lawn) and many small dabs
+  for (let i = 0; i < 260; i++) { ctx.fillStyle = i % 2 ? 'rgba(130,173,90,0.35)' : 'rgba(96,140,64,0.35)'; ctx.beginPath(); ctx.ellipse(rng() * 869, rng() * 750, 10 + rng() * 26, 6 + rng() * 16, rng() * TAU, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 0.55; for (let i = 0; i < 16000; i++) { ctx.fillStyle = ['#668f43', '#79a652', '#6a9446', '#82ad5a'][i % 4]; ctx.beginPath(); ctx.ellipse(rng() * 869, rng() * 750, 0.5 + rng() * 1.1, 0.4 + rng() * 0.8, rng() * TAU, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
   const poly = (pts, fill) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+  const outline = (pts, w, stroke) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.lineWidth = w; ctx.strokeStyle = stroke; ctx.lineJoin = 'round'; ctx.stroke(); };
   const line = (pts, w, stroke, dash = null) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.lineWidth = w; ctx.strokeStyle = stroke; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); };
   const rect = (o, fill, fn) => { ctx.save(); ctx.translate(o.px, o.py); ctx.rotate((o.rot || 0) * VK_DEG); ctx.fillStyle = fill; ctx.fillRect(-o.w / 2, -o.h / 2, o.w, o.h); if (fn) fn(o.w / 2, o.h / 2); ctx.restore(); };
   const lines = (hw, hh, col = 'rgba(255,255,255,0.85)', lw = 1.2) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.strokeRect(-hw + 3, -hh + 3, hw * 2 - 6, hh * 2 - 6); };
-  for (const f of VK_FORESTS) poly(f.pts, '#4d7537');
-  for (let i = 0; i < 2600; i++) { const x = rng() * 869, y = rng() * 750; ctx.fillStyle = '#41662f'; ctx.globalAlpha = 0.5; ctx.fillRect(x, y, 2, 2); ctx.globalAlpha = 1; }
-  for (const y of VK_YARDS) poly(y.pts, y.color);
-  // road with sidewalks and a dashed centre line
-  line(VK_ROAD, 44, '#c8c1b2'); line(VK_ROAD, 32, '#565b60'); line(VK_ROAD, 1.4, '#f2f2ee', [9, 9]);
-  for (const p of VK_PATHS) line(p.pts, p.w, '#d7ccb6');
+  for (const f of VK_FORESTS) { poly(f.pts, '#4d7537'); outline(f.pts, 3, 'rgba(70,110,50,0.6)'); }
+  for (let i = 0; i < 5000; i++) { const x = rng() * 869, y = rng() * 750; ctx.fillStyle = i % 3 ? '#41662f' : '#6b5a3a'; ctx.globalAlpha = 0.45; ctx.fillRect(x, y, 0.8 + rng() * 1.2, 0.8 + rng() * 1.2); ctx.globalAlpha = 1; }
+  for (const y of VK_YARDS) { poly(y.pts, y.color); outline(y.pts, 1.2, 'rgba(0,0,0,0.18)'); }
+  // concrete yards: expansion joints and a few oil stains
+  for (const y of VK_YARDS) { ctx.save(); ctx.beginPath(); y.pts.forEach(([x, yy], i) => (i ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy))); ctx.closePath(); ctx.clip(); ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 0.5; for (let x = 0; x < 869; x += 14) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - 240, 750); ctx.stroke(); } for (let yy = -300; yy < 750; yy += 14) { ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(869, yy + 300); ctx.stroke(); } for (let i = 0; i < 14; i++) { ctx.fillStyle = 'rgba(30,30,30,0.25)'; ctx.beginPath(); ctx.ellipse(rng() * 869, rng() * 750, 3 + rng() * 5, 2 + rng() * 3, rng() * TAU, 0, TAU); ctx.fill(); } ctx.restore(); }
+  // road with kerbs, sidewalks, a dashed centre line and a zebra crossing at the club's gate
+  line(VK_ROAD, 46, '#9a9486'); line(VK_ROAD, 43, '#c8c1b2'); line(VK_ROAD, 33, '#4b5055'); line(VK_ROAD, 32, '#565b60'); line(VK_ROAD, 1.4, '#f2f2ee', [9, 9]);
+  { ctx.save(); ctx.translate(322, 168); ctx.rotate(-22 * VK_DEG); ctx.fillStyle = 'rgba(245,245,240,0.85)'; for (let i = -3; i <= 3; i++) ctx.fillRect(i * 4 - 1.2, -15, 2.4, 30); ctx.restore(); }
+  for (const p of VK_PATHS) { line(p.pts, p.w + 1.6, '#b4a88e'); line(p.pts, p.w, '#d7ccb6'); }
+  // pavers on the paths
+  ctx.globalAlpha = 0.18; ctx.fillStyle = '#8a7d63';
+  for (const p of VK_PATHS) for (let i = 1; i < p.pts.length; i++) { const [x0, y0] = p.pts[i - 1], [x1, y1] = p.pts[i], len = Math.hypot(x1 - x0, y1 - y0); for (let t = 0; t < len; t += 2.2) { const u = t / len; ctx.fillRect(x0 + (x1 - x0) * u - 0.5 + (rng() - 0.5) * p.w * 0.8, y0 + (y1 - y0) * u - 0.5, 1, 1); } }
+  ctx.globalAlpha = 1;
   // stadium: running track, striped pitch and its lines
   rect({ ...VK_FIELD, w: VK_FIELD.w + 34, h: VK_FIELD.h + 34 }, '#a4573a', (hw, hh) => { ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 0.8; for (let i = 1; i < 4; i++) ctx.strokeRect(-hw + i * 4, -hh + i * 4, (hw - i * 4) * 2, (hh - i * 4) * 2); });
   rect(VK_FIELD, '#5ea443', (hw, hh) => {
@@ -229,8 +241,8 @@ function vkPaintGround() {
   rect(VK_VOLEI, '#e6d095', (hw, hh) => lines(hw - 4, hh - 4, 'rgba(60,40,20,0.5)'));
   rect(VK_PARQUINHO, '#c4473c');
   for (const lot of VK_LOTS) rect(lot, '#64686b', (hw, hh) => { ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.8; for (let x = -hw + 4; x < hw - 2; x += 7) { ctx.beginPath(); ctx.moveTo(x, -hh + 2); ctx.lineTo(x, -hh + 14); ctx.moveTo(x, hh - 14); ctx.lineTo(x, hh - 2); ctx.stroke(); } });
-  // the lake: muddy shore, then water
-  poly(VK_LAKE_PX(1.18), '#a8956b'); poly(VK_LAKE_PX(1.0), '#3a85a8');
+  // the lake: muddy shore with a sandy rim, then water shading darker towards the middle
+  poly(VK_LAKE_PX(1.18), '#a8956b'); poly(VK_LAKE_PX(1.08), '#c9b98a'); poly(VK_LAKE_PX(1.0), '#3a85a8'); poly(VK_LAKE_PX(0.7), '#2f6f93'); poly(VK_LAKE_PX(0.4), '#285f80');
   // floors of the halls (painted courts inside)
   for (const b of VK_BUILDINGS) {
     rect(b, b.kind === 'hall' ? b.floor : '#8d8a82', (hw, hh) => {
@@ -249,12 +261,22 @@ function VK_LAKE_PX(scale) {
 }
 
 // ---------- props ----------
-function vkTreeBroad(x, z, s = 1) {
-  const h = 2.2 * s;
-  vkAdd(vkGeo.cyl6, '#6b4a32', x, h / 2, z, 0, 0.22 * s, h, 0.22 * s);
-  const col = ['#3f7d3a', '#4a8a3c', '#376f33', '#5a933f', '#2f6b39'][Math.floor(vkRand() * 5)];
-  vkAdd(vkGeo.ico0, col, x, h + 1.1 * s, z, vkRand() * TAU, 1.9 * s, 1.5 * s, 1.9 * s);
-  vkAdd(vkGeo.ico0, col, x + 0.6 * s, h + 1.7 * s, z - 0.4 * s, vkRand() * TAU, 1.2 * s, 1.1 * s, 1.2 * s);
+// Broadleaf tree in the story-mode style: a tapered trunk with root flares and a crown of three or four
+// flattened, differently shaded clumps. Some are ipês, the flowering trees of Curitiba (yellow, pink or purple).
+function vkTreeBroad(x, z, s = 1, kind = null) {
+  const h = (2.2 + vkRand() * 0.8) * s, bark = ['#6b4a32', '#7a5a3c', '#5e4530'][Math.floor(vkRand() * 3)];
+  vkAdd(vkGeo.cyl6, bark, x, h / 2, z, vkRand() * TAU, 0.24 * s, h, 0.24 * s);
+  for (let i = 0; i < 3; i++) { const a = vkRand() * TAU; vkAdd(vkGeo.box, shade(bark, 0.9), x + Math.sin(a) * 0.3 * s, 0.14 * s, z + Math.cos(a) * 0.3 * s, a, 0.14 * s, 0.28 * s, 0.6 * s); }
+  const ipe = kind === 'ipe' || (kind !== 'plain' && vkRand() < 0.14);
+  const greens = ['#4f8a3a', '#5b9a45', '#3e7a2e', '#6aa84f', '#47843b', '#5f9c3d'];
+  const base = greens[Math.floor(vkRand() * greens.length)], n = s > 1.15 ? 4 : 3;
+  const flower = ipe ? ['#ffd166', '#ffb703', '#ff70a6', '#b56ce6'][Math.floor(vkRand() * 4)] : null;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU + (vkRand() - 0.5), rr = i ? (0.5 + vkRand() * 0.6) * s : 0, r = (1.35 + vkRand() * 0.55) * s;
+    const col = flower ? shade(flower, [0.9, 1, 1.08][i % 3]) : (i ? shade(base, [0.86, 0.93, 1.07, 1.14][Math.floor(vkRand() * 4)]) : base);
+    vkAdd(vkGeo.ico0, col, x + Math.sin(a) * rr, h + (0.4 + vkRand() * 0.8) * s, z + Math.cos(a) * rr, vkRand() * TAU, r, r * (0.58 + vkRand() * 0.16), r, vkRand() * TAU, 0, 0.03);
+  }
+  if (flower) for (let i = 0; i < 5; i++) vkAdd(vkGeo.ico0, flower, x + (vkRand() - 0.5) * 3 * s, h + (1.1 + vkRand()) * s, z + (vkRand() - 0.5) * 3 * s, vkRand() * TAU, 0.24 * s, 0.24 * s, 0.24 * s);
   vkColCircle(x, z, 0.38 * s); vkMark(x, z, 2.1 * s, VK_COVER.tree); vk.trees.push({ x, z, r: 2 * s });
 }
 // Araucária, the Paraná pine: a tall bare trunk with flat tiers of branches on top.
@@ -269,7 +291,10 @@ function vkAraucaria(x, z, s = 1) {
 function vkBush(x, z, s = 1) {
   const col = ['#3e7a35', '#4c8b3c', '#356b2f'][Math.floor(vkRand() * 3)];
   vkAdd(vkGeo.ico0, col, x, 0.55 * s, z, vkRand() * TAU, 1.1 * s, 0.85 * s, 1.1 * s);
-  vkAdd(vkGeo.ico0, col, x + 0.55 * s, 0.45 * s, z + 0.3 * s, vkRand() * TAU, 0.75 * s, 0.65 * s, 0.75 * s);
+  vkAdd(vkGeo.ico0, shade(col, 1.1), x + 0.55 * s, 0.45 * s, z + 0.3 * s, vkRand() * TAU, 0.75 * s, 0.65 * s, 0.75 * s);
+  vkAdd(vkGeo.ico0, shade(col, 0.9), x - 0.5 * s, 0.4 * s, z - 0.35 * s, vkRand() * TAU, 0.6 * s, 0.5 * s, 0.6 * s);
+  // a few bushes bloom (hibiscus and azalea, common in the club's hedges)
+  if (vkRand() < 0.45) { const fc = ['#ff4fa3', '#e0218a', '#ffd166', '#ffffff'][Math.floor(vkRand() * 4)]; for (let i = 0; i < 4; i++) vkAdd(vkGeo.ico0, fc, x + (vkRand() - 0.5) * 1.8 * s, (0.7 + vkRand() * 0.5) * s, z + (vkRand() - 0.5) * 1.4 * s, 0, 0.14 * s, 0.14 * s, 0.14 * s); }
   vkMark(x, z, 1.1 * s, VK_COVER.bush);
 }
 function vkCar(x, z, a, col) {
@@ -313,7 +338,12 @@ function vkBench(x, z, a) {
   vkBoxLocal(b, '#8b5a2b', 0, 0.45, 0, 1.8, 0.1, 0.5); vkBoxLocal(b, '#8b5a2b', 0, 0.75, -0.22, 1.8, 0.4, 0.08);
   vkColRot(x, z, 0.9, 0.3, a);
 }
-function vkLampPost(x, z) { vkAdd(vkGeo.cyl6, '#4a4e52', x, 2.6, z, 0, 0.08, 5.2, 0.08); vkAdd(vkGeo.box, '#f8f4e3', x, 5.25, z, 0, 0.5, 0.2, 0.3); vkColCircle(x, z, 0.15); }
+// Street lamp like the plaza's: dark post, a cap and a glowing lantern (the lanterns are one instanced, emissive mesh).
+function vkLampPost(x, z) {
+  vkAdd(vkGeo.cyl6, '#1f2a30', x, 1.9, z, 0, 0.1, 3.8, 0.1); vkAdd(vkGeo.cyl6, '#1f2a30', x, 3.85, z, 0, 0.25, 0.15, 0.25);
+  vkAdd(vkGeo.cone7, '#1f2a30', x, 4.55, z, Math.PI / 7, 0.32, 0.3, 0.32);
+  vk.lamps.push({ x, y: 4.15, z }); vkColCircle(x, z, 0.15);
+}
 function vkGoal(b, lx, lz, w = 3.6) {
   for (const s of [-1, 1]) { const p = vkLocal(b, lx, lz + s * w / 2); vkAdd(vkGeo.box, '#ffffff', p.x, 1.1, p.z, -b.a, 0.14, 2.2, 0.14); vkColCircle(p.x, p.z, 0.12); }
   const top = vkLocal(b, lx, lz); vkAdd(vkGeo.box, '#ffffff', top.x, 2.2, top.z, -b.a, 0.14, 0.14, w);
@@ -378,12 +408,29 @@ function vkPlayground() {
 }
 
 // ---------- buildings ----------
+// Windows along one wall: glass panes sitting just proud of the wall, with a sill, skipping the doors.
+function vkWindows(b, r, h, side, wall, holes) {
+  if (h < 3.2) return;
+  const along = side === 'n' || side === 's', half = along ? r.hw : r.hd;
+  if (half < 2.5) return;
+  const off = (side === 'n' ? -r.hd : side === 's' ? r.hd : side === 'w' ? -r.hw : r.hw) + (side === 'n' || side === 'w' ? -0.22 : 0.22);
+  const y = Math.min(h * 0.6, h - 1.2), wh = Math.min(1.1, h * 0.28), step = 3.2;
+  for (let t = -half + 1.8; t < half - 1.2; t += step) {
+    if (holes.some(([a0, a1]) => t > a0 - 0.9 && t < a1 + 0.9)) continue;
+    const lx = along ? t : off, lz = along ? off : t;
+    vkBoxLocal(b, '#9fc3d6', lx, y, lz, along ? 1.3 : 0.1, wh, along ? 0.1 : 1.3, 0, 0);
+    vkBoxLocal(b, shade(wall, 0.7), lx, y - wh / 2 - 0.05, lz, along ? 1.5 : 0.2, 0.1, along ? 0.2 : 1.5);
+  }
+}
 function vkBuilding(def, parent) {
   const r = vkRect(def), b = { x: r.x, z: r.z, a: r.a, c: r.c, s: r.s }, h = def.hgt;
   if (def.kind === 'solid') {
     vkBoxLocal(b, def.wall, 0, h / 2, 0, r.hw * 2, h, r.hd * 2);
     vkBoxLocal(b, def.roof, 0, h + 0.15, 0, r.hw * 2 + 0.5, 0.3, r.hd * 2 + 0.5);
+    vkBoxLocal(b, shade(def.roof, 0.8), 0, h + 0.3, 0, r.hw * 2 + 0.6, 0.12, 0.4); // ridge trim
     vkBoxLocal(b, shade(def.wall, 0.75), 0, 0.4, 0, r.hw * 2 + 0.05, 0.8, r.hd * 2 + 0.05);
+    for (const side of ['n', 's', 'e', 'w']) vkWindows(b, r, h, side, def.wall, []);
+    if (r.hw > 4 && r.hd > 4) for (let i = 0; i < 2 + Math.floor(r.hw * r.hd / 90); i++) { const lx = (vkRand() * 2 - 1) * (r.hw - 1.5), lz = (vkRand() * 2 - 1) * (r.hd - 1.5); vkBoxLocal(b, shade(def.roof, 0.72), lx, h + 0.5, lz, 0.9, 0.5, 0.9); } // rooftop vents
     vkColRot(r.x, r.z, r.hw, r.hd, r.a);
     return;
   }
@@ -403,8 +450,13 @@ function vkBuilding(def, parent) {
       vkBoxLocal(b, shade(def.wall, 0.75), lx, 0.45, lz, along ? len + 0.02 : T + 0.06, 0.9, along ? T + 0.06 : len + 0.02);
       const w = vkLocal(b, lx, lz); vkColRot(w.x, w.z, along ? len / 2 : T / 2, along ? T / 2 : len / 2, r.a);
     }
-    // lintels over the doors
-    for (const [a0, a1] of holes) { const mid = (a0 + a1) / 2, lx = along ? mid : off, lz = along ? off : mid; vkBoxLocal(b, def.wall, lx, h - 0.6, lz, along ? DW : T, 1.2, along ? T : DW); }
+    // lintels and door frames over the doors
+    for (const [a0, a1] of holes) {
+      const mid = (a0 + a1) / 2, lx = along ? mid : off, lz = along ? off : mid;
+      vkBoxLocal(b, def.wall, lx, h - 0.6, lz, along ? DW : T, 1.2, along ? T : DW);
+      vkBoxLocal(b, shade(def.roof, 0.85), lx, h - 1.25, lz, along ? DW + 0.5 : T + 0.16, 0.14, along ? T + 0.16 : DW + 0.5);
+    }
+    vkWindows(b, r, h, side, def.wall, holes);
   };
   for (const side of ['n', 's', 'e', 'w']) wallSide(side);
   const roofMat = new THREE.MeshStandardMaterial({ color: def.roof, flatShading: true, roughness: 0.85, transparent: true });
@@ -443,6 +495,113 @@ function vkHallInterior(def, r, b) {
   }
 }
 
+// ---------- ground cover and small life (instanced: one draw call per kind) ----------
+const VK_SKY = '#e4d3b4';
+// Fine grass grain in world space over the painted ground, so the lawn reads as grass instead of a blurred
+// picture when the camera is this close. Grass (green-dominant texels) gets blades and clumps; paving only a
+// faint grain. Cheap: two hashes per fragment, no extra textures.
+function vkGroundDetail(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vGrW;
+      float vkHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vkNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(vkHash(i), vkHash(i + vec2(1, 0)), f.x), mix(vkHash(i + vec2(0, 1)), vkHash(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        float grass = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 6.0, 0.0, 1.0);
+        vec2 w = vGrW.xz;
+        float blades = vkHash(floor(w * 9.0 + vec2(vkNoise(w * 1.7) * 3.0, 0.0)));
+        float clumps = vkNoise(w * 0.9) * 0.6 + vkNoise(w * 3.1) * 0.4;
+        float grain = vkHash(floor(w * 14.0));
+        float soft = vkNoise(w * 5.0);
+        float k = mix(1.0 + (grain - 0.5) * 0.07, (0.91 + blades * 0.1 + soft * 0.08) * (0.9 + clumps * 0.2), grass);
+        diffuseColor.rgb *= k;
+        diffuseColor.g += grass * (clumps - 0.5) * 0.05;
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'vkGround';
+  return mat;
+}
+// Three blades of grass leaning out from one root.
+function vkTuftGeometry() {
+  const pos = [];
+  for (let i = 0; i < 3; i++) {
+    const a = i * TAU / 3, c = Math.cos(a), s = Math.sin(a), lean = 0.16;
+    pos.push(c * 0.07 - s * 0.07, 0, s * 0.07 + c * 0.07, c * 0.07 + s * 0.07, 0, s * 0.07 - c * 0.07, c * lean, 0.42, s * lean);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals(); return geo;
+}
+function vkGroundCover(parent) {
+  const rng = brRng(31337);
+  const W = BR_MAP.W, D = BR_MAP.D, q = settings.quality;
+  const lawn = (x, z) => !vkBlocked(x, z, 0.25) && !(vk.water && vkInPoly(vk.water, x, z)) && !vkHallAt(x, z);
+  const inForest = (x, z) => VK_FORESTS.some((f) => vkInPoly(f._w || (f._w = vkPoly(f.pts)), x, z));
+  const place = (count, test) => { const out = []; for (let i = 0; i < count * 3 && out.length < count; i++) { const x = (rng() * 2 - 1) * (W - 1.5), z = (rng() * 2 - 1) * (D - 1.5); if (test(x, z)) out.push({ x, z }); } return out; };
+  const inst = (geo, count, cast, mat) => { const m = new THREE.InstancedMesh(geo, mat, count); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; m.userData.ownMat = true; m.instanceMatrix.setUsage(THREE.StaticDrawUsage); parent.add(m); return m; };
+  const setAt = (m, i, x, y, z, ry, s, sy, col) => { _vkM.compose(_vkP.set(x, y, z), _vkQ.setFromEuler(_vkE.set(0, ry, 0)), _vkSc.set(s, sy, s)); m.setMatrixAt(i, _vkM); m.setColorAt(i, _vkC.set(col)); };
+  // grass tufts over every lawn, thicker in the forests
+  const tufts = place(q >= 2 ? 9000 : q === 1 ? 5500 : 2800, (x, z) => lawn(x, z) && (inForest(x, z) ? rng() < 0.9 : rng() < 0.75));
+  if (tufts.length) {
+    const m = inst(vkTuftGeometry(), tufts.length, false, new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true, side: THREE.DoubleSide }));
+    const greens = ['#5c9a3d', '#6aab48', '#4f8a35', '#7cb45a', '#88b85c'];
+    tufts.forEach((t, i) => setAt(m, i, t.x, 0, t.z, rng() * TAU, 0.8 + rng() * 0.9, 0.8 + rng() * 0.9, greens[Math.floor(rng() * greens.length)]));
+  }
+  // flowers (heads tinted per instance, stems shared) on the open lawns
+  const flowers = place(q >= 2 ? 1100 : 600, (x, z) => lawn(x, z) && !inForest(x, z));
+  if (flowers.length) {
+    const stem = inst(vkGeo.blade, flowers.length, false, new THREE.MeshStandardMaterial({ color: '#4f8a35', roughness: 0.95, flatShading: true, side: THREE.DoubleSide }));
+    const head = inst(vkGeo.ico0, flowers.length, false, new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }));
+    const cols = ['#ffd166', '#ff70a6', '#ffffff', '#f4a261', '#e0218a', '#b56ce6', '#ffffff', '#ffd166'];
+    flowers.forEach((f, i) => { const s = 0.8 + rng() * 0.5; setAt(stem, i, f.x, 0, f.z, rng() * TAU, 0.05, 0.36 * s, '#ffffff'); setAt(head, i, f.x, 0.38 * s, f.z, rng() * TAU, 0.11 * s, 0.09 * s, cols[Math.floor(rng() * cols.length)]); });
+  }
+  // stones and fallen leaves under the trees (araucária needles and dry leaves are what the forest floor is made of)
+  const stones = place(q >= 2 ? 420 : 240, (x, z) => lawn(x, z) && rng() < 0.6);
+  if (stones.length) {
+    const m = inst(vkGeo.ico0, stones.length, true, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }));
+    const greys = ['#8d8a82', '#a39f95', '#75736c', '#9a948a'];
+    stones.forEach((s, i) => { const r = 0.14 + rng() * 0.26; setAt(m, i, s.x, r * 0.35, s.z, rng() * TAU, r, r * 0.55, greys[Math.floor(rng() * greys.length)]); });
+  }
+  const leaves = place(q >= 2 ? 2600 : 1200, (x, z) => lawn(x, z) && (inForest(x, z) || vk.trees.some((t) => Math.hypot(t.x - x, t.z - z) < t.r * 1.3)));
+  if (leaves.length) {
+    const m = inst(vkGeo.quad, leaves.length, false, new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }));
+    const browns = ['#9c6b3c', '#b8803f', '#7a5230', '#c99a4b', '#6f7a2e'];
+    leaves.forEach((l, i) => setAt(m, i, l.x, 0.03, l.z, rng() * TAU, 0.1 + rng() * 0.12, 1, browns[Math.floor(rng() * browns.length)]));
+  }
+  // lanterns on the lamp posts: one glowing mesh for all of them
+  if (vk.lamps.length) {
+    const m = inst(vkGeo.box, vk.lamps.length, false, new THREE.MeshStandardMaterial({ color: '#ffe08a', emissive: '#ffb703', emissiveIntensity: 0.6, roughness: 0.6, flatShading: true }));
+    vk.lamps.forEach((l, i) => setAt(m, i, l.x, l.y, l.z, 0, 0.36, 0.5, '#ffe08a'));
+  }
+}
+// Lily pads, a few blooms and reeds in the lake, and two ducks going round the middle.
+function vkLakeLife(parent, lake) {
+  const rng = brRng(5150);
+  let cx = 0, cz = 0; for (const p of lake) { cx += p.x; cz += p.z; } cx /= lake.length; cz /= lake.length;
+  for (let i = 0; i < 40; i++) {
+    const p = lake[Math.floor(rng() * lake.length)], t = 0.15 + rng() * 0.55, x = lerp(p.x, cx, t), z = lerp(p.z, cz, t);
+    if (!vkInPoly(lake, x, z)) continue;
+    const r = 0.28 + rng() * 0.3;
+    vkAdd(vkGeo.cyl8, ['#4f9d4a', '#5aa850', '#468f40'][i % 3], x, 0.08, z, rng() * TAU, r, 0.03, r, 0, 0, 0.02);
+    if (rng() < 0.4) vkAdd(vkGeo.ico0, ['#ff8fab', '#ffffff', '#ffd166'][i % 3], x + 0.1, 0.16, z, 0, 0.1, 0.1, 0.1);
+  }
+  // pebbles along the shore
+  for (let i = 0; i < 90; i++) {
+    const a = lake[i % lake.length], b = lake[(i + 1) % lake.length], t = rng(), x = lerp(a.x, b.x, t) + (rng() - 0.5) * 1.2, z = lerp(a.z, b.z, t) + (rng() - 0.5) * 1.2;
+    const r = 0.1 + rng() * 0.2; vkAdd(vkGeo.ico1, ['#9a948a', '#b3ad9f', '#7d786f'][i % 3], x, r * 0.3, z, rng() * TAU, r, r * 0.5, r);
+  }
+  for (let i = 0; i < 2; i++) {
+    const duck = new THREE.Group(); parent.add(duck);
+    mk(SPH(0.22, 8, 6), '#f7f3e3', 0, 0.18, 0, duck).scale.set(1, 0.7, 1.35);
+    mk(SPH(0.12, 8, 6), '#f7f3e3', 0, 0.36, 0.2, duck);
+    mk(CONE(0.05, 0.14, 6), '#f4a261', 0, 0.35, 0.34, duck).rotation.x = Math.PI / 2;
+    bakeStatic(duck);
+    const a0 = i * Math.PI, sp = 0.3 * (i ? -1 : 1), rx = 2.6, rz = 3.4;
+    world.animated.push((tm) => { const a = a0 + tm * sp; duck.position.set(cx + Math.cos(a) * rx, 0.05 + Math.sin(tm * 3 + i) * 0.03, cz + Math.sin(a) * rz); duck.rotation.y = -a + (sp > 0 ? 0 : Math.PI); });
+  }
+}
+
 // ---------- the whole map ----------
 function buildVikingMap() {
   // The map must come out identical on every machine: props and trees roll from a fixed seed.
@@ -452,14 +611,15 @@ function buildVikingMap() {
 }
 function buildVikingMapNow() {
   clearWorld();
-  vk.halls = []; vk.statics = []; vk.trees = []; vk.chests = []; vk.lootSpots = [];
+  vk.halls = []; vk.statics = []; vk.trees = []; vk.chests = []; vk.lootSpots = []; vk.lamps = [];
   vkCoverInit();
   setRoomSize(BR_MAP.W, BR_MAP.D);
   const g = world.group;
-  scene.background.set('#c9d3d8'); scene.fog.color.set('#c9d3d8'); scene.fog._fit = 0;
+  // a Curitiba afternoon: warm hazy sky like the plaza's, a touch cooler
+  scene.background.set(VK_SKY); scene.fog.color.set(VK_SKY); scene.fog._fit = 0;
   // ground: the painted satellite layout, plus a wide surround beyond the fences
   const ground = vk.ground || (vk.ground = vkPaintGround());
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(869 * VK_S, 750 * VK_S).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: ground.tex, roughness: 0.95 }));
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(869 * VK_S, 750 * VK_S).rotateX(-Math.PI / 2), vkGroundDetail(new THREE.MeshStandardMaterial({ map: ground.tex, roughness: 0.95 })));
   plane.receiveShadow = true; plane.material.userData.ownMat = true; g.add(plane);
   mk(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), '#59713f', 0, -0.05, 0, g, false);
   // outer fence
@@ -515,7 +675,9 @@ function buildVikingMapNow() {
   // forests (araucárias and broadleaf trees), tree lines and bushes
   for (const f of VK_FORESTS) vkFillForest(vkPoly(f.pts), f.dens);
   vkScatterTrees();
+  vkLakeLife(g, lake);
   vkFlush(g);
+  vkGroundCover(g);
   buildColliderGrid(vk.statics, BR_MAP.W, BR_MAP.D);
   vkPlaceChestsAndLoot();
   vkBuildMinimap();
