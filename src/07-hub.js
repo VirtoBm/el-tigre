@@ -288,8 +288,7 @@ function wardrobeHtml(near) {
   if (!skin) return `<span class="ic">👕</span><b>Arara de Fantasias</b><div class="st-desc">${name} ainda não tem fantasias.</div>`;
   const unlocked = meta.unlockedSkins[skin.id], equipped = meta.equippedSkins[meta.hero] === skin.id;
   const action = unlocked ? keyHint(equipped ? 'tirar fantasia' : 'vestir') : `${keyHint('desbloquear')} <span class="price ${canAffordSkin(meta, skin) ? '' : 'poor'}">${skinPriceText(skin)}</span>`;
-  const desc = skin.power ? `Especial: ${skin.power}.` : 'Só muda o visual: o poder continua o mesmo.';
-  return `<span class="ic">${skin.icon}</span><b>${skin.name}</b> <small>(${name})</small><div class="st-desc">${desc}</div>${action}${equipped ? ' <span class="pill">VESTIDA</span>' : ''}`;
+  return `<span class="ic">${skin.icon}</span><b>${skin.name}</b> <small>(${name})</small><div class="st-desc">Especial: ${skin.power}.</div>${action}${equipped ? ' <span class="pill">VESTIDA</span>' : ''}`;
 }
 function useWardrobe() {
   const skin = currentSkin(), action = applySkinStation(meta, meta.hero, skin);

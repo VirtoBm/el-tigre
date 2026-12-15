@@ -57,7 +57,7 @@ test('character select popup picks the hero with the chosen look, buying it when
   assert.deepEqual({ hero: meta.hero, japa: meta.equippedSkins.japa, jorgito: meta.equippedSkins.jorgito }, { hero: 'japa', japa: 'base', jorgito: 'base' });
 });
 
-test('new looks are paid in Tigritos while the original ones keep their marble price', () => {
+test('looks priced in Tigritos are paid in Tigritos, never in marbles', () => {
   const surfista = { id: 'surfista', tigritos: 30 };
   assert.equal(`${rules.skinPrice(surfista).cur}:${rules.skinPrice(surfista).cost}`, 'tigritos:30');
   assert.equal(`${rules.skinPrice(idol).cur}:${rules.skinPrice(idol).cost}`, 'canicas:120');
