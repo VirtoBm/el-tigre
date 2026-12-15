@@ -27,6 +27,9 @@ const br = {
   // vision: how many spyglasses this hero holds; the camera starts close and pulls back with each one (BR_VISION).
   // camK is the smoothed zoom factor (1 = the normal camera distance, reached with every spyglass)
   vision: 0, camK: 1,
+  // solo or duos (BR_MODES): `teams` is the same on every machine (brMakeTeams from the seed); `wantMode` is the
+  // choice made on the hub pad for a match against bots (a room takes the host's net.brMode).
+  mode: 'solo', teams: [], wantMode: 'solo',
 };
 function brResetStatus() { br.st = { burn: 0, burnDps: 0, burnTick: 0, poison: 0, poisonDps: 0, poisonTick: 0, shock: 0, shockDps: 0, shockTick: 0, slow: 0, slowAmt: 0, stun: 0, immune: 0 }; }
 brResetStatus();
@@ -38,7 +41,19 @@ function brPhaseAt(t) { return t < BR_DROP_PICK ? 'pick' : t < BR_ZONE_T0 ? 'fal
 function brFallY(t) { const k = clamp((t - BR_DROP_PICK) / BR_DROP_FALL, 0, 1); return BR_FALL_H * Math.pow(1 - k, 1.15); }
 function brInputBlocked() { return br.active && (br.phase !== 'live' || br.st.stun > 0); }
 // On the winner screen the champion (and nobody else) may keep playing their hero's emote.
-function brWinnerCanEmote() { return br.active && br.phase === 'over' && br.endShown && !!br.winner && br.winner.w === brMyKey(); }
+function brWinnerCanEmote() { return br.active && br.phase === 'over' && br.endShown && !!br.winner && (br.winner.w === brMyKey() || (brIWon() && LOCAL_PLAYER.alive)); }
+// ---------- teams (solo = teams of one, duos = pairs) ----------
+function brDuo() { return br.mode === 'duo'; }
+function brTeamOf(key) { return brTeamIndex(br.teams, key); }
+function brSameTeam(a, b) { if (!a || !b || a === b || !brDuo()) return false; const t = brTeamOf(a); return t >= 0 && t === brTeamOf(b); }
+function brMateKey() { return brDuo() ? brMateOf(br.teams, brMyKey()) : null; }
+function brMate() { return brFighterObject(brMateKey()); }
+// The fighter key of anything that can be hit or seen: the local hero, a rival's avatar, a stand-in or a bot.
+function brKeyOf(o) { return !o ? null : o === LOCAL_PLAYER ? brMyKey() : o.proxy ? 'p:' + o.av.id : o.remote ? 'p:' + o.id : o.brKey || null; }
+function brKeyName(key) { const f = br.fighters.get(key); return f ? f.name : key === brMyKey() ? brMyName() : brFighterObject(key)?.name || brFighterObject(key)?.brName || 'sua dupla'; }
+function brKeyAlive(key) { return !!br.fighters.get(key)?.alive; }
+function brMateName() { return brKeyName(brMateKey()); }
+function brIWon() { const w = br.winner; return !!w && (w.w === brMyKey() || (Array.isArray(w.team) && w.team.includes(brMyKey()))); }
 function brSpeedMult() {
   let k = br.st.slow > 0 ? 1 - br.st.slowAmt : 1;
   if (vkCoverAt(LOCAL_PLAYER.pos.x, LOCAL_PLAYER.pos.z) & VK_COVER.water) k *= 0.6;
@@ -57,6 +72,7 @@ function brStart() {
     nextItemId: 10000, nearItem: null, nearChest: null, win: null, promptKey: '', sendT: 0, lastHit: null, lastAtk: -9, hidden: false, mapOpen: false, endShown: false, deathShown: false,
     winner: null, zoneTick: 0.5, prevHeroT: 0, feed: [], spectate: null, deathLine: '', hudT: 0, mapT: 0, frostK: 0, supplies: [], supplyDone: 0,
     subjectHall: null, itemT: 0, startedAt: game.time, botOption: room ? net.brBots ?? 'fill' : 'fill', topN: {}, cheerT: 0, vision: 0, camK: brVisionRadius(0) / BR_VISION.max,
+    mode: brModeOf(room ? net.brMode : br.wantMode), teams: [], mateT: 0,
   });
   brResetStatus();
   br.items.clear(); br.pending.clear(); br.proxies.clear(); br.fighters.clear(); br.bots.clear(); br.out.clear(); br.powerDealt.clear(); br.umbrellas.clear();
@@ -74,29 +90,31 @@ function brStart() {
   brBuildZoneMeshes();
   // Who is in the match: the people in the room (or just you) plus bots.
   br.humans = room ? net.roster.length : 1;
-  br.botCount = Math.max(brBotCount(br.humans, br.botOption), 2 - br.humans);
+  br.botCount = brDuo() ? brDuoBotCount(br.humans, br.botOption) : Math.max(brBotCount(br.humans, br.botOption), 2 - br.humans);
   br.total = br.humans + br.botCount; br.alive = br.total;
-  if (brAuthority()) {
-    if (room) for (const r of net.roster) br.fighters.set('p:' + r.id, { key: 'p:' + r.id, name: r.name, alive: true });
-    else br.fighters.set('p:me', { key: 'p:me', name: 'Você', alive: true });
-    brPlanBots();
-  }
-  // Landing: everyone is dealt a random spot spread over the map (seeded, same on every machine); the map opens
-  // for a moment to show it.
-  br.spawnSpots = brSpawnSpots(br.seed, br.total);
-  const mine = br.spawnSpots[Math.max(0, room ? net.roster.findIndex((r) => r.id === netMe()?.id) : 0)] || br.spawnSpots[0];
+  // The roster (names, keys, bots' looks) is rolled from the seed, so every machine knows who is who and who is
+  // paired with whom; the authority alone acts on it (eliminations, the winner).
+  if (room) for (const r of net.roster) br.fighters.set('p:' + r.id, { key: 'p:' + r.id, name: r.name, alive: true });
+  else br.fighters.set('p:me', { key: 'p:me', name: 'Você', alive: true });
+  brPlanBots();
+  br.teams = brMakeTeams(br.seed, [...br.fighters.keys()], br.mode);
+  // Landing: every team is dealt a random spot spread over the map (seeded, same on every machine), partners land
+  // together; the map opens for a moment to show it.
+  br.spawnSpots = brSpawnSpots(br.seed, br.teams.length);
+  const mine = br.spawnSpots[Math.max(0, brTeamOf(brMyKey()))] || br.spawnSpots[0];
   br.land = { x: mine.x, z: mine.z };
   p.pos.set(br.land.x, 0, br.land.z); p.vel.set(0, 0, 0); p.root.visible = false;
   brOpenMap(true);
   AudioSys.sfx('warp');
-  showBanner('🪂 Battle Royale Viking', `${br.total} na Associação Viking · o último de pé vence`, 3);
+  if (brDuo()) showBanner('🤝 Battle Royale em Duplas', `${br.teams.length} duplas na Associação Viking · sua dupla: ${netEsc(brMateName())}`, 3.2);
+  else showBanner('🪂 Battle Royale Viking', `${br.total} na Associação Viking · o último de pé vence`, 3);
 }
 function brStop() {
   if (!br.active && !br.meshes) return;
   br.active = false; br.phase = 'off';
   brHideWin();
   for (const it of br.items.values()) brDisposeItem(it);
-  br.items.clear(); br.pending.clear(); br.proxies.clear(); br.bots.clear(); br.fighters.clear(); br.out.clear();
+  br.items.clear(); br.pending.clear(); br.proxies.clear(); br.bots.clear(); br.fighters.clear(); br.out.clear(); br.teams = [];
   for (const [root, m] of br.umbrellas) root.remove(m); br.umbrellas.clear();
   for (const s of br.supplies) if (s.mesh) { scene.remove(s.mesh); disposeOwn(s.mesh); }
   br.supplies = [];
@@ -223,6 +241,9 @@ function brZoneAnnounce() {
 // ---------- hits on rival heroes (shooter's side) ----------
 // Damage to an enemy flagged `br` passes here first (from damageEnemy). Returns what is left to apply.
 function brOnDamage(e, dmg, cls) {
+  // partners never hurt each other (whoever threw the blow: this hero, a guest's hero relayed here, or a bot)
+  const by = brHitBy || (net.applying && net.origin ? 'p:' + net.origin : brMyKey());
+  if (brSameTeam(by, brKeyOf(e))) return 0;
   if (heroPowerHit && !net.applying) {
     const done = br.powerDealt.get(e) || 0;
     dmg = Math.min(dmg, BR_POWER_HIT, BR_POWER_TOTAL - done);
@@ -274,7 +295,7 @@ function brCollectProxyFx() {
   for (const [id, e] of br.proxies) {
     const av = net.avatars.get(id); if (!av) continue;
     const st = e.st; let h = null;
-    if (!e.spawning) {
+    if (!e.spawning && !brSameTeam(brMyKey(), 'p:' + id)) {
       for (const k of BR_ST_KEYS) if (st[k] > 0) { h ||= brOut(id); h.st ||= {}; h.st[k] = Math.max(h.st[k] || 0, st[k]); }
       if (h && h.st) { if (st.slowAmt) h.st.slowAmt = Math.max(h.st.slowAmt || 0, st.slowAmt); if (st.burnDps) h.st.burnDps = Math.max(h.st.burnDps || 0, st.burnDps); if (st.poisonDps) h.st.poisonDps = Math.max(h.st.poisonDps || 0, st.poisonDps); if (st.shockDps) h.st.shockDps = Math.max(h.st.shockDps || 0, st.shockDps); }
       if (Math.abs(e.kb.x) + Math.abs(e.kb.z) > 1e-3) { h ||= brOut(id); h.kb[0] += e.kb.x; h.kb[1] += e.kb.z; }
@@ -305,6 +326,7 @@ function brTakeHit(h) {
   const p = LOCAL_PLAYER;
   if (!br.active || br.phase !== 'live' || !p.alive || game.state !== 'play' || !h) return false;
   const zone = !!h.zone, dot = !!h.dot;
+  if (!zone && !dot && brSameTeam(h.k, brMyKey())) return false;
   if (!zone && !dot && (p.dashT > 0 || p.jumpT > 0 || p.invuln > 0)) {
     if (h.d > 0) netQuietly(() => floatText(p.pos.x, 2.5, p.pos.z, 'esquivou!', 'info'));
     return false;
@@ -375,11 +397,11 @@ function brLocalDown(killerKey, icon) {
 // ---------- eliminations and the winner (authority) ----------
 function brOnFighterDown(vKey, kKey, icon, drop, x, z) {
   const f = br.fighters.get(vKey); if (!f || !f.alive || br.winner) return;
-  const aliveBefore = [...br.fighters.values()].filter((q) => q.alive).length;
+  const aliveBefore = [...br.fighters.values()].filter((q) => q.alive).length, teamsBefore = brTeamsAlive(br.teams, br.fighters.values()).size;
   f.alive = false;
   const killer = kKey && kKey !== vKey && kKey !== 'zone' && kKey !== 'left' ? br.fighters.get(kKey) : null;
   const line = brFeedLine(netEsc(f.name), kKey === 'zone' || kKey === 'left' ? kKey : killer ? netEsc(killer.name) : null, icon);
-  const msg = { t: 'bf', v: vKey, vn: f.name, k: killer ? kKey : kKey === 'zone' ? 'zone' : '', line, pl: brPlacement(aliveBefore), n: aliveBefore - 1 };
+  const msg = { t: 'bf', v: vKey, vn: f.name, k: killer ? kKey : kKey === 'zone' ? 'zone' : '', line, pl: brPlacement(teamsBefore), n: aliveBefore - 1 };
   if (net.inRun) netBroadcast(msg);
   brApplyDown(msg);
   if (drop) {
@@ -391,23 +413,32 @@ function brOnFighterDown(vKey, kKey, icon, drop, x, z) {
     loot.push({ k: 'h', h: Math.random() < 0.3 ? 'pastel' : 'pinhao' });
     brSpawnItems(loot, x, z);
   }
-  // the last one standing wins right away (nothing can take it from them after that)
-  if (aliveBefore - 1 <= 1) brDeclareWinner();
+  // the last one (or last pair) standing wins right away (nothing can take it from them after that)
+  if (brTeamsAlive(br.teams, br.fighters.values()).size <= 1) brDeclareWinner();
 }
 // On every machine: the kill feed, the count, and this player's own fall or kill.
 function brApplyDown(m) {
   br.alive = m.n;
+  const fv = br.fighters.get(m.v); if (fv) fv.alive = false;
   brFeed(m.line);
   if (m.k === brMyKey() && m.v !== brMyKey()) {
     br.kills++;
     AudioSys.sfx('crit'); netQuietly(() => floatText(LOCAL_PLAYER.pos.x, 3.2, LOCAL_PLAYER.pos.z, '💀 ELIMINOU!', 'crit'));
     toast(`💀 Você eliminou ${netEsc(m.vn || 'um rival')}! Restam ${m.n}.`, 2.2);
   }
+  const mateKey = brMateKey();
   if (m.v === brMyKey()) {
     br.placement = m.pl; br.deathLine = m.line;
     if (LOCAL_PLAYER.alive) { LOCAL_PLAYER.alive = false; LOCAL_PLAYER.hp = 0; }
-    br.spectate = m.k && m.k !== 'zone' ? brFighterObject(m.k) : null;
-    setTimeout(() => { if (br.active && !br.winner) brShowDeath(); }, 1700);
+    // in duos a fallen hero watches their partner while the pair is still in the match
+    const mateUp = mateKey && brKeyAlive(mateKey);
+    br.spectate = mateUp ? brMate() : m.k && m.k !== 'zone' ? brFighterObject(m.k) : null;
+    if (mateUp) setTimeout(() => { if (br.active && !br.winner && !LOCAL_PLAYER.alive) toast(`🤝 ${netEsc(brMateName())} ainda está de pé: torça pela dupla! ${glyph('use')} troca de jogador`, 3.2); }, 1500);
+    else setTimeout(() => { if (br.active && !br.winner) brShowDeath(); }, 1700);
+  } else if (mateKey && m.v === mateKey) {
+    brFeed(`🤝 Sua dupla ${netEsc(m.vn || brMateName())} caiu`);
+    if (!LOCAL_PLAYER.alive) { br.placement = m.pl; setTimeout(() => { if (br.active && !br.winner) brShowDeath(); }, 1700); }
+    else toast(`🤝 ${netEsc(m.vn || brMateName())} caiu: agora é com você!`, 2.6);
   }
   // a fallen bot or hero stops being a target and loses its tag
   const b = br.bots.get(m.v); if (b && b.tag) { removeLabel(b.tag); b.tag = null; }
@@ -415,24 +446,27 @@ function brApplyDown(m) {
 function brDeclareWinner() {
   if (br.winner) return;
   const alive = [...br.fighters.values()].filter((f) => f.alive);
-  const w = alive.length === 1 ? alive[0] : null;
-  const msg = { t: 'bw', w: w ? w.key : '', name: w ? w.name : '' };
+  const ti = alive.length ? brTeamOf(alive[0].key) : -1;
+  const w = alive.length && alive.every((f) => brTeamOf(f.key) === ti) ? alive[0] : null;
+  const team = w && brDuo() ? br.teams[ti] : null;
+  const msg = { t: 'bw', w: w ? w.key : '', name: w ? w.name : '', team, names: team ? team.map((k) => br.fighters.get(k)?.name || '') : null };
   if (net.inRun) netBroadcast(msg);
   brApplyWin(msg);
 }
 // The winner's Tigritos (the game's coin, spent on new looks in the hub). Saved right away: closing the tab after
 // the crown still keeps them.
 function brAwardWin() {
-  const earned = brTigritosFor(true); if (!earned) return;
+  const earned = brTigritosFor(true, br.mode); if (!earned) return;
   meta.tigritos = (meta.tigritos || 0) + earned; saveMeta();
-  setTimeout(() => { if (br.active) toast(`🐯 +${earned} Tigritos! Troque por fantasias novas no pátio.`, 3); }, 1200);
+  setTimeout(() => { if (br.active) toast(`🐯 +${earned} Tigritos${brDuo() ? ' (a dupla dividiu o prêmio)' : ''}! Troque por fantasias novas no pátio.`, 3); }, 1200);
 }
 function brApplyWin(m) {
   if (br.winner) return;
   br.winner = m; br.phase = 'over';
-  const won = m.w === brMyKey();
-  if (won) { br.placement = 1; brFeed(`👑 ${netEsc(m.name)} venceu!`); brAwardWin(); }
-  showBanner(won ? '👑 VOCÊ VENCEU!' : `👑 ${netEsc(m.name || 'Ninguém')} venceu`, won ? 'Último de pé na Associação Viking!' : 'Fim de partida', 2.6);
+  const won = brIWon(), duo = Array.isArray(m.team) && m.team.length > 1, names = duo ? m.names.map(netEsc).join(' e ') : netEsc(m.name || 'Ninguém');
+  if (won) { br.placement = 1; brFeed(duo ? `👑 ${names} venceram!` : `👑 ${netEsc(m.name)} venceu!`); brAwardWin(); }
+  showBanner(won ? (duo ? '👑 SUA DUPLA VENCEU!' : '👑 VOCÊ VENCEU!') : `👑 ${names} ${duo ? 'venceram' : 'venceu'}`,
+    won ? (duo ? `Você e ${netEsc(brMateName())}: a última dupla de pé!` : 'Último de pé na Associação Viking!') : 'Fim de partida', 2.6);
   AudioSys.sfx(won ? 'win' : 'clear');
   // confetti over whoever is left standing (the camera is on them)
   const w = brFighterObject(m.w);
@@ -820,7 +854,7 @@ function brFrame(dt) {
     const stale = !s || game.time - av.sT > 0.8;
     if (!av.alive) av.brDeadT ??= game.time; else av.brDeadT = undefined;
     const gone = stale || (!av.alive && game.time - av.brDeadT > 3) || (br.phase === 'pick');
-    if (gone || (av.alive && brHiddenFrom(av.pos.x, av.pos.z, av.brAtkT || -9))) av.root.visible = false;
+    if (gone || (av.alive && !brSameTeam(brMyKey(), 'p:' + av.id) && brHiddenFrom(av.pos.x, av.pos.z, av.brAtkT || -9))) av.root.visible = false;
     if (av.label) av.label.visible = av.root.visible && !brHallHides(av.pos.x, av.pos.z);
     brUmbrella(av.root, br.phase === 'fall' && av.root.visible && (s?.y || 0) > 0.4);
   }
@@ -828,14 +862,15 @@ function brFrame(dt) {
   for (const e of br.bots.values()) {
     if (e.dead) { if (e.tag) { removeLabel(e.tag); e.tag = null; } brUmbrella(e.root, false); continue; }
     if (e.windup) e.brAtkT = game.time;
-    const show = !e.netFar && br.phase !== 'pick' && !brHiddenFrom(e.pos.x, e.pos.z, e.brAtkT || -9);
+    const mate = brSameTeam(brMyKey(), e.brKey);
+    const show = !e.netFar && br.phase !== 'pick' && (mate || !brHiddenFrom(e.pos.x, e.pos.z, e.brAtkT || -9));
     e.root.visible = show;
     brUmbrella(e.root, show && e.yOff > 0.4);
-    if (!e.tag || !worldLabels.includes(e.tag)) { e.tag = makeLabel('', e.pos.x, 2.6, e.pos.z); e.tag.el.classList.add('mp-tag', 'br-bot'); e.tagKey = ''; }
+    if (!e.tag || !worldLabels.includes(e.tag)) { e.tag = makeLabel('', e.pos.x, 2.6, e.pos.z); e.tag.el.classList.add('mp-tag', 'br-bot'); if (mate) e.tag.el.classList.add('br-mate'); e.tagKey = ''; }
     e.tag.x = e.pos.x; e.tag.z = e.pos.z; e.tag.y = 2.5 + e.yOff;
     e.tag.visible = show && !brHallHides(e.pos.x, e.pos.z) && brNear(e, 30);
     const k = clamp(e.hp / (e.maxHp || BR_HP), 0, 1), key = Math.round(k * 20) + (e.brR | 0) * 100;
-    if (key !== e.tagKey) { e.tagKey = key; e.tag.el.innerHTML = `<b>${netEsc(e.brName || 'Bot')}</b><i><u style="width:${Math.round(k * 100)}%"></u></i>`; }
+    if (key !== e.tagKey) { e.tagKey = key; e.tag.el.innerHTML = `<b>${mate ? '🤝 ' : ''}${netEsc(e.brName || 'Bot')}</b><i><u style="width:${Math.round(k * 100)}%"></u></i>`; }
   }
   brUmbrella(p.root, br.phase === 'fall' && p.root.visible);
   // items: bob, spin, pop in; only drawn near the camera
@@ -945,7 +980,13 @@ function brHud(dt) {
   // outside the circle: an arrow towards the safe zone (screen up is north) and how far it is
   let outHtml = '';
   if (out) { const dx = z.x - p.pos.x, dz = z.z - p.pos.z, deg = Math.round(Math.atan2(dx, -dz) * 180 / Math.PI / 5) * 5; outHtml = `⚠️ FORA DO CÍRCULO <i class="arr" style="transform:rotate(${deg}deg)">⬆</i> ${Math.max(1, Math.round(Math.hypot(dx, dz) - z.r))}m · `; }
-  const html = `<span>👥 ${br.alive}</span><span>💀 ${br.kills}</span><span class="${out ? 'out' : ''}">${outHtml}${zt}</span>${br.hidden ? '<span class="hid">🌿 escondido</span>' : ''}${!p.alive && br.phase !== 'over' ? `<span>👀 ${netEsc(brSubjectName())}</span>` : ''}`;
+  let mateHtml = '';
+  if (brDuo()) {
+    const mk = brMateKey(), mo = brMate(), up = brKeyAlive(mk);
+    const hp = !up ? '💀' : mo && typeof mo.hp === 'number' ? `❤️ ${Math.max(0, Math.round(mo.hp))}` : '…';
+    mateHtml = `<span class="mate${up ? '' : ' down'}">🤝 ${netEsc(brKeyName(mk))} ${hp}</span>`;
+  }
+  const html = `${mateHtml}<span>${brDuo() ? '🤝' : '👥'} ${br.alive}</span><span>💀 ${br.kills}</span><span class="${out ? 'out' : ''}">${outHtml}${zt}</span>${br.hidden ? '<span class="hid">🌿 escondido</span>' : ''}${!p.alive && br.phase !== 'over' ? `<span>👀 ${netEsc(brSubjectName())}</span>` : ''}`;
   if (p.alive && br.phase === 'live') for (const n of [10, 5, 3]) if (br.alive <= n && br.total > n && !br.topN[n]) {
     br.topN[n] = true;
     netQuietly(() => showBanner(`🔝 TOP ${n}!`, br.alive > 2 ? `Faltam ${br.alive - 1} rivais` : 'Só mais um rival!', 1.8)); AudioSys.sfx('whistle');
@@ -998,8 +1039,16 @@ function brDrawMap(cv, big) {
     const [x, y] = brMapPx(br.land.x, br.land.z, cv), pulse = 1 + Math.sin(game.time * 6) * 0.15;
     ctx.fillStyle = 'rgba(255,209,102,0.35)'; ctx.beginPath(); ctx.arc(x, y, (big ? 26 : 10) * pulse, 0, TAU); ctx.fill();
     ctx.font = `${big ? 30 : 14}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('🪂', x, y + (big ? 10 : 5));
-    if (big) { ctx.font = 'bold 16px system-ui, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffd166'; const t = 'Você pousa em ' + vkPlaceName(br.land.x, br.land.z); ctx.strokeText(t, x, y - 30); ctx.fillText(t, x, y - 30); }
+    if (big) { ctx.font = 'bold 16px system-ui, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffd166'; const t = (brDuo() ? `Você e ${brMateName()} pousam em ` : 'Você pousa em ') + vkPlaceName(br.land.x, br.land.z); ctx.strokeText(t, x, y - 30); ctx.fillText(t, x, y - 30); }
     return;
+  }
+  // the partner (duos) as a green dot with their name
+  const mate = brDuo() ? brMate() : null;
+  if (mate && mate.pos && brKeyAlive(brMateKey()) && mate !== netCameraSubject()) {
+    const [mx, my] = brMapPx(mate.pos.x, mate.pos.z, cv), mr = big ? 9 : 4.5;
+    ctx.fillStyle = '#7bf1a8'; ctx.strokeStyle = '#1b4332'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fill(); ctx.stroke();
+    if (big) { ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = '#7bf1a8'; const t = '🤝 ' + brMateName(); ctx.strokeText(t, mx, my - 14); ctx.fillText(t, mx, my - 14); }
   }
   // this hero (or the one being watched) as an arrow
   const s = netCameraSubject(), [x, y] = brMapPx(s.pos.x, s.pos.z, cv), a = s.face ?? 0, r = big ? 13 : 6;
@@ -1011,7 +1060,7 @@ function brDrawMap(cv, big) {
 function brOpenMap(pick = false) {
   br.mapOpen = true;
   const el = $('brMap'); el.classList.remove('hidden'); el.classList.toggle('pick', pick);
-  $('brMapHd').innerHTML = pick ? `🪂 <b>Pouso sorteado</b> — você cai em <b>${vkPlaceName(br.land.x, br.land.z)}</b>, espalhados pelo mapa` : '🗺️ Associação Viking · <b>Tab</b> / <b>Select</b> / toque para fechar';
+  $('brMapHd').innerHTML = pick ? (brDuo() ? `🤝 <b>Dupla sorteada: ${netEsc(brMateName())}</b> — vocês caem juntos em <b>${vkPlaceName(br.land.x, br.land.z)}</b>` : `🪂 <b>Pouso sorteado</b> — você cai em <b>${vkPlaceName(br.land.x, br.land.z)}</b>, espalhados pelo mapa`) : '🗺️ Associação Viking · <b>Tab</b> / <b>Select</b> / toque para fechar';
   brDrawMap($('brMapCv'), true);
 }
 function brCloseMap() { br.mapOpen = false; $('brMap').classList.add('hidden'); }
@@ -1031,7 +1080,8 @@ function brShowDeath() {
   br.deathShown = true;
   const room = net.inRun, alive = brTimeText(Math.max(0, br.diedAt - BR_ZONE_T0));
   const buttons = `<button class="btn" data-nav="watch">👀 Assistir</button>${room ? '<button class="btn danger" data-nav="leave">Sair da sala</button>' : '<button class="btn alt" data-nav="again">Jogar de novo</button><button class="btn alt" data-nav="hub">Voltar ao pátio</button>'}`;
-  Menu.open(`<h1>💀 ${br.placement}º de ${br.total}</h1><h3>${br.deathLine}</h3>
+  const place = brDuo() ? `${br.placement}ª dupla de ${br.teams.length}` : `${br.placement}º de ${br.total}`;
+  Menu.open(`<h1>💀 ${place}</h1><h3>${br.deathLine}</h3>
     <div class="stats"><span>Eliminações</span><b>${br.kills}</b><span>Tempo de pé</span><b>${alive}</b><span>Ainda de pé</span><b>${br.alive}</b></div>
     <div class="btns h">${buttons}</div>${navHelp(true, false)}`,
   { actions: { watch: () => { Menu.close(); br.spectate = brCameraSubject(); toast('👀 Assistindo — E / A / ✋ troca de jogador', 2.6); }, leave: () => netLeave(), again: () => startRun('viking'), hub: () => openHub(true) }, lock: 0.6, horizontal: true });
@@ -1039,7 +1089,7 @@ function brShowDeath() {
 function brShowEnd() {
   if (br.endShown || !br.active) return;
   br.endShown = true;
-  const won = !!br.winner && br.winner.w === brMyKey(), pl = won ? 1 : br.placement || 2;
+  const won = brIWon(), pl = won ? 1 : br.placement || 2, duo = brDuo();
   const earned = br.kills * 2 + Math.max(0, br.total + 1 - pl) + (won ? 40 : 0);
   meta.canicas += earned; game.canicasRun = earned;
   const first = won && !meta.cleared.viking;
@@ -1054,13 +1104,17 @@ function brShowEnd() {
   brCloseMap();
   const heroName = heroDisplayName(LOCAL_PLAYER.hero), winner = br.winner && br.winner.name ? netEsc(br.winner.name) : 'ninguém';
   const wHero = w === LOCAL_PLAYER ? LOCAL_PLAYER.hero : w ? w.hero || w.brHero : null;
-  const title = won ? 'VOCÊ VENCEU!' : `${winner} venceu`;
-  const sub = won ? `${heroName} é o último de pé na Associação Viking!` : `${wHero ? `${HERO_POWER_ICON[wHero] || ''} ${heroDisplayName(wHero)} · ` : ''}${heroName} ficou em ${pl}º de ${br.total}`;
-  const stats = [['Colocação', `${pl}º de ${br.total}`], ['Eliminações', br.kills], ['Tempo de partida', brTimeText(Math.max(0, br.t - BR_ZONE_T0))], ['Arma final', `${WEAPONS[LOCAL_PLAYER.weapon].icon} ${BR_RARITY[br.rarity].name}`], ['Bolinhas de gude', `🔮 +${earned}`]];
-  // Tigritos (the game's coin) are awarded in brApplyWin (brAwardWin); the screen just shows the prize when it exists.
-  if (won && typeof BR_WIN_TIGRITOS !== 'undefined') stats.push(['Tigritos', `🐯 +${BR_WIN_TIGRITOS}`]);
+  const mateName = duo ? netEsc(brMateName()) : '', winners = duo && br.winner && Array.isArray(br.winner.names) ? br.winner.names.map(netEsc).join(' e ') : winner;
+  const place = duo ? `${pl}ª de ${br.teams.length} duplas` : `${pl}º de ${br.total}`;
+  const title = won ? (duo ? 'SUA DUPLA VENCEU!' : 'VOCÊ VENCEU!') : `${winners} ${duo && br.winner?.team ? 'venceram' : 'venceu'}`;
+  const sub = won ? (duo ? `${heroName} e ${mateName} são a última dupla de pé na Associação Viking!` : `${heroName} é o último de pé na Associação Viking!`)
+    : `${wHero ? `${HERO_POWER_ICON[wHero] || ''} ${heroDisplayName(wHero)} · ` : ''}${duo ? `você e ${mateName} ficaram em ${place}` : `${heroName} ficou em ${place}`}`;
+  const stats = [['Colocação', place], ['Eliminações', br.kills], ['Tempo de partida', brTimeText(Math.max(0, br.t - BR_ZONE_T0))], ['Arma final', `${WEAPONS[LOCAL_PLAYER.weapon].icon} ${BR_RARITY[br.rarity].name}`], ['Bolinhas de gude', `🔮 +${earned}`]];
+  if (duo) stats.splice(1, 0, ['Dupla', `🤝 ${mateName}`]);
+  // Tigritos (the game's coin) are awarded in brApplyWin (brAwardWin); in duos each partner gets half the prize.
+  if (won) stats.push(['Tigritos', `🐯 +${brTigritosFor(true, br.mode)}${duo ? ' cada' : ''}`]);
   const emoteUi = EMOTE_UI[LOCAL_PLAYER.hero];
-  const buttons = (won && emoteUi && EMOTES[LOCAL_PLAYER.hero] ? `<button class="btn em" data-act="emote">${emoteUi[0]} ${emoteUi[1]} ${glyph('emote')}</button>` : '')
+  const buttons = (won && LOCAL_PLAYER.alive && emoteUi && EMOTES[LOCAL_PLAYER.hero] ? `<button class="btn em" data-act="emote">${emoteUi[0]} ${emoteUi[1]} ${glyph('emote')}</button>` : '')
     + (net.inRun ? '<button class="btn" data-act="lobby">👥 Voltar à sala</button><button class="btn alt" data-act="leave">Sair da sala</button>'
       : '<button class="btn" data-act="again">Jogar de novo ▶</button><button class="btn alt" data-act="hub">Voltar ao pátio</button>');
   const el = $('brWin');
@@ -1082,7 +1136,7 @@ function brShowEnd() {
   // emote on every machine (its brain is frozen, so the pose is not fought over).
   setTimeout(() => {
     if (!br.active || !br.endShown) return;
-    if (won) { if (canEmote()) startEmote(); }
+    if (won && LOCAL_PLAYER.alive) { if (canEmote()) startEmote(); }
     else if (w && w.brHero && !w.remote && EMOTES[w.brHero]) { w.wMesh = w.rig.brWMesh; w.face = w.face || 0; netQuietly(() => emoteBegin(w, w.brHero)); }
   }, 1200);
 }

@@ -506,7 +506,7 @@ function netStartRun() {
 function netLaunchRun() {
   if (!net.host || net.inRun) return;
   net.brSeed = Math.floor(Math.random() * 2 ** 31);
-  netBroadcast({ t: 'start', ph: net.phase, r: net.roster, sd: net.brSeed, bo: net.brBots ?? 'fill' });
+  netBroadcast({ t: 'start', ph: net.phase, r: net.roster, sd: net.brSeed, bo: net.brBots ?? 'fill', md: brModeOf(net.brMode) });
   netBeginRun(net.phase);
 }
 function netBeginRun(phase) {
@@ -515,7 +515,7 @@ function netBeginRun(phase) {
   net.inRun = true;
   for (const r of net.roster) if (r.id !== net.id) netMakeAvatar(r);
   startRun(phase);
-  if (br.active) toast(`🪂 Battle royale com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}${br.botCount ? ` e ${br.botCount} bots` : ''}: o último de pé vence!`, 4.5);
+  if (br.active) toast(brDuo() ? `🤝 Battle royale em duplas com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}${br.botCount ? ` e ${br.botCount} bots` : ''}: a última dupla de pé vence!` : `🪂 Battle royale com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}${br.botCount ? ` e ${br.botCount} bots` : ''}: o último de pé vence!`, 4.5);
   else toast(`👥 Co-op com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}: a sala só muda quando o grupo estiver na mesma saída.`, 4.5);
 }
 // The room as the host built it, sent to the guests.
@@ -643,7 +643,7 @@ function netHandleAtGuest(m) {
     case 'deny': netFail(m.why || 'Não foi possível entrar.'); return;
     case 'nope': toast('🙅 ' + m.why, 2.2); return;
     case 'roster': {
-      net.roster = m.r || []; net.phase = m.ph || net.phase; net.code = m.code || net.code;
+      net.roster = m.r || []; net.phase = m.ph || net.phase; net.code = m.code || net.code; if (m.md) net.brMode = brModeOf(m.md);
       if (m.left) toast(`👥 ${m.left} saiu da sala`, 2.4);
       if (m.joined && m.joined !== netName()) { toast(`👥 ${m.joined} entrou na sala`, 2.2); AudioSys.sfx('pickup'); }
       if (net.inRun) for (const av of [...net.avatars.values()]) if (!net.roster.some((r) => r.id === av.id)) netRemoveAvatar(av);
@@ -652,7 +652,7 @@ function netHandleAtGuest(m) {
     }
     case 'bye': netFail('O anfitrião fechou a sala.'); return;
     case '_close': netFail('A conexão com a sala caiu.'); return;
-    case 'start': net.roster = m.r || net.roster; net.brSeed = m.sd >>> 0; net.brBots = m.bo ?? 'fill'; netBeginRun(m.ph); return;
+    case 'start': net.roster = m.r || net.roster; net.brSeed = m.sd >>> 0; net.brBots = m.bo ?? 'fill'; net.brMode = brModeOf(m.md); netBeginRun(m.ph); return;
     case 'cd': if (!net.inRun) lobbyStartCountdown(m.n | 0); return;
     case 'ping': return;
   }
@@ -868,12 +868,13 @@ function openLobby(force = false) {
     ? `<button class="btn" data-nav="start">${lobby.cd > 0 ? 'Começando…' : `Começar ▶${net.roster.length > 1 ? ` <small>${ready}/${net.roster.length} prontos</small>` : ''}`}</button>`
     : `<button class="btn${me.ready ? ' ok' : ''}" data-nav="ready">${me.ready ? '✅ Pronto!' : 'Marcar pronto'}</button>`;
   Menu.open(`<div class="lb-panel">
-    <div class="lb-head"><div class="lb-code">Sala <span class="mp-code" data-nav="copy" title="Copiar o código">${net.code}</span></div><div class="lb-sub">${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · 👥 ${net.roster.length}/${max}${royale ? ' · personagens podem repetir' : ''}</div></div>
+    <div class="lb-head"><div class="lb-code">Sala <span class="mp-code" data-nav="copy" title="Copiar o código">${net.code}</span></div><div class="lb-sub">${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · 👥 ${net.roster.length}/${max}${royale ? ` · ${BR_MODES[brModeOf(net.brMode)].icon} ${BR_MODES[brModeOf(net.brMode)].name} · personagens podem repetir` : ''}</div></div>
     <div class="lb-list">${roster}</div>
     <div class="mp-sec">Seu personagem</div><div class="mp-grid">${heroes}</div>
     ${royale ? '' : `<div class="mp-sec">Sua arma</div><div class="mp-grid">${weapons}</div>`}
     <div class="mp-sec">Fase</div><div class="mp-grid">${phases}</div>${royale && net.host ? `
-    <div class="mp-sec">Bots no battle royale</div><div class="mp-grid">${BR_BOT_OPTIONS.map((o) => `<button class="mp-c${(net.brBots ?? 'fill') === o ? ' on' : ''}" data-nav="bots" data-v="${o}"><span class="ic">🤖</span>${o === 'fill' ? `Completar ${BR_MAX_PLAYERS}<small>${brBotCount(net.roster.length, 'fill')} bots</small>` : o ? `${o} bots` : 'Sem bots'}</button>`).join('')}</div>` : ''}
+    <div class="mp-sec">Modo do battle royale</div><div class="mp-grid">${Object.values(BR_MODES).map((o) => `<button class="mp-c wide${brModeOf(net.brMode) === o.id ? ' on' : ''}" data-nav="mode" data-v="${o.id}"><span class="ic">${o.icon}</span>${o.name}<small>${o.desc}</small></button>`).join('')}</div>
+    <div class="mp-sec">Bots no battle royale</div><div class="mp-grid">${BR_BOT_OPTIONS.map((o) => { const n = brModeOf(net.brMode) === 'duo' ? brDuoBotCount(net.roster.length, o) : brBotCount(net.roster.length, o); return `<button class="mp-c${(net.brBots ?? 'fill') === o ? ' on' : ''}" data-nav="bots" data-v="${o}"><span class="ic">🤖</span>${o === 'fill' ? `Completar ${BR_MAX_PLAYERS}<small>${n} bots</small>` : o ? `${o} bots${n !== o ? `<small>${n} nas duplas</small>` : ''}` : n ? `Sem bots<small>${n} nas duplas</small>` : 'Sem bots'}</button>`; }).join('')}</div>` : ''}
     <div class="mp-sec">Emotes</div><div class="mp-grid">${emotes}</div>
     <div class="btns h">${mainBtn}<button class="btn alt" data-nav="hide">Esconder</button><button class="btn danger" data-nav="leave">Sair da sala</button></div>${navHelp(true)}</div>`,
   { actions: {
@@ -883,6 +884,7 @@ function openLobby(force = false) {
       net.phase = el.dataset.v; netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code }); openLobby();
     },
     bots: (el) => { const v = el.dataset.v; net.brBots = v === 'fill' ? 'fill' : +v; openLobby(); },
+    mode: (el) => { net.brMode = brModeOf(el.dataset.v); netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code, md: net.brMode }); openLobby(); },
     em: (el) => lobbyEmote(el.dataset.v),
     copy: () => netCopyCode(),
     ready: () => netPick('ready', !netMe()?.ready),
