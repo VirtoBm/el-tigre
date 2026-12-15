@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-br-rules.js', import.meta.url), 'utf8');
 const br = vm.runInNewContext(`${source}\n({ BR_MAX_PLAYERS, BR_MAP, brPx, brRng, BR_ZONE_T0, BR_ZONE_PHASES, BR_ZONE_START_R, brZoneCircles, brZoneAt, brOutside,
-  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText, BR_WIN_TIGRITOS, brTigritosFor, BR_PUNCH })`);
+  BR_RARITY, brRollLoot, brRollRarity, BR_VISION, BR_VISION_STEPS, brVisionRadius, BR_DASH, brSpawnSpots, BR_SPAWN_MARGIN, brPvpDamage, brAbsorb, brStunFor, BR_STUN_MAX, brBotCount, brBotName, brPlacement, brFeedLine, brTimeText, BR_WIN_TIGRITOS, brTigritosFor, BR_DUO_TIGRITOS, BR_MODES, brModeOf, brDuoBotCount, brMakeTeams, brTeamIndex, brMateOf, brTeamsAlive, BR_PUNCH })`);
 const netSource = readFileSync(new URL('../src/00-net-rules.js', import.meta.url), 'utf8');
 const net = vm.runInNewContext(`${netSource}\n({ joinRoster, applyPick, rosterValid })`);
 
@@ -161,4 +161,40 @@ test('only the winner of a battle royale earns Tigritos, 30 per win', () => {
   assert.equal(br.BR_WIN_TIGRITOS, 30);
   assert.equal(br.brTigritosFor(true), 30);
   assert.equal(br.brTigritosFor(false), 0);
+});
+
+test('duos: the prize is split, the head count is even and random pairs are the same on every machine', () => {
+  assert.equal(br.brTigritosFor(true, 'duo'), br.BR_DUO_TIGRITOS);
+  assert.equal(br.BR_DUO_TIGRITOS * 2, br.BR_WIN_TIGRITOS);
+  assert.equal(br.brTigritosFor(true), br.BR_WIN_TIGRITOS);
+  assert.equal(br.brTigritosFor(false, 'duo'), 0);
+  assert.equal(br.brModeOf('duo'), 'duo'); assert.equal(br.brModeOf(undefined), 'solo');
+  assert.ok(br.BR_MODES.duo && br.BR_MODES.solo);
+  for (let humans = 1; humans <= br.BR_MAX_PLAYERS; humans++) for (const opt of ['fill', 12, 6, 0]) {
+    const bots = br.brDuoBotCount(humans, opt), total = humans + bots;
+    assert.equal(total % 2, 0, `humans ${humans} option ${opt}`);
+    assert.ok(total >= Math.min(4, br.BR_MAX_PLAYERS) && total <= br.BR_MAX_PLAYERS, `humans ${humans} option ${opt} total ${total}`);
+  }
+  assert.equal(br.brDuoBotCount(1, 'fill'), 19);
+  assert.equal(br.brDuoBotCount(1, 0), 3);
+  const keys = ['p:H', 'p:a', 'b:1', 'b:2', 'b:3', 'b:4'];
+  const teams = br.brMakeTeams(99, keys, 'duo');
+  assert.equal(teams.length, 3);
+  assert.equal(JSON.stringify(teams.flat().sort()), JSON.stringify(keys.slice().sort()));
+  for (const t of teams) assert.equal(t.length, 2);
+  assert.equal(JSON.stringify(br.brMakeTeams(99, keys, 'duo')), JSON.stringify(teams));
+  assert.ok(new Set(Array.from({ length: 30 }, (_, i) => JSON.stringify(br.brMakeTeams(i + 1, keys, 'duo')))).size > 5, 'different seeds give different pairs');
+  const solo = br.brMakeTeams(99, keys, 'solo');
+  assert.equal(solo.length, keys.length); assert.equal(JSON.stringify(solo[0]), '["p:H"]');
+  const mate = br.brMateOf(teams, 'p:H');
+  assert.ok(mate && mate !== 'p:H' && keys.includes(mate));
+  assert.equal(br.brMateOf(teams, 'p:H'), teams[br.brTeamIndex(teams, 'p:H')].find((k) => k !== 'p:H'));
+  assert.equal(br.brMateOf(solo, 'p:H'), null);
+  // the last pair standing: one alive fighter per two teams leaves two teams, both partners of one pair leaves one
+  const fighters = keys.map((key) => ({ key, alive: true }));
+  assert.equal(br.brTeamsAlive(teams, fighters).size, 3);
+  for (const f of fighters) f.alive = teams[0].includes(f.key) || f.key === teams[1][0];
+  assert.equal(br.brTeamsAlive(teams, fighters).size, 2);
+  for (const f of fighters) f.alive = teams[0].includes(f.key);
+  assert.equal(JSON.stringify([...br.brTeamsAlive(teams, fighters)]), '[0]');
 });

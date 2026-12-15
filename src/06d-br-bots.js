@@ -23,7 +23,7 @@ function brPlanBots() {
 function brSpawnBots() {
   (br.botPlan || []).forEach((spec, i) => {
     if (br.bots.has(spec.key)) return;
-    const spot = br.spawnSpots?.[br.humans + i] || brPx(VK_POIS[Math.floor(Math.random() * VK_POIS.length)].px, VK_POIS[0].py), s = brFreeSpot(spot.x, spot.z, 5);
+    const spot = br.spawnSpots?.[brTeamOf(spec.key)] || brPx(VK_POIS[Math.floor(Math.random() * VK_POIS.length)].px, VK_POIS[0].py), s = brFreeSpot(spot.x, spot.z, 5);
     brBotSpec = spec;
     let e;
     try { e = spawnEnemy('brBot', s.x, s.z); } finally { brBotSpec = null; }
@@ -80,7 +80,9 @@ function brFighterTargets(self) {
   if (p.alive) out.push(p);
   for (const av of net.avatars.values()) if (av.alive && av.connected && av.s && game.time - av.sT < 1 && (av.s.y || 0) < 1) out.push(av);
   for (const o of br.bots.values()) if (o !== self && !o.dead && !o.spawning) out.push(o);
-  return out;
+  // duos: a bot never aims at its partner
+  const sk = self ? brKeyOf(self) : null;
+  return sk && brDuo() ? out.filter((f) => !brSameTeam(sk, brKeyOf(f))) : out;
 }
 function brBotTargetValid(t) { return t === LOCAL_PLAYER ? t.alive : t.remote ? t.alive && t.connected : !t.dead && !t.spawning; }
 
@@ -179,6 +181,12 @@ function brBotThink(e) {
   // empty-handed bots only punch a rival who is already close; otherwise they go looting for a weapon
   if (tgt && !(hurt && dist > 4 && Math.random() < 0.6) && (!unarmed || dist < 4)) { b.mode = 'fight'; return; }
   const item = brBotWantedItem(e);
+  // duos: a bot with nothing better to do sticks with its partner (a hero gets an escort, two bots roam together)
+  const mateKey = brDuo() ? brMateOf(br.teams, e.brKey) : null, mate = mateKey && brKeyAlive(mateKey) ? brFighterObject(mateKey) : null;
+  if (mate && mate.pos && !item && Math.hypot(mate.pos.x - x, mate.pos.z - z) > 9 && (mate === LOCAL_PLAYER || mate.remote || mateKey > e.brKey)) {
+    b.mode = 'roam'; const a = rand(0, TAU), r = rand(2.5, 5);
+    b.gx = mate.pos.x + Math.sin(a) * r; b.gz = mate.pos.z + Math.cos(a) * r; return;
+  }
   if (item) { b.mode = 'loot'; b.loot = item.id; b.gx = item.x; b.gz = item.z; return; }
   const chest = brBotChest(e);
   if (chest) { b.mode = 'chest'; b.chest = chest; b.gx = chest.x; b.gz = chest.z; return; }
@@ -305,6 +313,7 @@ function brBotArea(e, test, dmg, knock, cx = e.pos.x, cz = e.pos.z) {
 }
 // A bot's hit lands: on this machine's hero, on a rival hero (sent to their machine) or on another bot.
 function brDealFromBot(e, f, dmg, o = {}) {
+  if (brSameTeam(e.brKey, brKeyOf(f))) return false;
   const fx = o.fromX ?? e.pos.x, fz = o.fromZ ?? e.pos.z, kn = o.knock ?? 2;
   let kx = f.pos.x - fx, kz = f.pos.z - fz; const l = Math.hypot(kx, kz) || 1; kx = kx / l * kn; kz = kz / l * kn;
   const ic = WEAPONS[e.bot?.w || e.brW]?.icon || '💥';

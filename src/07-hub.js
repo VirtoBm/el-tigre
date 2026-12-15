@@ -419,14 +419,22 @@ function phasePadHtml(phase, status, near) {
   }
   const done = meta.cleared[phase.id] ? ' <span class="pill">ZERADA ✓</span>' : '';
   if (!near) return `${phase.icon} ${phase.name}${done}`;
-  const desc = phase.br ? `${phase.where} · até ${BR_MAX_PLAYERS} jogadores · solo contra bots ou 👥 com amigos` : `${phase.where} · ${phase.end - phase.start + 1} salas · chefe: ${phase.boss}`;
+  const desc = phase.br ? `${phase.where} · até ${BR_MAX_PLAYERS} jogadores · solo ou em duplas 🤝 · contra bots ou 👥 com amigos` : `${phase.where} · ${phase.end - phase.start + 1} salas · chefe: ${phase.boss}`;
   return `<span class="ic">${phase.icon}</span><b>${phase.name}</b>${done}<div class="st-desc">${desc}</div>${keyHint('jogar')}`;
 }
 function usePhasePad(phase, status, pad) {
-  if (status === 'open') { startWarp(pad); return; }
+  if (status === 'open') { if (phase.br && !net.active) openBrModePick(pad); else startWarp(pad); return; }
   AudioSys.sfx('deny');
   if (status === 'locked') toast(`🔒 Zere ${PHASE_BY_ID[phase.requires].name} para liberar ${phase.name}.`, 2.2);
   else toast('❔ Essa fase ainda está sendo construída. Em breve!', 2);
+}
+// Battle royale against bots: solo, or in duos with a partner drawn at random (a room takes the host's choice).
+function openBrModePick(pad) {
+  if (game.state !== 'hub') return;
+  const modes = Object.values(BR_MODES).map((m) => `<button class="btn${br.wantMode === m.id ? '' : ' alt'}" data-nav="${m.id}">${m.icon} ${m.name}<small>${m.desc}</small></button>`).join('');
+  const go = (id) => { br.wantMode = brModeOf(id); Menu.close(); startWarp(pad); };
+  Menu.open(`<h1>${pad.phase.icon} ${pad.phase.name}</h1><h3>Como você quer jogar?</h3><div class="btns h brmode">${modes}</div>${navHelp(true, true)}`,
+    { actions: { solo: () => go('solo'), duo: () => go('duo') }, onBack: () => Menu.close(), horizontal: true, focus: br.wantMode === 'duo' ? 1 : 0 });
 }
 function buildPhasePad(phase, i, n) {
   const a = -1.36 + i / (n - 1) * 2.72, x = Math.sin(a) * WARP_R, z = WARP_CZ - Math.cos(a) * WARP_R;
@@ -683,7 +691,7 @@ function quickStartPhase() {
   const near = hub.nearest?.phase && hub.nearest.status === 'open' ? hub.nearest.phase : null;
   const open = PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open');
   const phase = near || open.find((p) => !meta.cleared[p.id]) || open.at(-1);
-  startWarp(hub.pads.find((pad) => pad.phase === phase));
+  usePhasePad(phase, 'open', hub.pads.find((pad) => pad.phase === phase));
 }
 
 // ---------- input & per-frame update ----------
@@ -787,4 +795,4 @@ $('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brAddItem, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner, EMOTES, EMOTE_UI, startEmote, emoteEnd, canEmote, brOpenChest, brShowEnd, brFighterObject, pressed };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brAddItem, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner, EMOTES, EMOTE_UI, startEmote, emoteEnd, canEmote, brOpenChest, brShowEnd, brFighterObject, pressed, brMateKey, brMateName, brMate, brTeamOf, brMyKey, brSameTeam, openBrModePick, BR_MODES, openLobby };

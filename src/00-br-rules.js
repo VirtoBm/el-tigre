@@ -15,7 +15,43 @@ function brRng(seed) {
 // ---------- Tigritos (the game's coin) ----------
 // The winner of a battle royale earns Tigritos; they buy new looks for the heroes (see HERO_SKINS / skinPrice).
 const BR_WIN_TIGRITOS = 30;
-function brTigritosFor(won) { return won ? BR_WIN_TIGRITOS : 0; }
+// In duos the pair splits the prize: each partner gets BR_DUO_TIGRITOS.
+const BR_DUO_TIGRITOS = 15;
+function brTigritosFor(won, mode = 'solo') { return won ? (mode === 'duo' ? BR_DUO_TIGRITOS : BR_WIN_TIGRITOS) : 0; }
+
+// ---------- solo / duos ----------
+// "Duplas": the fighters are paired at random (a friend or a bot), partners land on the same spot, cannot hurt
+// each other and the last pair standing wins. Solo is modelled the same way, with teams of one.
+const BR_MODES = {
+  solo: { id: 'solo', name: 'Solo', icon: '🧍', desc: 'cada um por si' },
+  duo: { id: 'duo', name: 'Duplas', icon: '🤝', desc: 'parceiro sorteado, pousam juntos · 🐯 15 pra cada' },
+};
+function brModeOf(v) { return v === 'duo' ? 'duo' : 'solo'; }
+// Bots in a duo match: at least a partner and one rival pair, and an even head count so nobody is left alone
+// (one bot more, or one less when the room is full).
+function brDuoBotCount(humans, option) {
+  let bots = Math.max(brBotCount(humans, option), 4 - humans);
+  if ((humans + bots) % 2) bots += humans + bots < BR_MAX_PLAYERS ? 1 : -1;
+  return Math.max(0, bots);
+}
+// Teams, the same on every machine: in duos the keys are shuffled from the match seed and taken two by two
+// (humans in roster order first, then the bots, so a human can get a friend or a bot); solo gives teams of one.
+function brMakeTeams(seed, keys, mode = 'solo') {
+  if (mode !== 'duo') return keys.map((k) => [k]);
+  const rng = brRng(seed ^ 0x7ea3), arr = keys.slice();
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  const teams = [];
+  for (let i = 0; i < arr.length; i += 2) teams.push(arr.slice(i, i + 2));
+  return teams;
+}
+function brTeamIndex(teams, key) { return teams.findIndex((t) => t.includes(key)); }
+function brMateOf(teams, key) { const t = teams[brTeamIndex(teams, key)]; return t ? t.find((k) => k !== key) || null : null; }
+// Teams with someone still standing (fighters: iterable of { key, alive }).
+function brTeamsAlive(teams, fighters) {
+  const s = new Set();
+  for (const f of fighters) if (f.alive) { const i = brTeamIndex(teams, f.key); if (i >= 0) s.add(i); }
+  return s;
+}
 
 // ---------- match timeline ----------
 // Everyone is dealt a random landing spot spread over the map (shown on the map for a moment), then falls with
