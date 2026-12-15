@@ -143,3 +143,11 @@ test('landing spots are seeded, inside the map and spread out from each other', 
   const quads = new Set(spots.map((s) => `${s.x < 0}${s.z < 0}`));
   assert.equal(quads.size, 4);
 });
+
+test('chests open by hand within arm\'s reach of the lid', () => {
+  const { BR_CHEST, brChestInReach } = vm.runInNewContext(`${source}\n({ BR_CHEST, brChestInReach })`);
+  assert.ok(BR_CHEST.open > 0 && BR_CHEST.reach > 0);
+  assert.ok(brChestInReach(0.65 + BR_CHEST.reach - 0.01, 0.65));
+  assert.ok(!brChestInReach(0.65 + BR_CHEST.reach + 0.5, 0.65));
+  assert.ok(BR_CHEST.name.bau && BR_CHEST.icon.carga);
+});

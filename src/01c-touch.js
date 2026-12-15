@@ -110,7 +110,7 @@ addEventListener('keydown', () => { if (!IS_ANDROID_APP) touch.on = false; });
 function updateTouchUI() {
   const ui = touch.ui; if (!ui) return;
   // A gamepad in use hides the on-screen controls until the screen is touched again.
-  const live = touch.on && inputDevice !== 'pad' && (game.state === 'play' || game.state === 'hub');
+  const live = touch.on && inputDevice !== 'pad' && (game.state === 'play' || game.state === 'hub') && !(br.active && br.endShown);
   document.body.classList.toggle('touch', touch.on);
   if (!live && !ui.root.classList.contains('hidden')) touchResetAll();
   ui.root.classList.toggle('hidden', !live); ui.zones.classList.toggle('hidden', !live);
@@ -133,7 +133,7 @@ function updateTouchUI() {
   ui.special.querySelector('.tl').textContent = ready ? 'PODER!' : 'ESPECIAL';
   ui.cast.classList.toggle('cd', p.castCd > 0);
   ui.emote.classList.toggle('cd', !p.emote && !canEmote());
-  const canUse = game.state === 'hub' ? !!(hub.nearest && hub.nearest.action) : game.interact.some((it) => it.near && !it.done) || (br.active && (!!br.nearItem || !LOCAL_PLAYER.alive));
+  const canUse = game.state === 'hub' ? !!(hub.nearest && hub.nearest.action) : game.interact.some((it) => it.near && !it.done) || (br.active && (!!br.nearItem || !!br.nearChest || !LOCAL_PLAYER.alive));
   if (canUse !== touch.interactVisible) { touch.interactVisible = canUse; ui.interact.classList.toggle('hidden', !canUse); }
   ui.dash.classList.toggle('cd', p.dashCharges <= 0);
   // Pool Party: dive / surface button

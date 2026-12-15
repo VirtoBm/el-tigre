@@ -110,6 +110,10 @@ function brVisionRadius(lunetas = 0) { return Math.min(BR_VISION.max, BR_VISION.
 // Nobody can dash at the start: each pair of running shoes ("tênis de corrida") on the map is one dash,
 // held up to `max` at a time (no regeneration in the match). They drop again when the hero falls.
 const BR_DASH = { max: 3, icon: '👟', name: 'Tênis de corrida' };
+// Chests (Baú Viking) and the Volvo supply crates are opened by hand (E / A / ✋) instead of being hit:
+// stand within `reach` of the lid, press, and the lid pops after `open` seconds with the loot around it.
+const BR_CHEST = { reach: 1.7, open: 0.55, icon: { bau: '🧰', carga: '📦' }, name: { bau: 'Baú Viking', carga: 'Carga da Volvo' } };
+function brChestInReach(dist, radius, reach = BR_CHEST.reach) { return dist - radius <= reach; }
 const BR_LOOT_TABLES = {
   floor: { rarity: [50, 32, 14, 4, 0], items: [{ w: 48, v: 'w' }, { w: 24, v: 'pinhao' }, { w: 6, v: 'pastel' }, { w: 14, v: 'a' }, { w: 8, v: 'v' }, { w: 10, v: 'd' }] },
   chest: { rarity: [8, 34, 36, 18, 4] },

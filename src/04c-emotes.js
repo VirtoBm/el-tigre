@@ -538,7 +538,7 @@ function emotePressed() { return !!(pressed.KeyB || gamepad.pressed[13]); }
 function canEmote() {
   const p = LOCAL_PLAYER;
   if (player !== p || !p.alive || p.emote || p.introT > 0 || p.heroT > 0 || p.dashT > 0 || p.swingT > 0 || p.whipT > 0 || p.spinT > 0 || p.jumpT > 0) return false;
-  if (!(game.state === 'play' || game.state === 'hub') || Menu.active || netInputBlocked() || brInputBlocked() || heroPick.open || lobby.on) return false;
+  if (!(game.state === 'play' || game.state === 'hub') || Menu.active || netInputBlocked() || (brInputBlocked() && !brWinnerCanEmote()) || heroPick.open || lobby.on) return false;
   if (pool.active && p.layer === 'deep') return false;
   if ((p.ball && p.ball.state !== 'held') || (p.pad && p.pad.state !== 'held')) return false;
   return !!EMOTES[p.hero];

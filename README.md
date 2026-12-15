@@ -37,7 +37,7 @@ No Quest o jogo vira uma **maquete** sobre uma base de madeira: você a apoia na
 | Esquiva | Grip (esquerdo ou direito) |
 | Mergulhar / subir (Pool Party) | Gatilho esquerdo (fora da piscina também esquiva) |
 | Trompo | X |
-| Interagir / confirmar | A |
+| Interagir / confirmar / abrir baús (battle royale) | A |
 | Emote do personagem | Clique no analógico esquerdo (no battle royale, abre o mapa) |
 | Menu / pausa | Y |
 | Mover a maquete | Clique no analógico direito |
@@ -53,7 +53,7 @@ O HUD (vida, poder, ar, onda, chefe, avisos) flutua acima do lado de trás da ma
 | Especial da arma | Clique direito / K (se disponível) |
 | Esquiva | Espaço / Shift |
 | Trompo (cast) | Q / L |
-| Interagir (loja, fonte, estações do pátio) | E / Enter |
+| Interagir (loja, fonte, estações do pátio, abrir baús no battle royale) | E / Enter |
 | Mergulhar / subir (Pool Party) | F |
 | Emote do personagem | B |
 | Pausa / menu | Esc / P |
@@ -126,11 +126,12 @@ A partida:
 - **O salto:** cada jogador e bot recebe um **ponto de pouso sorteado e espalhado pelo mapa** (mesmo sorteio em todas as máquinas, ninguém nasce colado em outro nem dentro de obstáculos); o mapa mostra o seu por 3 s e depois todos caem **de guarda-chuva** — afinal, é Curitiba. Os parâmetros ficam em `brSpawnSpots` (`src/00-br-rules.js`).
 - **Sem arma e sem esquiva na largada:** todo mundo pousa de mãos vazias (o botão de ataque só dá de ombros) e sem nenhuma esquiva; na sala, o lobby não pede arma e cada boneco segura a arma de afinidade do herói. A esquiva vira item: cada **👟 tênis de corrida** no chão, nos baús (metade deles) e na caixa da Volvo vale **uma esquiva**, guardando até 3; não recarregam sozinhas e caem no chão de quem é eliminado. Os bots também começam sem arma e saem catando. Valores em `BR_DASH`, no `src/00-br-rules.js`.
 - **Loot:** armas aparecem pelo chão em **5 raridades** (Comum, Incomum, Raro, Épico, Lendário; mais dano a cada nível). A raridade fica visível na própria arma, que ganha uma aura e faíscas na cor dela (verde, azul, roxo ou dourado) na mão do herói, e no slot do especial do HUD, que fica com a borda e um brilho nessa cor. Aperte **E** / **A** / ✋ perto de uma arma para trocar pela sua. **Pinhão cozido** (+15) e **pastel de feira** (+35) curam, e o **casaco** (+25, até 75) absorve dano dos rivais. Esses três são pegos automaticamente.
-- **Baús Viking** espalhados pelo mapa abrem na pancada e soltam armas melhores e **bênçãos**. Quando o 2º e o 4º círculos aparecem, cai do céu uma **caixa de suprimentos da Volvo**, com armas épicas ou lendárias.
+- **Baús Viking** espalhados pelo mapa abrem **com E / A / ✋** (chegue perto e aperte: a tampa levanta e o loot pula em volta; pancada não abre) e soltam armas melhores e **bênçãos**. Os bots também abrem baús à mão. Quando o 2º e o 4º círculos aparecem, cai do céu uma **caixa de suprimentos da Volvo**, com armas épicas ou lendárias.
 - **A frente fria:** o círculo seguro fecha em 6 etapas (cerca de 6 minutos e meio). Fora dele o frio tira vida, cada vez mais rápido. O mapa (**Tab** / **Select** / toque no minimapa) mostra o círculo atual e o próximo.
 - **Visão curta:** a câmera começa **colada no herói** (metade da distância normal, uns 12 m de alcance) e vai **se afastando a cada luneta** 🔭 que você pega — no chão, nos baús e na carga da Volvo. Cada luneta abre **+4 m**, até **24 m** (três lunetas, a câmera normal). São pegas automaticamente, valem a partida toda e quem cai deixa as suas no chão. Os bots enxergam pela mesma regra e também catam lunetas. Os valores ficam em `BR_VISION`, no `src/00-br-rules.js`.
 - **Esconderijos:** dentro de arbustos e moitas você some para quem está longe, até atacar. Dentro de ginásios e galpões o telhado some só para quem está dentro.
 - **O fim:** o último de pé vence. Quem cai deixa a arma, o casaco e um lanche no chão, vê a colocação e pode **assistir** os que restam (E / A / ✋ troca de jogador). Vencer dá bolinhas de gude, chuva de confete e marca a fase como zerada.
+- **Tela de vencedor:** a câmera fecha no campeão e todo mundo vê a mesma tela (faixa com o nome do vencedor em cima, colocação, eliminações, tempo, arma e prêmio embaixo). O vencedor pode **fazer o emote do seu personagem** quantas vezes quiser (B / ⬇ no controle / botão na tela) enquanto os outros assistem; o emote toca sozinho uma vez ao abrir a tela, e um bot campeão também faz o dele. Os botões de voltar à sala / jogar de novo ficam embaixo.
 - **Avisos:** fora do círculo o HUD mostra uma **seta** para a zona segura e a distância; ao sobrar 10, 5 e 3 jogadores aparece o aviso de **Top 10/5/3**; quando um rival te acerta, uma marca vermelha ao redor do herói aponta **de onde veio o golpe**.
 
 Equilíbrio contra jogadores:
