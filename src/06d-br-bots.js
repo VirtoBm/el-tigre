@@ -5,8 +5,8 @@
 
 ENEMY_DEFS.brBot = { name: 'Rival', hp: BR_HP, r: 0.5, speed: 6.3, br: true, build: brBuildBot, ai: aiBrBot, anim: animBrBot };
 // Preferred distance to a target and time between attacks, per weapon.
-const BR_BOT_RANGE = { luvas: 1.9, vara: 4.6, bola: 7, pet: 3.6, controle: 6.2, lata: 7.5, raquete: 7.5, frango: 8, flor: 7.5, placa: 6.5, whisky: 7.5 };
-const BR_BOT_CD = { luvas: 0.55, vara: 0.85, bola: 0.8, pet: 0.55, controle: 0.75, lata: 1.15, raquete: 0.7, frango: 0.85, flor: 0.6, placa: 0.8, whisky: 1.2 };
+const BR_BOT_RANGE = { nada: BR_PUNCH.range - 0.2, luvas: 1.9, vara: 4.6, bola: 7, pet: 3.6, controle: 6.2, lata: 7.5, raquete: 7.5, frango: 8, flor: 7.5, placa: 6.5, whisky: 7.5 };
+const BR_BOT_CD = { nada: 0.5, luvas: 0.55, vara: 0.85, bola: 0.8, pet: 0.55, controle: 0.75, lata: 1.15, raquete: 0.7, frango: 0.85, flor: 0.6, placa: 0.8, whisky: 1.2 };
 
 // Authority, at the start: who the bots are (seeded so names and looks repeat for the same match).
 function brPlanBots() {
@@ -176,8 +176,8 @@ function brBotThink(e) {
     return;
   }
   const hurt = e.hp < 35 && e.brArmor <= 0, unarmed = !!WEAPONS[b.w]?.hidden;
-  // empty-handed bots cannot fight: they go looting instead
-  if (tgt && !unarmed && !(hurt && dist > 4 && Math.random() < 0.6)) { b.mode = 'fight'; return; }
+  // empty-handed bots only punch a rival who is already close; otherwise they go looting for a weapon
+  if (tgt && !(hurt && dist > 4 && Math.random() < 0.6) && (!unarmed || dist < 4)) { b.mode = 'fight'; return; }
   const item = brBotWantedItem(e);
   if (item) { b.mode = 'loot'; b.loot = item.id; b.gx = item.x; b.gz = item.z; return; }
   const chest = brBotChest(e);
@@ -229,8 +229,8 @@ function brBotPickup(e, item) {
 // ---------- attacks ----------
 function brBotFire(e) {
   const b = e.bot, t = b.tgt;
-  if (!t || !brBotTargetValid(t) || WEAPONS[b.w]?.hidden) { b.atkCd = 0.3; return; }
-  const sp = b.atk === 'special', w = b.w, src = sp ? 'special' : 'attack';
+  if (!t || !brBotTargetValid(t)) { b.atkCd = 0.3; return; }
+  const unarmed = !!WEAPONS[b.w]?.hidden, sp = b.atk === 'special' && !unarmed, w = b.w, src = sp ? 'special' : 'attack';
   const lead = 0.3 * b.skill, err = (1 - b.skill) * 0.32;
   const tx = t.pos.x + (t.vel?.x || 0) * lead, tz = t.pos.z + (t.vel?.z || 0) * lead;
   const a = Math.atan2(tx - e.pos.x, tz - e.pos.z) + rand(-err, err);
@@ -238,7 +238,12 @@ function brBotFire(e) {
   const dmg = (base) => brPvpDamage(base, w, src, b.r);
   const ox = e.pos.x + Math.sin(a) * 0.6, oz = e.pos.z + Math.cos(a) * 0.6;
   const shot = (o) => spawnProj(Object.assign({ owner: 'b', bot: e, x: ox, z: oz, y: 1, life: 1, knock: 2, pierce: 0, bounce: 0 }, o));
-  if (w === 'luvas') {
+  if (unarmed) {
+    // a bare-handed punch: same reach and damage as the hero's (BR_PUNCH), alternating hands
+    const P = BR_PUNCH; e.data.ss = -(e.data.ss || 1);
+    swingArc(e.pos.x, e.pos.z, a, P.range, P.arc, '#f1f3f5', 0.22); AudioSys.sfx('punch', e.pos.x);
+    brBotArea(e, (f) => { const dx = f.pos.x - e.pos.x, dz = f.pos.z - e.pos.z, d = Math.hypot(dx, dz); return d < P.range + 0.5 && Math.abs(angDiff(a, Math.atan2(dx, dz))) < P.arc / 2 + 0.25; }, dmg(P.dmg), P.knock);
+  } else if (w === 'luvas') {
     const range = sp ? 3.2 : 2.5, arc = sp ? TAU : 2.0;
     e.data.ss = sp ? 1 : -(e.data.ss || 1);
     swingArc(e.pos.x, e.pos.z, a, range, arc, sp ? '#e63946' : '#ff3b30', 0.25); AudioSys.sfx('punch', e.pos.x);

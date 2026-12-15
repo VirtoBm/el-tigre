@@ -1547,13 +1547,18 @@ function firePool(x, z, r, dur, hit, dps, source) {
 }
 const WEAPONS = {
   // Empty hands: how everyone lands in the battle royale. Not a real weapon (hidden from stands, lobbies and loot):
-  // the attack button only shrugs until a weapon is picked up from the ground, a chest or a supply crate.
+  // the attack button throws a weak punch (BR_PUNCH) until a weapon is picked up from the ground, a chest or a supply crate.
   nada: {
     name: 'Sem arma', icon: '✋', hidden: true,
-    desc: 'Mãos vazias. Pegue uma arma no chão, num Baú Viking ou na caixa da Volvo.',
+    desc: 'Mãos vazias: soco fraco e curto. Pegue uma arma no chão, num Baú Viking ou na caixa da Volvo.',
     attack() {
-      const p = player; if (game.time - (p.noWeaponT || 0) > 1.2) { p.noWeaponT = game.time; floatText(p.pos.x, 2.4, p.pos.z, '✋ sem arma!', 'burn'); AudioSys.sfx('deny'); }
-      return 0.4;
+      const p = player, P = BR_PUNCH;
+      meleeArc(P.range, P.arc, P.dmg, 'attack', P.knock, 0);
+      swingArc(p.pos.x, p.pos.z, p.face, P.range, P.arc, '#f1f3f5', 0.22);
+      p.swingT = 0.13; p.swingSide = p.combo % 2 ? -1 : 1; p.combo = (p.combo + 1) % 2; p.comboT = 0.5;
+      AudioSys.sfx('punch'); lunge(1.6);
+      if (game.time - (p.noWeaponT || 0) > 6) { p.noWeaponT = game.time; floatText(p.pos.x, 2.4, p.pos.z, '👊 soco fraco: pegue uma arma!', 'info'); }
+      return P.cd;
     },
     special() { return WEAPONS.nada.attack(); },
   },

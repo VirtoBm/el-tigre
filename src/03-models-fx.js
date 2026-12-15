@@ -764,7 +764,7 @@ function weaponShowMesh(kind) {
   return g;
 }
 // Which arm throws the blow: boxing gloves alternate hands, every other weapon stays in the right hand.
-function swingArm(rig, weapon, side) { return weapon === 'luvas' && side < 0 && rig.arms[1] ? rig.arms[1] : rig.arms[0]; }
+function swingArm(rig, weapon, side) { return (weapon === 'luvas' || weapon === 'nada') && side < 0 && rig.arms[1] ? rig.arms[1] : rig.arms[0]; }
 // Eases the left arm's yaw back after a left-handed punch (the walk animations only drive the arms' pitch).
 function settleOffArm(rig, dt) { const a = rig.arms[1]; if (a && a.rotation.y) a.rotation.y = Math.abs(a.rotation.y) < 0.02 ? 0 : damp(a.rotation.y, 0, 20, dt); }
 // Black whiskey label (generic: no real brand) shared by every bottle.
