@@ -1,7 +1,8 @@
 // ================= hub: Pátio de Treino (training yard inspired by Hades) =================
 // The player walks around a 3D yard: heroes stand on pedestals (west), weapons on stands (east),
 // the Cofrinho da Vó upgrades sit on tables (south), the wardrobe sells/equips skins and a dummy
-// lets you test the loadout. The carpet leads north to the Sala das Fases, where each phase is started.
+// lets you test the loadout. The carpet leads north to the Sala das Fases, where each story phase is
+// started; the battle royale has its own pad east of the carpet.
 const HUB_CAM_OFF = new THREE.Vector3(0, 35, 24.5);
 const HUB_THEME = { name: 'Pátio de Treino', tiles: ['#d9ab7b', '#c69466'], accent: '#a8473a', walls: ['#f6e7c8', '#f2c14e', '#e9a07a', '#fff1d0', '#a7c957', '#f4978e'] };
 const HUB_SPAWN = { x: 0, z: 2.4 };
@@ -9,6 +10,7 @@ const HUB_HERO_ORDER = ['jorgito', 'crazyleleo', 'japa', 'matheusinho', 'vitao',
 const HUB_UPGRADE_X = [-8.6, -5.8, -3.0, 3.0, 5.8, 8.6];
 const HUB_DUMMY = { x: 7.6, z: -7.2 };
 const HUB_RADIO = { x: -4.7, z: 2.4 };
+const HUB_BR_PAD = { x: 7.9, z: -1.4 };
 const hub = { mode: 'patio', pads: [], stations: [], pickables: [], heroStatues: {}, weaponStands: {}, upgradeItems: {}, wardrobe: null, nearest: null, pendingStation: null, pendingT: 0, dummyRespawn: 1.4, hudKey: '', hudT: 0, touchId: null };
 const _hubRay = new THREE.Raycaster(), _hubNdc = new THREE.Vector2(), _hubGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hubPoint = new THREE.Vector3();
 
@@ -435,11 +437,11 @@ function openBrModePick(pad) {
   Menu.open(`<h1>${pad.phase.icon} ${pad.phase.name}</h1><h3>Como você quer jogar?</h3><div class="btns h brmode">${modes}</div>${navHelp(true, true)}`,
     { actions: { solo: () => go('solo'), duo: () => go('duo') }, onBack: () => Menu.close(), horizontal: true, focus: br.wantMode === 'duo' ? 1 : 0 });
 }
-function buildPhasePad(phase, i, n) {
-  const a = -1.36 + i / (n - 1) * 2.72, x = Math.sin(a) * WARP_R, z = WARP_CZ - Math.cos(a) * WARP_R;
+// A hologram pad for a phase at (x, z), facing the direction (dx, dz); the station's anchor sits in front of it.
+function buildPad(phase, x, z, dx, dz, i) {
   const status = phaseStatus(phase, meta.cleared);
   const col = status === 'soon' ? '#8d99ae' : status === 'locked' ? '#ff5d5d' : phase.color;
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(-x, WARP_CZ - z); world.group.add(g);
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(dx, dz); world.group.add(g);
   mk(CYL(1.25, 1.4, 0.45, 20), '#25263a', 0, 0.225, 0, g);
   mk(CYL(1.28, 1.28, 0.06, 20), '#6c7293', 0, 0.48, 0, g);
   const ring = new THREE.Mesh(ringGeo, holoMat(col, 0.85)); ring.userData.ownMat = true; ring.scale.setScalar(1.05); ring.position.y = 0.53; g.add(ring);
@@ -460,8 +462,36 @@ function buildPhasePad(phase, i, n) {
   addCircle(x, z, 1.35);
   const pad = { phase, status, x, z, col, holder, ring, beam, mat, i };
   hub.pads.push(pad);
-  const st = addStation({ kind: 'phase', id: phase.id, x, z, ax: x - Math.sin(a) * 2.3, az: z + Math.cos(a) * 2.3, r: 2.6, labelY: 4.4, pick: g, html: (near) => phasePadHtml(phase, status, near), action: () => usePhasePad(phase, status, pad) });
+  const st = addStation({ kind: 'phase', id: phase.id, x, z, ax: x + dx * 2.3, az: z + dz * 2.3, r: 2.6, labelY: 4.4, pick: g, html: (near) => phasePadHtml(phase, status, near), action: () => usePhasePad(phase, status, pad) });
   st.label.el.classList.add('phase-' + status); st.phase = phase; st.status = status;
+}
+// Story phases stand in an arc around the Sala das Fases, each pad facing the middle of the room.
+function buildPhasePad(phase, i, n) {
+  const a = -1.36 + i / (n - 1) * 2.72, x = Math.sin(a) * WARP_R, z = WARP_CZ - Math.cos(a) * WARP_R;
+  buildPad(phase, x, z, -Math.sin(a), Math.cos(a), i);
+}
+// The battle royale is not a story phase: its pad stands in the pátio, east of the carpet, facing it.
+function buildBrPad() {
+  const { x, z } = HUB_BR_PAD;
+  buildPad(BR_PHASE, x, z, -1, 0, 0);
+  animatePads();
+}
+// Holograms spin and float over their pads, flickering and sparkling more when the hero stands at one.
+function animatePads() {
+  world.animated.push((t, dt) => {
+    for (const pad of hub.pads) {
+      if (pad.lock) { pad.lock.rotation.y = Math.sin(t * 1.5) * 0.4; continue; }
+      const near = hub.nearest?.phase === pad.phase;
+      pad.holder.rotation.y = t * (pad.status === 'open' ? 0.9 : 0.4) + pad.i;
+      pad.holder.position.y = 0.95 + Math.sin(t * 1.6 + pad.i) * 0.12;
+      // holographic flicker, brighter when the hero stands at the pad
+      const flick = (0.85 + Math.sin(t * 23 + pad.i * 3) * 0.15) * (Math.random() < 0.015 ? 0.35 : 1);
+      pad.mat.opacity = pad.mat.userData.baseOpacity * flick * (near ? 1.35 : 1);
+      pad.ring.scale.setScalar(1.05 + (near ? Math.sin(t * 6) * 0.06 : 0));
+      pad.beam.material.opacity = pad.beam.material.userData.baseOpacity * (near ? 2.2 : 1);
+      if (pad.status === 'open' && Math.random() < dt * (near ? 14 : 5)) particle(pad.x + rand(-0.8, 0.8), 0.6, pad.z + rand(-0.8, 0.8), 0, rand(1.2, 2.2), 0, pad.col, 0.07, 1.4, 0.4, 0.5);
+    }
+  });
 }
 function warpWalls() {
   const g = new THREE.Group(), wall = '#3d3561', trim = '#272140', glow = M('#4cc9f0', { emissive: '#4cc9f0', emissiveIntensity: 0.9 }); world.group.add(g);
@@ -497,20 +527,7 @@ function buildWarpRoom() {
   buildGround(WARP_THEME);
   warpWalls(); buildWarpCenter(); buildWarpDoor();
   PHASES.forEach((phase, i) => buildPhasePad(phase, i, PHASES.length));
-  world.animated.push((t, dt) => {
-    for (const pad of hub.pads) {
-      if (pad.lock) { pad.lock.rotation.y = Math.sin(t * 1.5) * 0.4; continue; }
-      const near = hub.nearest?.phase === pad.phase;
-      pad.holder.rotation.y = t * (pad.status === 'open' ? 0.9 : 0.4) + pad.i;
-      pad.holder.position.y = 0.95 + Math.sin(t * 1.6 + pad.i) * 0.12;
-      // holographic flicker, brighter when the hero stands at the pad
-      const flick = (0.85 + Math.sin(t * 23 + pad.i * 3) * 0.15) * (Math.random() < 0.015 ? 0.35 : 1);
-      pad.mat.opacity = pad.mat.userData.baseOpacity * flick * (near ? 1.35 : 1);
-      pad.ring.scale.setScalar(1.05 + (near ? Math.sin(t * 6) * 0.06 : 0));
-      pad.beam.material.opacity = pad.beam.material.userData.baseOpacity * (near ? 2.2 : 1);
-      if (pad.status === 'open' && Math.random() < dt * (near ? 14 : 5)) particle(pad.x + rand(-0.8, 0.8), 0.6, pad.z + rand(-0.8, 0.8), 0, rand(1.2, 2.2), 0, pad.col, 0.07, 1.4, 0.4, 0.5);
-    }
-  });
+  animatePads();
 }
 // ---------- teleport into a phase (Astro's Playroom style) ----------
 // The hero hops onto the pad, spins up inside the beam while rings of light rise, stretches into a streak
@@ -645,7 +662,7 @@ function buildHub() {
   bunting(-5.2, 7);
   buildHubPath();
   for (const [x, z] of [[-14.6, -10.4], [14.6, -10.4], [-14.6, 10.6], [14.6, 10.6]]) palm(x, z, 5.2);
-  addGateStation(); buildHeroGallery(); buildArsenal(); buildCofrinho(); buildWardrobe(); buildTrainingCorner(); buildRadioProp();
+  addGateStation(); buildHeroGallery(); buildArsenal(); buildCofrinho(); buildWardrobe(); buildTrainingCorner(); buildRadioProp(); buildBrPad();
   refreshHubVisibility();
 }
 function refreshHubVisibility() {
@@ -690,7 +707,9 @@ function quickStartPhase() {
   const near = hub.nearest?.phase && hub.nearest.status === 'open' ? hub.nearest.phase : null;
   const open = PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open');
   const phase = near || open.find((p) => !meta.cleared[p.id]) || open.at(-1);
-  usePhasePad(phase, 'open', hub.pads.find((pad) => pad.phase === phase));
+  const pad = hub.pads.find((pad) => pad.phase === phase);
+  if (!pad) { AudioSys.sfx('deny'); toast('🌀 Siga o tapete até a Sala das Fases para começar uma fase.', 2.2); return; }
+  usePhasePad(phase, 'open', pad);
 }
 
 // ---------- input & per-frame update ----------
@@ -794,4 +813,4 @@ $('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brAddItem, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner, EMOTES, EMOTE_UI, startEmote, emoteEnd, canEmote, brOpenChest, brShowEnd, brFighterObject, pressed, brInvUse, brInvActivate, brUpgradeWeapon, brUpgradeBoon, brUseItem, brRollLoot, BR_BOONS, BOON_BY_ID, brMateKey, brMateName, brMate, brTeamOf, brMyKey, brSameTeam, openBrModePick, BR_MODES, openLobby };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brAddItem, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner, EMOTES, EMOTE_UI, startEmote, emoteEnd, canEmote, brOpenChest, brShowEnd, brFighterObject, pressed, brInvUse, brInvActivate, brUpgradeWeapon, brUpgradeBoon, brUseItem, brRollLoot, BR_BOONS, BOON_BY_ID, brMateKey, brMateName, brMate, brTeamOf, brMyKey, brSameTeam, openBrModePick, BR_MODES, openLobby, spawnTia, tiaState: () => tia, TIA_BOT };

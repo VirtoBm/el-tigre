@@ -9,9 +9,9 @@ const META_UPS = [
   { id: 'trompo', icon: '🌀', name: 'Trompo Afinado', desc: '+25% de dano do trompo', max: 3, cost: (l) => 12 + l * 10 },
 ];
 function loadMeta() {
-  try { const m = JSON.parse(localStorage.getItem(META_KEY)); if (m && m.up) { for (const u of META_UPS) m.up[u.id] ??= 0; m.hero ??= 'jorgito'; if (m.weapon === 'galho' || m.weapon === 'cauchera') m.weapon = 'luvas'; m.unlockedSkins ??= {}; m.equippedSkins ??= {}; m.tigritos ??= 0; m.cleared ??= {}; if (m.best > POOL_START || m.wins > 0) m.cleared.tigre = true; if (m.wins > 0) m.cleared.japa = true; return m; } } catch (e) { /* ignore */ }
+  try { const m = JSON.parse(localStorage.getItem(META_KEY)); if (m && m.up) { for (const u of META_UPS) m.up[u.id] ??= 0; m.hero ??= 'jorgito'; if (m.weapon === 'galho' || m.weapon === 'cauchera') m.weapon = 'luvas'; m.unlockedSkins ??= {}; m.equippedSkins ??= {}; m.tigritos ??= 0; return migrateProgress(m); } } catch (e) { /* ignore */ }
   const up = {}; for (const u of META_UPS) up[u.id] = 0;
-  return { canicas: 0, tigritos: 0, up, runs: 0, wins: 0, best: 0, weapon: 'luvas', hero: 'jorgito', unlockedSkins: {}, equippedSkins: {}, cleared: {} };
+  return { canicas: 0, tigritos: 0, up, runs: 0, wins: 0, best: 0, weapon: 'luvas', hero: 'jorgito', unlockedSkins: {}, equippedSkins: {}, cleared: {}, progressV: PROGRESS_V };
 }
 const meta = loadMeta();
 function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch (e) { /* ignore */ } }
@@ -99,7 +99,11 @@ const HEROES = {
 const SKIN_TIGRITOS = 100;
 const HERO_SKINS = {
   jorgito: [{ id: 'idol', name: 'Idol K-pop', icon: '🎤', tigritos: SKIN_TIGRITOS, power: 'dança e elimina inimigos comuns após a música; chefes não são eliminados instantaneamente' }],
-  crazyleleo: [{ id: 'abelha', name: 'Fantasia de abelha', icon: '🐝', tigritos: SKIN_TIGRITOS, power: 'mel prende os inimigos e causa dano por 5s' }],
+  crazyleleo: [
+    { id: 'abelha', name: 'Fantasia de abelha', icon: '🐝', tigritos: SKIN_TIGRITOS, power: 'mel prende os inimigos e causa dano por 5s' },
+    // Mascote da reciclagem (Vitor's photo): only the look changes, the power is still the swarm of bees.
+    { id: 'folha', name: 'Folha da reciclagem', icon: '🍃', tigritos: SKIN_TIGRITOS, power: 'o mesmo enxame de cinco abelhas da roupa normal' },
+  ],
   matheusinho: [{ id: 'skatista', name: 'Skatista', icon: '🛹', tigritos: SKIN_TIGRITOS, power: 'skate bumerangue atinge os inimigos visíveis' }],
   japa: [{ id: 'piscina', name: 'Roupa de piscina', icon: '🛟', tigritos: SKIN_TIGRITOS, power: 'boia puxa os inimigos e causa dano em área' }],
   vitao: [],
@@ -140,6 +144,8 @@ const stat = {
 
 function heroLook(hero, skin = 'base') {
   if (hero === 'jorgito' && skin === 'idol') return { shirt: '#f8f9fa', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', hair: '#682fc4', stripe: '#a855f7', jersey: true, number10: true, sweptHair: true, idol: true };
+  // Recycling mascot: leaf hood and tunic, green gloves and leaf boots over a white "LIXO QUE NÃO É LIXO" tee and red trousers.
+  if (hero === 'crazyleleo' && skin === 'folha') return { skin: '#d9a06f', shirt: '#f8f9fa', stripe: LEAF_GREEN, shorts: '#d62828', pants: '#d62828', socks: '#d62828', shoes: LEAF_GREEN, hair: LEAF_GREEN, beard: '#e6bf58', leafCostume: true };
   if (hero === 'crazyleleo' && skin === 'abelha') return { skin: '#d9a06f', shirt: '#f7c948', shorts: '#252525', pants: '#252525', socks: '#252525', shoes: '#f8f9fa', hair: '#e6bf58', polo: true, beeCostume: true };
   if (hero === 'matheusinho' && skin === 'skatista') return { skin: '#d6a77a', shirt: '#e63946', shorts: '#252525', pants: '#252525', socks: '#f8f9fa', shoes: '#252525', hair: '#1e1b1b', beard: '#33261f', mustache: '#33261f', smallGoatee: true, shortWavy: true, glassesRect: true, slim: true, skateHelmet: true, neckForward: 0.06, headForward: 0.08 };
   if (hero === 'japa' && skin === 'piscina') return { skin: '#f2d5bf', shorts: '#f4a261', socks: '#ffffff', shoes: '#ffffff', hair: '#242126', shirtless: true, swimGoggles: true, sidePart: true, wide: 0.92 };

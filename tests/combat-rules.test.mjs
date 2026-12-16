@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-combat-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, heroPowerImmune, nearestScreenExit, heroPowerCharges, HERO_POWER_CHARGE, heroPowerChargeTime, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH, circuitBoardPoint, CIRCUIT_PATH, shellDirections, beamHits })`);
+const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, nearestScreenExit, heroPowerCharges, HERO_POWER_CHARGE, heroPowerChargeTime, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH, circuitBoardPoint, CIRCUIT_PATH, shellDirections, beamHits, heroPowerImmune, TIA_BOT, tiaPickTarget, tiaAction, tiaSwingHits })`);
 
 test('tennis ball consumes exactly three incoming wall contacts', () => {
   let vx = 10, vz = 0, remaining = 3;
@@ -151,4 +151,34 @@ test('the hero power charges in 20 s in the story mode and 40 s in the battle ro
   assert.equal(rules.HERO_POWER_CHARGE.br, 40);
   assert.equal(rules.heroPowerChargeTime(false), 20);
   assert.equal(rules.heroPowerChargeTime(true), 40);
+});
+
+test('the Tia fights the closest enemy that is still near the player', () => {
+  const R = rules.TIA_BOT;
+  const list = [
+    { x: 3, z: 0, r: 0.6 },   // close to the Tia and to the player
+    { x: 1, z: 0, r: 0.6 },   // closest to the Tia
+    { x: 30, z: 0, r: 0.6 },  // too far from everyone
+  ];
+  assert.equal(rules.tiaPickTarget(0, 0, 0, 0, list), 1);
+  // an enemy next to the Tia but far from the player is left alone: she never leaves the hero behind
+  assert.equal(rules.tiaPickTarget(20, 0, 0, 0, [{ x: 21, z: 0, r: 0.6 }]), -1);
+  assert.equal(rules.tiaPickTarget(0, 0, 0, 0, [{ x: R.leash + 2, z: 0, r: 0.6 }]), -1);
+  assert.equal(rules.tiaPickTarget(0, 0, 0, 0, []), -1);
+});
+
+test('the Tia walks up, swings once her cooldown is over, then waits', () => {
+  const R = rules.TIA_BOT;
+  assert.equal(rules.tiaAction(6, 0.6, 0), 'chase');
+  assert.equal(rules.tiaAction(R.reach + 0.6 - 0.1, 0.6, 0), 'swing');
+  assert.equal(rules.tiaAction(1, 0.6, 0.3), 'wait');
+  assert.ok(R.dmg > 0 && R.bossDmg > 0 && R.cd > R.swing);
+});
+
+test('the chancla hits enemies in front of her and misses the ones behind', () => {
+  assert.equal(rules.tiaSwingHits(0, 0, 1.2, 0.6), true);       // straight ahead (facing +z)
+  assert.equal(rules.tiaSwingHits(0, 0, -1.5, 0.6), false);     // behind her
+  assert.equal(rules.tiaSwingHits(0, 0, 6, 0.6), false);        // ahead but out of reach
+  assert.equal(rules.tiaSwingHits(Math.PI / 2, 1.2, 0, 0.6), true); // facing +x, enemy on +x
+  assert.equal(rules.tiaSwingHits(0, 0.2, 0.1, 0.6), true);     // overlapping her body: always hit
 });
