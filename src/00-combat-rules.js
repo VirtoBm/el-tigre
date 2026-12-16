@@ -93,3 +93,35 @@ function beamHits(px, pz, angle, len, width, ex, ez, er) {
   const bx = px + Math.sin(angle) * len, bz = pz + Math.cos(angle) * len;
   return segmentDistance(ex, ez, px, pz, bx, bz) <= width + er;
 }
+
+// ---------- the Tia as an ally bot (end of the El Tigre phase) ----------
+// Once El Reyna calls her in, the Tia walks and fights on her own: she picks the closest enemy near her that is
+// still within `leash` of the player (so she never leaves the hero behind), walks up to it and swings her chancla.
+// She cannot be hurt; without a target she follows the player a step behind.
+const TIA_BOT = { speed: 6.6, sight: 13, leash: 9, reach: 1.75, arc: 2.1, dmg: 12, bossDmg: 9, knock: 3.5, cd: 0.7, swing: 0.24, follow: { side: 1.25, back: 1.1 } };
+// `list` holds { x, z, r, boss? } candidates (alive, visible enemies). Returns the index of the one to fight, or -1.
+function tiaPickTarget(tx, tz, px, pz, list, rules = TIA_BOT) {
+  let best = -1, bestD = Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (Math.hypot(e.x - px, e.z - pz) > rules.leash + e.r) continue;
+    const d = Math.hypot(e.x - tx, e.z - tz) - e.r;
+    if (d > rules.sight) continue;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+// What she does this frame against a target `d` away whose body radius is `r`.
+function tiaAction(d, r, atkCd, rules = TIA_BOT) {
+  if (d > rules.reach + r) return 'chase';
+  return atkCd <= 0 ? 'swing' : 'wait';
+}
+// Whether an enemy stands inside her swing (in front of her, within reach).
+function tiaSwingHits(face, dx, dz, r, rules = TIA_BOT) {
+  const d = Math.hypot(dx, dz);
+  if (d > rules.reach + r + 0.3) return false;
+  if (d <= r) return true;
+  let a = (Math.atan2(dx, dz) - face) % (Math.PI * 2);
+  if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2;
+  return Math.abs(a) <= rules.arc / 2 + 0.2;
+}
