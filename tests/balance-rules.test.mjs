@@ -144,19 +144,20 @@ test('the Sala das Fases lists El Tigre, the Pool Party and four upcoming phases
   assert.equal(balance.RUN_PLAN[japa.end], 'poolBoss');
 });
 
-test('a fresh save opens only El Tigre; the Pool Party opens after clearing it; upcoming phases never open', () => {
+test('a fresh save opens El Tigre and the Pool Party; a phase with `requires` waits for it; upcoming phases never open', () => {
   const { tigre, japa, viking, breve2 } = balance.PHASE_BY_ID;
-  assert.deepEqual([...balance.PHASES.filter((p) => balance.phaseStatus(p, {}) === 'open').map((p) => p.id)], ['tigre']);
+  assert.deepEqual([...balance.PHASES.filter((p) => balance.phaseStatus(p, {}) === 'open').map((p) => p.id)], ['tigre', 'japa']);
   assert.equal(balance.phaseStatus(tigre, {}), 'open');
-  assert.equal(balance.phaseStatus(japa, {}), 'locked');
-  assert.equal(balance.phaseStatus(japa, { tigre: true }), 'open');
+  assert.equal(balance.phaseStatus(japa, {}), 'open');
+  const gated = { id: 'x', requires: 'tigre' };
+  assert.equal(balance.phaseStatus(gated, {}), 'locked');
+  assert.equal(balance.phaseStatus(gated, { tigre: true }), 'open');
   assert.equal(balance.phaseStatus(breve2, { tigre: true, japa: true }), 'soon');
   assert.equal(balance.phaseStatus(viking, {}), 'open');
 });
 
-test('a room host picks among the opened story phases plus the battle royale', () => {
-  assert.deepEqual([...balance.lobbyPhases({}).map((p) => p.id)], ['tigre', 'viking']);
-  assert.deepEqual([...balance.lobbyPhases({ tigre: true }).map((p) => p.id)], ['tigre', 'japa', 'viking']);
+test('a room host picks among the story phases plus the battle royale', () => {
+  assert.deepEqual([...balance.lobbyPhases({}).map((p) => p.id)], ['tigre', 'japa', 'viking']);
 });
 
 test('a battle royale win never unlocks story phases (old saves are repaired once)', () => {

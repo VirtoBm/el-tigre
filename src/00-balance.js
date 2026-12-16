@@ -8,10 +8,11 @@ const RUN_PLAN = [...PHASE1_PLAN, ...POOL_PLAN];
 const POOL_START = PHASE1_PLAN.length;
 // Story phases picked on the holograms of the hub's Sala das Fases. Each plays its own slice of RUN_PLAN;
 // a phase with `requires` opens once that phase has been cleared, `soon` ones are placeholders.
-// A fresh save opens only the first one: everything else is earned by clearing the phase before it.
+// El Tigre and the Pool Party are open for everyone from the start (Vitor's call); a future phase can still
+// ask for one of them with `requires`.
 const PHASES = [
   { id: 'tigre', name: 'El Tigre na Praça', where: 'Montería, Colômbia', icon: '🐯', color: '#ffb703', boss: 'El Reyna', start: 0, end: POOL_START - 1 },
-  { id: 'japa', name: 'Pool Party do Japa', where: 'A piscina do Japa', icon: '🏊', color: '#4cc9f0', boss: 'CrazyLeleo Bêbado', start: POOL_START, end: RUN_PLAN.length - 1, requires: 'tigre' },
+  { id: 'japa', name: 'Pool Party do Japa', where: 'A piscina do Japa', icon: '🏊', color: '#4cc9f0', boss: 'CrazyLeleo Bêbado', start: POOL_START, end: RUN_PLAN.length - 1 },
   ...[2, 3, 4, 5].map((n) => ({ id: `breve${n}`, name: 'Em breve', icon: '❔', color: '#8d99ae', soon: true })),
 ];
 // The battle royale is its own mode, not a story phase: it plays on its own map (no slice of RUN_PLAN) with
