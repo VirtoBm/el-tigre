@@ -2,7 +2,7 @@
 // The player walks around a 3D yard: heroes stand on pedestals (west), weapons on stands (east),
 // the Cofrinho da Vó upgrades sit on tables (south), the wardrobe sells/equips skins and a dummy
 // lets you test the loadout. The carpet leads north to the Sala das Fases, where each story phase is
-// started; the battle royale has its own pad east of the carpet.
+// started; the multiplayer totem (rooms with friends, battle royale against bots) stands east of the carpet.
 const HUB_CAM_OFF = new THREE.Vector3(0, 35, 24.5);
 const HUB_THEME = { name: 'Pátio de Treino', tiles: ['#d9ab7b', '#c69466'], accent: '#a8473a', walls: ['#f6e7c8', '#f2c14e', '#e9a07a', '#fff1d0', '#a7c957', '#f4978e'] };
 const HUB_SPAWN = { x: 0, z: 2.4 };
@@ -418,24 +418,33 @@ function phasePadHtml(phase, status, near) {
     const need = PHASE_BY_ID[phase.requires];
     return near ? `<span class="ic">🔒</span><b>${phase.name}</b><div class="st-desc">Zere <b>${need.icon} ${need.name}</b> para liberar esta fase.</div>` : `🔒 ${phase.name}`;
   }
+  // The totem in the pátio is the way into multiplayer: rooms with friends, or the battle royale against bots.
+  if (phase.br) {
+    if (net.active) return near ? `<span class="ic">👥</span><b>Sala ${net.code || '…'}</b><div class="st-desc">${net.roster.length} na sala · ${net.host ? 'escolha a fase e comece a partida' : 'o anfitrião começa a partida'}</div>${keyHint('abrir a sala')}` : `👥 Sala ${net.code || '…'} (${net.roster.length})`;
+    return near ? `<span class="ic">👥</span><b>Multiplayer</b><div class="st-desc">Sala com amigos (co-op da história ou 🪂 battle royale) · ou ${phase.icon} ${phase.name} contra bots, solo ou em duplas 🤝</div>${keyHint('abrir')}` : '👥 Multiplayer';
+  }
   const done = meta.cleared[phase.id] ? ' <span class="pill">ZERADA ✓</span>' : '';
   if (!near) return `${phase.icon} ${phase.name}${done}`;
-  const desc = phase.br ? `${phase.where} · até ${BR_MAX_PLAYERS} jogadores · solo ou em duplas 🤝 · contra bots ou 👥 com amigos` : `${phase.where} · ${phase.end - phase.start + 1} salas · chefe: ${phase.boss}`;
+  const desc = `${phase.where} · ${phase.end - phase.start + 1} salas · chefe: ${phase.boss}`;
   return `<span class="ic">${phase.icon}</span><b>${phase.name}</b>${done}<div class="st-desc">${desc}</div>${keyHint('jogar')}`;
 }
 function usePhasePad(phase, status, pad) {
-  if (status === 'open') { if (phase.br && !net.active) openBrModePick(pad); else startWarp(pad); return; }
+  if (phase.br) { openMultiplayer(); return; }
+  if (status === 'open') { startWarp(pad); return; }
   AudioSys.sfx('deny');
   if (status === 'locked') toast(`🔒 Zere ${PHASE_BY_ID[phase.requires].name} para liberar ${phase.name}.`, 2.2);
   else toast('❔ Essa fase ainda está sendo construída. Em breve!', 2);
 }
-// Battle royale against bots: solo, or in duos with a partner drawn at random (a room takes the host's choice).
-function openBrModePick(pad) {
-  if (game.state !== 'hub') return;
-  const modes = Object.values(BR_MODES).map((m) => `<button class="btn${br.wantMode === m.id ? '' : ' alt'}" data-nav="${m.id}">${m.icon} ${m.name}<small>${m.desc}</small></button>`).join('');
-  const go = (id) => { br.wantMode = brModeOf(id); Menu.close(); startWarp(pad); };
-  Menu.open(`<h1>${pad.phase.icon} ${pad.phase.name}</h1><h3>Como você quer jogar?</h3><div class="btns h brmode">${modes}</div>${navHelp(true, true)}`,
-    { actions: { solo: () => go('solo'), duo: () => go('duo') }, onBack: () => Menu.close(), horizontal: true, focus: br.wantMode === 'duo' ? 1 : 0 });
+// Battle royale against bots from the multiplayer menu: solo, or in duos with a partner drawn at random
+// (inside a room the host's choice in the lobby wins). Only from the pátio, where the totem stands.
+function brBotPad() { return game.state === 'hub' && hub.mode === 'patio' && !net.active ? hub.pads.find((pad) => pad.phase?.br) : null; }
+function brBotsHtml() {
+  if (!brBotPad()) return '';
+  return `<div class="mp-or">ou jogue o 🪂 Battle Royale Viking contra bots</div><div class="btns h brmode">${Object.values(BR_MODES).map((m) => `<button class="btn alt" data-nav="br-${m.id}">${m.icon} ${m.name}<small>${m.desc}</small></button>`).join('')}</div>`;
+}
+function startBrBots(mode) {
+  const pad = brBotPad(); if (!pad) return;
+  br.wantMode = brModeOf(mode); net.lobbyOpen = false; Menu.close(); startWarp(pad);
 }
 // A hologram pad for a phase at (x, z), facing the direction (dx, dz); the station's anchor sits in front of it.
 function buildPad(phase, x, z, dx, dz, i) {
@@ -470,7 +479,8 @@ function buildPhasePad(phase, i, n) {
   const a = -1.36 + i / (n - 1) * 2.72, x = Math.sin(a) * WARP_R, z = WARP_CZ - Math.cos(a) * WARP_R;
   buildPad(phase, x, z, -Math.sin(a), Math.cos(a), i);
 }
-// The battle royale is not a story phase: its pad stands in the pátio, east of the carpet, facing it.
+// The battle royale is not a story phase: its totem stands in the pátio, east of the carpet, facing it, and is
+// the entrance to multiplayer (rooms with friends, or the royale against bots).
 function buildBrPad() {
   const { x, z } = HUB_BR_PAD;
   buildPad(BR_PHASE, x, z, -1, 0, 0);
@@ -704,7 +714,7 @@ function leaveHubToRun(phaseId) {
 }
 // Start on a gamepad in the Sala das Fases: the pad in front of the hero, else the first open phase not yet cleared.
 function quickStartPhase() {
-  const near = hub.nearest?.phase && hub.nearest.status === 'open' ? hub.nearest.phase : null;
+  const near = hub.nearest?.phase && !hub.nearest.phase.br && hub.nearest.status === 'open' ? hub.nearest.phase : null;
   const open = PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open');
   const phase = near || open.find((p) => !meta.cleared[p.id]) || open.at(-1);
   const pad = hub.pads.find((pad) => pad.phase === phase);
@@ -813,4 +823,4 @@ $('mpBtn').addEventListener('pointerdown', (event) => event.stopPropagation());
 openHub();
 if (!location.search.includes('skiptitle')) openTitle(); else { game.state = 'hub'; }
 renderer.setAnimationLoop(frame);
-if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brAddItem, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner, EMOTES, EMOTE_UI, startEmote, emoteEnd, canEmote, brOpenChest, brShowEnd, brFighterObject, pressed, brInvUse, brInvActivate, brUpgradeWeapon, brUpgradeBoon, brUseItem, brRollLoot, BR_BOONS, BOON_BY_ID, brMateKey, brMateName, brMate, brTeamOf, brMyKey, brSameTeam, openBrModePick, BR_MODES, openLobby, spawnTia, tiaState: () => tia, TIA_BOT };
+if (location.search.includes('debug')) window.__elTigreAdventures = { game, player, enemies, net, LOCAL_PLAYER, meta, hub, openHub, startRun, startWave, enterRoom, spawnEnemy, queueSpawn, openBoonModal, RUN_PLAN, toScreen, projs, killEnemy, playerHit, WEAPONS, HERO_WEAPON_AFFINITY, camera, CAM_OFF, saveMeta, renderer, scene, hurtPlayer, Menu, settings, AudioSys, world, ROOM_LAYOUTS, COMBAT_LAYOUTS, hitBreakablesCircle, pool, PHASES, POOL_START, ENEMY_DEFS, setPoolMode, pendingSpawns, br, vk, brAddItem, brTakeHit, damageEnemy, brSupplyDrop, setupPlayer, powerIntro, startPowerIntro, heroPortrait, HEROES, netMakeAvatar, netAvatarExtras, netRemoveAvatar, netPlayerState, lobby, lobbyEmote, brApplyWin, brDeclareWinner, EMOTES, EMOTE_UI, startEmote, emoteEnd, canEmote, brOpenChest, brShowEnd, brFighterObject, pressed, brInvUse, brInvActivate, brUpgradeWeapon, brUpgradeBoon, brUseItem, brRollLoot, BR_BOONS, BOON_BY_ID, brMateKey, brMateName, brMate, brTeamOf, brMyKey, brSameTeam, openMultiplayer, startBrBots, BR_MODES, openLobby, spawnTia, tiaState: () => tia, TIA_BOT };
