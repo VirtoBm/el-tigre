@@ -190,6 +190,7 @@ function netInputBlocked() { return Menu.active && (net.inRun || net.lobbyOpen);
 function netHurtRemote(av, dmg, sx, sz, layer) {
   if (layer !== undefined && pool.active && !layersMeet(layer, av.layer)) return false;
   if (!av.alive || av.invuln > 0 || game.state !== 'play') return false;
+  if (heroPowerImmune(av.specialKind, av.heroT)) return false; // Matheusinho's sedan
   av.invuln = 0.6;
   netSendTo(net.conns.get(av.id), { t: 'hurt', d: dmg, x: sx ?? null, z: sz ?? null, l: layer ?? null });
   return true;
@@ -396,7 +397,7 @@ function netApplyPlayerState(id, s) {
   if (!av.s) av.pos.set(s.x, 0, s.z);
   av.s = s; av.sT = game.time;
   av.hp = s.hp; av.maxHp = s.mh; av.alive = !!s.a; av.layer = NET_LAYERS[s.l];
-  av.specialKind = s.sp; av.heroT = s.sp ? 1 : 0;
+  av.specialKind = s.a ? s.sp : ''; av.heroT = s.a && s.sp ? 1 : 0; // a fallen hero has no power running
   if (s.inv) av.invuln = Math.max(av.invuln, 0.12);
 }
 function netUpdateAvatars(dt) {
@@ -539,6 +540,7 @@ function netRevive() {
 // Falling in co-op: the hero waits as a spectator and comes back in the next room.
 function netPlayerDown() {
   const p = LOCAL_PLAYER;
+  endHeroPower(); // a fallen hero's power stops at once, here and on the others' screens
   if (p.pad) WEAPONS[p.weapon].reset();
   p.alive = false; aimReticle.visible = false; AudioSys.sfx('lose');
   burst(p.pos.x, 1, p.pos.z, ['#ffffff', '#ffd23f', '#1d3fbb'], 30, 4, 0.25, 0.8);
