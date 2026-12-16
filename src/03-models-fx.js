@@ -138,6 +138,25 @@ const bandLogoMap = (() => {
   ctx.lineWidth = 8; ctx.strokeText('METAL', 128, 212); ctx.fillText('METAL', 128, 212);
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
 })();
+// Recycling tee print: "LIXO QUE NÃO É LIXO" in green around a three-arrow recycle mark (a generic campaign shirt, no city crest).
+const recycleTeeMap = (() => {
+  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.font = '900 62px Nunito, Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#1f7a3a';
+  ctx.fillText('LIXO QUE', 222, 78); ctx.fillText('NÃO É LIXO', 256, 178);
+  // the recycle mark: three arcs around a point, each ending in an arrowhead
+  ctx.save(); ctx.translate(432, 78); ctx.strokeStyle = '#1f7a3a'; ctx.lineWidth = 11; ctx.lineCap = 'butt';
+  for (let i = 0; i < 3; i++) {
+    const a = -Math.PI / 2 + i * (Math.PI * 2 / 3);
+    ctx.beginPath(); ctx.arc(0, 0, 30, a - 0.95, a + 0.55); ctx.stroke();
+    const tip = a + 0.75;
+    ctx.save(); ctx.translate(Math.cos(tip) * 30, Math.sin(tip) * 30); ctx.rotate(tip + Math.PI / 2);
+    ctx.fillStyle = '#1f7a3a'; ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(-11, -6); ctx.lineTo(11, -6); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  ctx.restore();
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
+})();
 const kaiserCanTexture = (() => {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext('2d');
@@ -172,8 +191,10 @@ kaiserCanMaterial.userData.shared = true;
 const kaiserCanEndMaterial = new THREE.MeshStandardMaterial({ color: '#b5bcc1', metalness: 0.8, roughness: 0.25 });
 kaiserCanEndMaterial.userData.shared = true;
 
+// Leaf-costume green (CrazyLeleo's recycling-mascot skin).
+const LEAF_GREEN = '#2f9e44';
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0 }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0, leafCostume: false }, o);
   // shirtless: the torso, shoulders and arms show skin and the shirt options (stripe, polo collar, tee) are skipped
   if (c.shirtless) { c.shirt = c.skin; c.stripe = c.skin; c.polo = false; c.tee = null; c.jersey = false; c.checkeredShirt = false; c.verticalStripes = null; c.rolledSleeves = false; }
   const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
@@ -194,6 +215,12 @@ function buildKid(o = {}) {
       part('box', '#d62828', 0.205, 0.06, 0.2, 0, -0.43, 0.12, piv);
     }
     part('box', c.shoes, 0.2, 0.12, 0.32, 0, -0.47, 0.05, piv);
+    if (c.leafCostume) {
+      // Leaf boots: a pointed tip curling up at the toe and a small lobe standing at the ankle.
+      const toe = part('cone', LEAF_GREEN, 0.1, 0.24, 0.06, 0, -0.4, 0.25, piv); toe.rotation.x = 1.05;
+      const heel = part('cone', LEAF_GREEN, 0.09, 0.16, 0.05, 0, -0.33, -0.09, piv); heel.rotation.x = -0.35;
+      part('box', shade(LEAF_GREEN, 1.3), 0.02, 0.012, 0.24, 0, -0.405, 0.05, piv).castShadow = false; // vein down the boot
+    }
     if (c.sole) part('box', c.sole, 0.21, 0.045, 0.33, 0, -0.54, 0.05, piv);
     legs.push(piv);
   }
@@ -239,9 +266,11 @@ function buildKid(o = {}) {
   const arms = [];
   for (const s of [-1, 1]) {
     const piv = new THREE.Group(); piv.position.set(0.36 * s * c.wide, 1.0, 0); body.add(piv);
-    part('sph', c.shirt, 0.13, 0.13, 0.13, 0, 0, 0, piv);
-    part('cyl', c.shadowSuit ? c.shirt : c.skin, c.shadowSuit ? 0.075 : 0.065, 0.32, c.shadowSuit ? 0.075 : 0.065, 0, -0.2, 0, piv);
-    part('sph', c.shadowSuit ? '#f8f9fa' : c.skin, c.shadowSuit ? 0.095 : 0.085, c.shadowSuit ? 0.095 : 0.085, c.shadowSuit ? 0.095 : 0.085, 0, -0.38, 0, piv);
+    const leaf = c.leafCostume, sleeve = leaf ? LEAF_GREEN : c.shadowSuit ? c.shirt : c.skin, glove = leaf ? LEAF_GREEN : c.shadowSuit ? '#f8f9fa' : c.skin;
+    part('sph', leaf ? LEAF_GREEN : c.shirt, 0.13, 0.13, 0.13, 0, 0, 0, piv);
+    part('cyl', sleeve, c.shadowSuit || leaf ? 0.075 : 0.065, 0.32, c.shadowSuit || leaf ? 0.075 : 0.065, 0, -0.2, 0, piv);
+    part('sph', glove, c.shadowSuit || leaf ? 0.095 : 0.085, c.shadowSuit || leaf ? 0.095 : 0.085, c.shadowSuit || leaf ? 0.095 : 0.085, 0, -0.38, 0, piv);
+    if (leaf) part('cyl', shade(LEAF_GREEN, 0.85), 0.1, 0.05, 0.1, 0, -0.31, 0, piv); // glove cuff
     if (c.shadowSuit) {
       // Red forearm stripe, white glove cuff and the golden inhibitor ring.
       part('cyl', '#d62828', 0.08, 0.05, 0.08, 0, -0.14, 0, piv);
@@ -427,6 +456,47 @@ function buildKid(o = {}) {
       part('sph', '#252525', 0.06, 0.06, 0.06, s * 0.18, 0.6, 0, head);
     }
     part('box', '#252525', 0.53, 0.08, 0.04, 0, 0.82, 0.245, body);
+  }
+  if (c.leafCostume) {
+    // Recycling mascot: a big pointed leaf behind the head framing the face, a leaf tunic over the tee, veins in a lighter green.
+    const vein = shade(LEAF_GREEN, 1.35), dark = shade(LEAF_GREEN, 0.82);
+    const blade = new THREE.Group(); blade.position.set(0, 0.2, -0.3); blade.rotation.x = -0.12; head.add(blade);
+    // a tall pointed leaf: a slim oval, a long tip, serrations that lean towards the tip (higher ones bigger)
+    part('sph', LEAF_GREEN, 0.56, 0.8, 0.09, 0, 0, 0, blade);
+    const tip = part('cone', LEAF_GREEN, 0.26, 0.62, 0.08, 0, 1.0, 0, blade);
+    for (const s of [-1, 1]) {
+      for (const [x, y, w, h, rz] of [[0.5, 0.5, 0.2, 0.42, 0.75], [0.6, 0.12, 0.2, 0.4, 1.1], [0.54, -0.28, 0.17, 0.34, 1.4], [0.36, -0.62, 0.14, 0.26, 1.9]]) {
+        const tooth = part('cone', LEAF_GREEN, w, h, 0.08, s * x, y, 0, blade); tooth.rotation.z = -s * rz;
+      }
+      // side veins fanning out from the midrib towards the serrations
+      for (const [y, rz, len] of [[0.5, 0.8, 0.42], [0.18, 1.0, 0.46], [-0.18, 1.25, 0.4], [-0.5, 1.6, 0.28]]) {
+        const v = part('box', vein, 0.022, len, 0.012, s * len * 0.38, y - len * 0.08, 0.095, blade); v.rotation.z = -s * rz; v.castShadow = false;
+      }
+    }
+    part('box', vein, 0.028, 1.5, 0.012, 0, 0.12, 0.095, blade).castShadow = false; // midrib
+    // the hood: green all around the face, hiding the hair
+    part('sph', LEAF_GREEN, 0.53, 0.53, 0.43, 0, 0.03, -0.11, head);
+    part('sph', dark, 0.46, 0.42, 0.14, 0, 0.0, 0.2, head).castShadow = false; // soft rim just behind the face
+    // tunic: a leaf plate on the chest (and back) with two lobes hanging over the tee, a green yoke at the collar
+    part('cyl', LEAF_GREEN, 0.31 * c.wide, 0.1, 0.26 * c.wide, 0, 1.0, 0, body);
+    for (const z of [1, -1]) {
+      const plate = part('sph', LEAF_GREEN, 0.33 * c.wide, 0.15, 0.08, 0, 0.98, z * 0.215 * c.wide, body);
+      for (const s of [-1, 1]) { const lobe = part('cone', LEAF_GREEN, 0.14, 0.16, 0.06, s * 0.15 * c.wide, 0.87, z * 0.24 * c.wide, body); lobe.rotation.x = Math.PI; lobe.rotation.z = -s * 0.12; }
+      const mid = part('box', vein, 0.02, 0.3, 0.012, 0, 0.93, z * 0.262 * c.wide, body); mid.castShadow = false;
+      void plate;
+    }
+    // the tee print shows below the tunic
+    const print = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.17), new THREE.MeshBasicMaterial({ map: recycleTeeMap, transparent: true, depthWrite: false }));
+    print.position.set(0, 0.775, 0.256 * c.wide); body.add(print);
+    // a couple of empty plastic bottles hang from the belt: the mascot collects them
+    const plastic = M('#dfeef3', { transparent: true, opacity: 0.55, roughness: 0.15, flatShading: false });
+    for (const [x, z, ry] of [[0.35, 0.14, 0.3], [0.37, -0.1, -0.2]]) {
+      const bottle = new THREE.Group(); bottle.position.set(x * c.wide, 0.58, z); bottle.rotation.set(0.1, ry, 0.12); body.add(bottle);
+      const body2 = new THREE.Mesh(KG.cyl, plastic); body2.scale.set(0.045, 0.2, 0.045); bottle.add(body2);
+      part('cyl', '#4a9ad4', 0.025, 0.035, 0.025, 0, 0.12, 0, bottle);
+      part('cyl', '#e8f3f7', 0.02, 0.05, 0.02, 0, 0.085, 0, bottle).material = plastic;
+      part('cyl', '#1f7a3a', 0.047, 0.06, 0.047, 0, -0.02, 0, bottle); // label band
+    }
   }
   if (c.backpackIronBars) {
     // Deep pack; the bars stand in its rear half so they clear the back of the head and hair (z ≈ -0.46).
