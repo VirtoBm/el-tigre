@@ -287,7 +287,7 @@ function makeExits() {
 }
 const ROOM_TITLES = { combat: 'Praça arborizada', elite: 'Bosque de Montería', shop: 'Tienda de Doña Rosa', rest: 'Fonte dos Desejos', boss: 'Portão da escola', army: 'A escola está logo ali!',
   pool: 'Piscina do Japa', poolMid: 'Palco do DJ Polvo', poolRest: 'Quiosque do Açaí', poolBoss: 'A parte funda' };
-const ROOM_SUBS = { combat: 'Entre as árvores, siga para o norte', elite: 'Uma turma perigosa bloqueia o caminho', shop: 'Gaste seus pesos, mijo', rest: 'Respire um pouco', boss: 'O portão se abre depois de El Reyna', army: 'A Tia está com você — atravesse o portão',
+const ROOM_SUBS = { combat: 'Entre as árvores, siga para o norte', elite: 'Uma turma perigosa bloqueia o caminho', shop: 'Gaste seus pesos, mijo', rest: 'Respire um pouco', boss: 'O portão se abre depois de El Reyna', army: 'A Tia luta do seu lado — atravesse o portão',
   pool: 'Mergulhe: tem inimigo na superfície e no fundo', poolMid: 'Grave na superfície, tentáculos no fundo', poolRest: 'Recupere o fôlego e gaste seus pesos', poolBoss: 'Tem alguém cambaleando no deque…' };
 function enterRoom(def) { netQuietly(() => enterRoomNow(def)); }
 function enterRoomNow(def) {
