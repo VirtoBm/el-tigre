@@ -788,9 +788,9 @@ function openMultiplayer(error = '') {
       <div class="mp-or">ou entre na sala de um amigo</div>
       <label>Código da sala <input id="mpCode" maxlength="7" autocomplete="off" spellcheck="false" placeholder="ABCDE" style="text-transform:uppercase"></label>
       <button class="btn" data-nav="join">🔑 Entrar com código</button>
-    </div>
+    </div>${brBotsHtml()}
     <div class="btns"><button class="btn alt" data-nav="back">Voltar</button></div>${navHelp()}`,
-  { actions: { create: () => { netSaveName(); netCreateRoom(); }, join: netTryJoin, back }, onBack: back });
+  { actions: { create: () => { netSaveName(); netCreateRoom(); }, join: netTryJoin, 'br-solo': () => startBrBots('solo'), 'br-duo': () => startBrBots('duo'), back }, onBack: back });
   netWireInput($('mpName'), () => $('mpCode').focus());
   netWireInput($('mpCode'), netTryJoin);
 }
