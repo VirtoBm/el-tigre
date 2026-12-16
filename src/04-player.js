@@ -9,9 +9,9 @@ const META_UPS = [
   { id: 'trompo', icon: '🌀', name: 'Trompo Afinado', desc: '+25% de dano do trompo', max: 3, cost: (l) => 12 + l * 10 },
 ];
 function loadMeta() {
-  try { const m = JSON.parse(localStorage.getItem(META_KEY)); if (m && m.up) { for (const u of META_UPS) m.up[u.id] ??= 0; m.hero ??= 'jorgito'; if (m.weapon === 'galho' || m.weapon === 'cauchera') m.weapon = 'luvas'; m.unlockedSkins ??= {}; m.equippedSkins ??= {}; m.tigritos ??= 0; m.cleared ??= {}; if (m.best > POOL_START || m.wins > 0) m.cleared.tigre = true; if (m.wins > 0) m.cleared.japa = true; return m; } } catch (e) { /* ignore */ }
+  try { const m = JSON.parse(localStorage.getItem(META_KEY)); if (m && m.up) { for (const u of META_UPS) m.up[u.id] ??= 0; m.hero ??= 'jorgito'; if (m.weapon === 'galho' || m.weapon === 'cauchera') m.weapon = 'luvas'; m.unlockedSkins ??= {}; m.equippedSkins ??= {}; m.tigritos ??= 0; return migrateProgress(m); } } catch (e) { /* ignore */ }
   const up = {}; for (const u of META_UPS) up[u.id] = 0;
-  return { canicas: 0, tigritos: 0, up, runs: 0, wins: 0, best: 0, weapon: 'luvas', hero: 'jorgito', unlockedSkins: {}, equippedSkins: {}, cleared: {} };
+  return { canicas: 0, tigritos: 0, up, runs: 0, wins: 0, best: 0, weapon: 'luvas', hero: 'jorgito', unlockedSkins: {}, equippedSkins: {}, cleared: {}, progressV: PROGRESS_V };
 }
 const meta = loadMeta();
 function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch (e) { /* ignore */ } }
