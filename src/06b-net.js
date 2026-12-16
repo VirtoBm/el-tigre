@@ -704,7 +704,7 @@ function netApplySnapshot(m) {
   if (m.bg && !game.begun) game.begun = true;
   game.bossE = m.bo ? net.byNid.get(m.bo) || null : null;
   pool.camFocus = m.cf ? { x: m.cf[0], z: m.cf[1] } : null;
-  if (m.tia && !tia) netApply('H', () => spawnTia());
+  if (m.tia) { if (!tia) netApply('H', () => spawnTia()); if (Array.isArray(m.tia)) tia.net = { x: m.tia[0], z: m.tia[1], f: m.tia[2], vx: m.tia[3], vz: m.tia[4], sw: m.tia[5], t: game.time }; }
   net.exitInfo = m.ex || null;
   if (typeof m.brt === 'number' && br.active) brSyncClock(m.brt, m.bra);
 }
@@ -741,7 +741,7 @@ function netUpdate(dt) {
     net.sendT = NET_TICK;
     if (net.host && br.active) brSendSnapshots();
     else if (net.host) {
-      const snap = { t: 's', e: netEnemySnapshot(), p: [['H', netPlayerState()], ...[...net.avatars.values()].filter((a) => a.s).map((a) => [a.id, a.s])], w: game.wave, wn: game.waves.length, bg: game.begun ? 1 : 0, bo: game.bossE && !game.bossE.dead ? game.bossE.nid || 0 : 0, cf: pool.camFocus ? [+pool.camFocus.x.toFixed(2), +pool.camFocus.z.toFixed(2)] : null, tia: tia ? 1 : 0, ex: net.exitInfo };
+      const snap = { t: 's', e: netEnemySnapshot(), p: [['H', netPlayerState()], ...[...net.avatars.values()].filter((a) => a.s).map((a) => [a.id, a.s])], w: game.wave, wn: game.waves.length, bg: game.begun ? 1 : 0, bo: game.bossE && !game.bossE.dead ? game.bossE.nid || 0 : 0, cf: pool.camFocus ? [+pool.camFocus.x.toFixed(2), +pool.camFocus.z.toFixed(2)] : null, tia: tia ? [+tia.pos.x.toFixed(2), +tia.pos.z.toFixed(2), +tia.face.toFixed(2), +tia.vel.x.toFixed(1), +tia.vel.z.toFixed(1), tia.swingT > 0 ? 1 : 0] : 0, ex: net.exitInfo };
       if (net.fxOut.length) { snap.fx = net.fxOut; net.fxOut = []; }
       netBroadcast(snap);
     } else {

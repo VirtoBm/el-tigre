@@ -258,30 +258,119 @@ function clearTia() {
   if (!tia) return;
   scene.remove(tia.root); disposeOwn(tia.root); tia = null;
 }
+// Her chancla: a flat sandal held like a paddle, the classic grandma weapon.
+function chanclaMesh() {
+  const g = new THREE.Group();
+  const sole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.5), new THREE.MeshLambertMaterial({ color: '#8c5a3c' }));
+  sole.position.z = 0.3; g.add(sole);
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.08), new THREE.MeshLambertMaterial({ color: '#d84a6b' }));
+  strap.position.set(0, 0.05, 0.36); g.add(strap);
+  g.rotation.x = -0.35;
+  return g;
+}
 function spawnTia() {
   if (tia) return;
   const rig = buildKid({ skin: '#c79068', shirt: '#d887a5', shorts: '#6b5b76', socks: '#d8d1c5', shoes: '#493b32', hair: '#c9c4b8', wide: 1.3 });
   rig.root.scale.setScalar(1.12); rig.root.position.set(player.pos.x + 1.2, 0, player.pos.z + 0.6); scene.add(rig.root);
-  tia = { root: rig.root, rig, hitCd: 0, phase: 0 };
-  toast('👵 A Tia chegou! Ela acompanha você e não pode sofrer dano.', 3.5);
+  rig.hand.add(chanclaMesh());
+  tia = { root: rig.root, rig, pos: { x: player.pos.x + 1.2, z: player.pos.z + 0.6 }, face: player.face, vel: { x: 0, z: 0 }, phase: 0, atkCd: 0.6, swingT: 0, tgt: null, hits: 0, steerT: 0, steerA: 0, stuckT: 0, lastX: 0, lastZ: 0, detourT: 0, detourA: 0, net: null };
+  toast('👵 A Tia chegou! Ela luta do seu lado e não pode sofrer dano.', 3.5);
   burst(rig.root.position.x, 1, rig.root.position.z, ['#f2b5c4', '#fff8e7', '#ffd166'], 18, 4, 0.2, 0.7);
+}
+// Enemies she may fight: alive, already on the ground, on the player's layer, not a rival hero's stand-in.
+function tiaCandidates() {
+  const list = [];
+  for (const e of enemies) {
+    if (e.dead || e.spawning || e.proxy || e.def.dummy || e.data.ghost || !e.root.visible || !onLayer(e)) continue;
+    list.push({ x: e.pos.x, z: e.pos.z, r: e.r, e });
+  }
+  return list;
+}
+// First free direction around the wanted one (probes a step ahead), like the battle royale bots.
+function tiaSteer(a) {
+  for (const o of [0, 0.45, -0.45, 0.95, -0.95, 1.5, -1.5, 2.2, -2.2]) {
+    if (spotFree(tia.pos.x + Math.sin(a + o) * 1.3, tia.pos.z + Math.cos(a + o) * 1.3, 0.5)) return a + o;
+  }
+  return a;
+}
+// The swing itself: everyone in front of her inside reach takes the chancla (the host owns the damage).
+function tiaSwing(target) {
+  const R = TIA_BOT;
+  tia.atkCd = R.cd; tia.swingT = R.swing;
+  swingArc(tia.pos.x, tia.pos.z, tia.face, R.reach + 0.4, R.arc, '#f2b5c4', 0.16);
+  AudioSys.sfx('swing', tia.pos.x);
+  if (net.client) return;
+  for (const c of tiaCandidates()) {
+    const e = c.e, dx = e.pos.x - tia.pos.x, dz = e.pos.z - tia.pos.z;
+    if (!tiaSwingHits(tia.face, dx, dz, e.r)) continue;
+    damageEnemy(e, e.def.boss ? R.bossDmg : R.dmg);
+    if (!e.dead) { const l = Math.hypot(dx, dz) || 1, res = e.def.heavy ? 0.12 : 1; e.kb.x += dx / l * R.knock * res; e.kb.z += dz / l * R.knock * res; }
+    tia.hits++;
+  }
+  if (target && tia.hits && tia.hits % 6 === 0) floatText(tia.pos.x, 2.6, tia.pos.z, pick(['Toma, malcriado!', 'Deixa o menino!', 'Chinelada!', 'Xô, xô!']), 'info');
 }
 function updateTia(dt) {
   if (!tia) return;
-  tia.phase += dt; tia.hitCd -= dt;
-  const px = player.pos.x + Math.cos(tia.phase * 0.7) * 1.25, pz = player.pos.z + 1.1;
-  tia.root.position.x += (px - tia.root.position.x) * Math.min(1, dt * 4);
-  tia.root.position.z += (pz - tia.root.position.z) * Math.min(1, dt * 4);
-  const speed = Math.hypot(px - tia.root.position.x, pz - tia.root.position.z);
-  animKid(tia.rig, Math.min(1, speed), tia.phase * 4);
-  const target = game.type === 'boss' && game.bossE && !game.bossE.dead
-    ? game.bossE
-    : game.type === 'army' ? enemies.find((e) => !e.dead && !e.spawning && e.type === 'soldado') : null;
-  if (target && !net.client && tia.hitCd <= 0 && Math.hypot(target.pos.x - tia.root.position.x, target.pos.z - tia.root.position.z) < 11) {
-    damageEnemy(target, game.type === 'boss' ? 10 : 14);
-    tia.hitCd = game.type === 'boss' ? 0.55 : 0.8;
-    tia.rig.arms[0].rotation.x = -2.4;
+  const R = TIA_BOT;
+  tia.phase += dt; tia.atkCd -= dt; tia.swingT -= dt; tia.steerT -= dt; tia.detourT -= dt;
+  const p = tia.pos;
+  // During the walk into the school the ending places her; in menus she just stands.
+  if (game.state !== 'play') { if (game.state !== 'ending') tiaPose(0); else { p.x = tia.root.position.x; p.z = tia.root.position.z; } return; }
+  let speed = 0;
+  if (net.client) {
+    // A guest only mirrors the host's Tia.
+    const n = tia.net;
+    if (n) {
+      const age = Math.min(0.25, game.time - n.t), tx = n.x + n.vx * age, tz = n.z + n.vz * age;
+      if (Math.hypot(tx - p.x, tz - p.z) > 5) { p.x = tx; p.z = tz; }
+      else { const k = 1 - Math.exp(-dt * 14); p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; }
+      tia.face = n.f; speed = Math.hypot(n.vx, n.vz) / R.speed;
+      if (n.sw && !tia.netSw) { tia.swingT = R.swing; swingArc(p.x, p.z, tia.face, R.reach + 0.4, R.arc, '#f2b5c4', 0.16); }
+      tia.netSw = n.sw;
+    }
+    tia.root.position.set(p.x, 0, p.z); tia.root.rotation.y = tia.face;
+    tiaPose(speed); return;
   }
+  const list = tiaCandidates();
+  const ti = game.cleared ? -1 : tiaPickTarget(p.x, p.z, player.pos.x, player.pos.z, list);
+  const target = ti >= 0 ? list[ti].e : null;
+  tia.tgt = target;
+  let want = null, mult = 1;
+  if (target) {
+    const dx = target.pos.x - p.x, dz = target.pos.z - p.z, d = Math.hypot(dx, dz), ta = Math.atan2(dx, dz);
+    tia.face = ta;
+    const act = tiaAction(d, target.r, tia.atkCd);
+    if (act === 'chase') want = ta;
+    else if (act === 'swing') tiaSwing(target);
+  } else {
+    // follow a step behind the hero, swaying a little so she doesn't stand on the same spot
+    const gx = player.pos.x + Math.cos(tia.phase * 0.7) * R.follow.side, gz = player.pos.z + R.follow.back;
+    const dx = gx - p.x, dz = gz - p.z, d = Math.hypot(dx, dz);
+    if (d > 0.5) { want = Math.atan2(dx, dz); mult = Math.min(1, d / 2.5); tia.face = want; }
+    else tia.face = player.face;
+  }
+  if (want !== null) {
+    if (tia.detourT > 0) want = tia.detourA;
+    else { if (tia.steerT <= 0) { tia.steerT = 0.12; tia.steerA = tiaSteer(want) - want; } want += tia.steerA; }
+    const sp = R.speed * mult;
+    tia.vel.x = Math.sin(want) * sp; tia.vel.z = Math.cos(want) * sp;
+    // stuck against something: walk around it for a moment
+    tia.stuckT += dt;
+    if (tia.stuckT > 0.8) {
+      if (Math.hypot(p.x - tia.lastX, p.z - tia.lastZ) < 0.9 && mult === 1) { tia.detourA = want + (Math.random() < 0.5 ? 1 : -1) * rand(1.2, 2.3); tia.detourT = rand(0.5, 1.1); }
+      tia.stuckT = 0; tia.lastX = p.x; tia.lastZ = p.z;
+    }
+  } else { tia.vel.x = 0; tia.vel.z = 0; tia.stuckT = 0; }
+  p.x += tia.vel.x * dt; p.z += tia.vel.z * dt;
+  resolveCollision(p, 0.5);
+  tia.root.position.set(p.x, 0, p.z); tia.root.rotation.y = tia.face;
+  tiaPose(Math.hypot(tia.vel.x, tia.vel.z) / R.speed);
+}
+// Walk cycle plus the chancla arm: raised during a swing, resting otherwise.
+function tiaPose(speed) {
+  animKid(tia.rig, Math.min(1, speed), tia.phase * 4.5);
+  const k = tia.swingT > 0 ? tia.swingT / TIA_BOT.swing : 0;
+  tia.rig.arms[0].rotation.x = k > 0 ? -2.6 + (1 - k) * 2.2 : -0.35 - Math.sin(tia.phase * 4.5) * 0.3 * Math.min(1, speed);
 }
 // Enemies floating above the player's layer turn see-through so they never hide the fight below.
 function fadeAboveLayer(e) {
@@ -819,7 +908,7 @@ function aiElReyna(e, dt) {
   d.attackIndex ??= 0;
   if (e.hp < e.maxHp * 0.78 && !d.supreme) {
     d.supreme = true; e.state = 'summon'; e.t = 1.2; e.vel.set(0, 0, 0);
-    spawnTia(); showBanner('Poder supremo: Tia!', 'Uma aliada invencível entrou na luta', 3);
+    spawnTia(); showBanner('Poder supremo: Tia!', 'A Tia veio de chancla — uma aliada invencível luta do seu lado', 3);
     AudioSys.sfx('bark', e.pos.x); addShake(0.65);
   }
   const enraged = e.hp < e.maxHp * 0.42;
