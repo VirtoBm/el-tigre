@@ -1,6 +1,6 @@
 # El Tigre - Adventures
 
-Roguelike de ação 3D visto de cima (estilo Hades, visual low-poly inspirado em Tunic) em Montería, Colômbia. A campanha percorre a entrada e o interior arborizado da praça rumo ao portão da escola, com confronto contra El Reyna, uma breve investida do exército e desfecho com a Tia. Zerar essa fase libera a **Fase 2 — Pool Party do Japa**, uma fase aquática na piscina de uma festa, escolhida na **Sala das Fases** do pátio.
+Roguelike de ação 3D visto de cima (estilo Hades, visual low-poly inspirado em Tunic) em Montería, Colômbia. A campanha percorre a entrada e o interior arborizado da praça rumo ao portão da escola, com confronto contra El Reyna, uma breve investida do exército e desfecho com a Tia — que, depois de chamada na luta contra El Reyna, vira uma aliada de verdade: anda sozinha, persegue os inimigos perto de você e bate de chancla, sem poder sofrer dano. Zerar essa fase libera a **Fase 2 — Pool Party do Japa**, uma fase aquática na piscina de uma festa, escolhida na **Sala das Fases** do pátio.
 
 ## Jogar
 Abra `el-tigre-adventures.html` em qualquer navegador moderno (Chrome, Edge, Firefox). Arquivo único, funciona offline.
