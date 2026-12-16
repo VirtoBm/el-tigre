@@ -329,6 +329,9 @@ function enterRoomNow(def) {
   if (!net.client && (def.type === 'combat' || def.type === 'army')) game.waves = buildWaves(game.room, Math.random, (W * D) / (16 * 12) * (net.inRun ? coopWaveScale(netPartySize()) : 1));
   if (!net.client && def.type === 'pool') game.waves = makePoolWaves(game.room - POOL_START);
   if (def.type === 'poolRest') { setupPoolRest(); game.cleared = true; game.begun = true; }
+  // Multiplayer: compile the room's shaders now, behind the fade, instead of on the first frame they are drawn
+  // (a guest also carries the other heroes, their weapons and effects, which single player never shows together).
+  if (net.inRun) { try { renderer.compile(scene, camera); } catch (e) { /* a lost GL context compiles later */ } }
 }
 function beginRoom() {
   game.begun = true;
@@ -890,7 +893,8 @@ function updateCamera(dt) {
 function runTimers(dt) {
   for (let i = game.timers.length - 1; i >= 0; i--) { const t = game.timers[i]; t.t -= dt; if (t.t <= 0) { game.timers.splice(i, 1); withLayer(t.layer, t.fn); } }
 }
-function updateGame(dt) {
+// `dt` moves the world; `heroDt` moves this machine's hero (in multiplayer the hit-stop slows only the hero).
+function updateGame(dt, heroDt = dt) {
   game.runTime += dt;
   // Single player: the world holds still while the hero strikes the power's pose.
   if (powerIntroFreezes()) { updatePlayer(dt); return; }
@@ -898,8 +902,8 @@ function updateGame(dt) {
   netBeforeLocal();
   if (br.active) brBeforeUpdate();
   runTimers(dt);
-  if (guest) { updatePlayer(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); netAfterLocal(); updateEnemies(dt); }
-  else { updatePlayer(dt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); }
+  if (guest) { updatePlayer(heroDt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); netAfterLocal(); updateEnemies(dt); }
+  else { updatePlayer(heroDt); updateEnemies(dt); updateProjs(dt); updateLobs(dt); updateTrompos(dt); }
   updateCoins(dt); updateBreakables(dt);
   if (br.active) { brUpdate(dt); return; }
   if (game.state !== 'play') return;
@@ -939,6 +943,10 @@ function frame(now) {
   let gdt = dt;
   if (hitstop > 0) { hitstop -= dt; gdt = dt * 0.08; }
   else if (game.slowmo > 0) { game.slowmo -= dt; gdt = dt * lerp(1, 0.25, Math.min(1, game.slowmo / 0.4)); }
+  // Multiplayer: the world is shared, so one player's hit-stop or slow-mo must not freeze it. On the host every
+  // hit, kill and room clear used to stop the enemies for a moment, and the guests saw each of those pauses as a
+  // stutter (the snapshots stopped moving, then jumped). Only this machine's own hero keeps the hit-stop feel.
+  const wdt = net.inRun ? dt : gdt;
   Menu.update(dt);
   // Music routing: the combat track plays only while a fight is running; the hub radio only in the hub.
   // In the Pool Party its own track plays for the whole phase; without that MP3 the pool fights use the combat track.
@@ -955,7 +963,7 @@ function frame(now) {
     if (br.active && !Menu.active && (pressed.Tab || gamepad.pressed[8])) brToggleMap();
     const wantPause = pausePressed || (!br.active && gamepad.pressed[8]);
     if (wantPause && !Menu.active) openPause();
-    if (game.state === 'play' && (net.inRun || !wantPause)) updateGame(gdt);
+    if (game.state === 'play' && (net.inRun || !wantPause)) updateGame(wdt, gdt);
   } else if (game.state === 'dying') {
     updateGame(dt * 0.35);
     player.rig.body.rotation.x = damp(player.rig.body.rotation.x, -1.45, 6, dt);
@@ -974,7 +982,7 @@ function frame(now) {
   for (const f of world.animated) f(game.time, dt);
   updateFadeables(dt, player.pos.x, player.pos.z);
   updateExits(dt, game.time, game.cleared);
-  if (game.state !== 'pause' && game.state !== 'modal') { updateParticles(gdt); updateFx(gdt); }
+  if (game.state !== 'pause' && game.state !== 'modal') { updateParticles(wdt); updateFx(wdt); }
   updateTouchUI(); powerIntroFrame(); emoteGuard();
   if (heroPick.open) updateHeroPick(dt);
   updateCamera(dt); updateFloaters(dt); updateLabels(); updateHUD(dt); updateHubHud(dt);
