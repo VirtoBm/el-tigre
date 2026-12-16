@@ -5,7 +5,9 @@
 import { Peer } from 'peerjs';
 
 const NET_VERSION = 2;
-const NET_TICK = 1 / 15;
+// Snapshots per second from the host (and hero states from the guests). 20 keeps the puppets moving smoothly
+// between updates; the traffic stays small (a full co-op snapshot is a few hundred bytes).
+const NET_TICK = 1 / 20;
 const net = {
   active: false, host: false, client: false, inRun: false,
   id: '', code: '', peer: null, conns: new Map(), hostConn: null, status: '',
@@ -14,7 +16,7 @@ const net = {
   applying: 0, replaying: 0, origin: null,
   avatars: new Map(), nextNid: 1, byNid: new Map(), projNid: 1,
   exitWait: 0, exitInfo: null, spectate: null, waitingRoom: false, endShown: false,
-  quiet: 0, efx: new Map(), lobbyOpen: false, welcomed: false, overT: false, bossClear: false,
+  quiet: 0, efx: new Map(), lobbyOpen: false, welcomed: false, overT: false, bossClear: false, snapAt: 0, stalled: false,
 };
 try { net.name = (localStorage.getItem('elTigreNick') || '').slice(0, 14); } catch (e) { net.name = ''; }
 

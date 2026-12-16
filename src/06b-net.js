@@ -513,7 +513,7 @@ function netLaunchRun() {
 function netBeginRun(phase) {
   net.lobbyOpen = false; Menu.close(); lobbyClearStage();
   netClearAvatars(); net.byNid.clear(); net.efx = new Map(); net.fxOut = []; net.exitInfo = null; net.exitWait = 0; net.endShown = false;
-  net.inRun = true;
+  net.inRun = true; net.snapAt = 0; net.stalled = false;
   for (const r of net.roster) if (r.id !== net.id) netMakeAvatar(r);
   startRun(phase);
   if (br.active) toast(brDuo() ? `🤝 Battle royale em duplas com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}${br.botCount ? ` e ${br.botCount} bots` : ''}: a última dupla de pé vence!` : `🪂 Battle royale com ${net.roster.length} jogador${net.roster.length > 1 ? 'es' : ''}${br.botCount ? ` e ${br.botCount} bots` : ''}: o último de pé vence!`, 4.5);
@@ -699,6 +699,8 @@ function netHandleAtGuest(m) {
   }
 }
 function netApplySnapshot(m) {
+  net.snapAt = performance.now();
+  if (net.stalled) { net.stalled = false; $('hint').style.opacity = 0; }
   if (m.e) netApplyEnemySnapshot(m.e);
   if (m.p) for (const [id, s] of m.p) if (id !== net.id) netApplyPlayerState(id, s);
   if (m.fx) netReplayFx(m.fx);
@@ -738,6 +740,9 @@ function netUpdate(dt) {
     try { netHandle(from, m, conn); } catch (err) { console.warn('net message', m && m.t, err); }
   });
   if (!net.active) return;
+  // Guest: when the host's snapshots stop (its game is in the background or its connection hiccupped) the world
+  // holds still here; say why instead of looking frozen for no reason.
+  if (net.client && net.inRun && net.snapAt && !net.stalled && net.frameAt - net.snapAt > 2500) { net.stalled = true; showHint('⏸️ Esperando o anfitrião… o jogo dele parou de responder por um instante', 30); }
   net.sendT -= dt;
   if (net.inRun && net.sendT <= 0) {
     net.sendT = NET_TICK;
