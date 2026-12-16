@@ -86,7 +86,7 @@ const HEROES = {
   jorgito: { name: 'Jorgito', weapon: 'bola', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: transforma-se em El Tigre e ganha força e velocidade por 5s.` },
   crazyleleo: { name: 'CrazyLeleo', weapon: 'pet', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: invoca cinco abelhas que atacam por 5s.` },
   japa: { name: 'Japa', weapon: 'controle', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: cria uma piscina, vira tubarão e devora inimigos por 5s.` },
-  matheusinho: { name: 'Matheusinho do Jetta', weapon: 'luvas', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: entra no sedã, atrai os inimigos com ondas sonoras e os faz dançar.` },
+  matheusinho: { name: 'Matheusinho do Jetta', weapon: 'luvas', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: entra no sedã (imune a tudo enquanto durar), atrai os inimigos com ondas sonoras e os faz dançar.` },
   vitao: { name: 'Vitão', weapon: 'lata', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: toca violão, afasta e atordoa os inimigos.` },
   bruno: { name: 'Bruno Marvelous Stone', weapon: 'raquete', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: para o jogo, o juiz rubro-negro revisa o VAR e expulsa todos os inimigos da tela, inclusive chefes.` },
   thiagao: { name: 'Thiagão da massa', weapon: 'frango', desc: `Em combate, ${HERO_POWER_CHARGE.story}s sem sofrer dano: para e solta um "$&#*"; todos os inimigos, inclusive chefes, congelam de constrangimento com a mão na boca por 5s.` },
@@ -229,6 +229,14 @@ function cleanupHeroPower() {
   weaponVisible(p.wMesh, true);
   if (p.rig) { p.rig.root.visible = true; p.rig.arms[1].rotation.set(0, 0, 0); p.rig.head.rotation.x = 0; p.rig.arms[0].rotation.z = 0; p.rig.body.rotation.y = 0; }
   if (p === LOCAL_PLAYER) cancelPowerIntro();
+}
+// The power ends right away (the hero fell, the run ended): the effect, its timer and the activation
+// cinematic all go, so the others stop seeing the power and nothing of it stays in the scene.
+function endHeroPower() {
+  const p = player;
+  if (p.heroT > 0 || p.introT > 0 || p.specialKind) cleanupHeroPower();
+  p.heroT = 0; p.introT = 0; p.specialKind = '';
+  if (p.rig && p.root) { p.root.scale.setScalar(heroScale(p.hero)); if (p.rig.tigerMask) p.rig.tigerMask.visible = false; }
 }
 
 // ---------- weapon rarity ----------
@@ -1102,6 +1110,8 @@ function hurtPlayer(dmg, sx, sz, layer, o = {}) {
   if (p.remote) return netHurtRemote(p, dmg, sx, sz, layer);
   if (layer !== undefined && pool.active && !layersMeet(layer, p.layer)) return false;
   if (!p.alive || (!o.drown && (p.invuln > 0 || p.jumpT > 0)) || game.state !== 'play') return false;
+  // Matheusinho inside the sedan: nothing hurts him (not even the water) while the power lasts.
+  if (heroPowerImmune(p.specialKind, p.heroT)) { withLayer(p.layer, () => floatText(p.pos.x, 2.5, p.pos.z, `${HERO_POWER_ICON[p.hero]} imune!`, 'info')); return false; }
   dmg = o.drown ? dmg : Math.max(1, Math.round(dmg * stat.dmgTaken() * incomingDamageScale(difficultyRoom(game.room))));
   const lostPower = p.safeT >= heroPowerChargeTime(br.active);
   p.hp -= dmg; p.safeT = 0;

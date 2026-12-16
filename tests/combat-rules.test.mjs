@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-combat-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, nearestScreenExit, heroPowerCharges, HERO_POWER_CHARGE, heroPowerChargeTime, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH, circuitBoardPoint, CIRCUIT_PATH, shellDirections, beamHits })`);
+const rules = vm.runInNewContext(`${source}\n({ ricochetVelocity, specialLocksMovement, heroPowerImmune, nearestScreenExit, heroPowerCharges, HERO_POWER_CHARGE, heroPowerChargeTime, segmentDistance, pizzaSpiralPoint, PIZZA_SPIRAL, layersMeet, layerRenderOffset, stepAir, POOL_DEPTH, circuitBoardPoint, CIRCUIT_PATH, shellDirections, beamHits })`);
 
 test('tennis ball consumes exactly three incoming wall contacts', () => {
   let vx = 10, vz = 0, remaining = 3;
@@ -34,6 +34,15 @@ test('standing hero powers (VAR, embarrassment, sun ray, guitar) lock movement o
   assert.equal(rules.specialLocksMovement('guitar', 0), false);
   for (const kind of ['tiger', 'bees', 'japa-base', 'sedan', 'pizza', 'idol', 'honey', 'skate', 'buoy', 'shells', 'bsod', '']) {
     assert.equal(rules.specialLocksMovement(kind, 5), false, kind);
+  }
+});
+
+test("Matheusinho's sedan makes him immune only while the power lasts", () => {
+  assert.equal(rules.heroPowerImmune('sedan', 5), true);
+  assert.equal(rules.heroPowerImmune('sedan', 0.01), true);
+  assert.equal(rules.heroPowerImmune('sedan', 0), false);
+  for (const kind of ['tiger', 'bees', 'japa-base', 'var', 'guitar', 'pizza', 'skate', 'shells', 'bsod', 'sunray', '']) {
+    assert.equal(rules.heroPowerImmune(kind, 5), false, kind);
   }
 });
 

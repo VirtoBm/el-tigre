@@ -16,6 +16,12 @@ const MOVEMENT_LOCKING_SPECIALS = ['var', 'embarrass', 'sunray', 'guitar'];
 function specialLocksMovement(kind, remaining) {
   return remaining > 0 && MOVEMENT_LOCKING_SPECIALS.includes(kind);
 }
+// Hero powers that make the hero immune while they last: no damage, knockback or status reaches them.
+// Matheusinho is inside the sedan for the whole power (Vitor's rule).
+const IMMUNE_SPECIALS = ['sedan'];
+function heroPowerImmune(kind, remaining) {
+  return remaining > 0 && IMMUNE_SPECIALS.includes(kind);
+}
 
 // World direction (camera looks north) towards the closest screen edge, used to send enemies off-screen.
 function nearestScreenExit(sx, sy, width, height) {

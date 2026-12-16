@@ -701,6 +701,7 @@ function goToExit(ex) {
 function playerDie() {
   if (br.active) { brLocalDown('self', '💀'); return; }
   if (net.inRun) { netPlayerDown(); return; }
+  endHeroPower();
   if (player.pad) WEAPONS[player.weapon].reset();
   player.alive = false; aimReticle.visible = false; game.state = 'dying'; AudioSys.sfx('lose'); AudioSys.setMood('calm'); AudioSys.setMuffle(true);
   burst(player.pos.x, 1, player.pos.z, ['#ffffff', '#ffd23f', '#1d3fbb'], 30, 4, 0.25, 0.8);
@@ -911,7 +912,7 @@ function updateGame(dt) {
     game.breather -= dt;
     const alive = enemies.filter((e) => !e.dead).length, pending = pendingSpawns.length;
     // The next wave waits until the VAR referee has left the field.
-    const varReview = netPlayers().some((p) => p.specialKind === 'var' && p.heroT > 0);
+    const varReview = netPlayers().some((p) => p.alive && p.specialKind === 'var' && p.heroT > 0);
     const waveState = { alive, pending, wave: game.wave, waves: game.waves.length, breather: game.breather };
     const waveRoom = game.type === 'combat' || game.type === 'army' || game.type === 'pool';
     if (!varReview && waveRoom && nextWaveReady(waveState)) startWave();

@@ -333,6 +333,11 @@ function brTakeHit(h) {
   if (!br.active || br.phase !== 'live' || !p.alive || game.state !== 'play' || !h) return false;
   const zone = !!h.zone, dot = !!h.dot;
   if (!zone && !dot && brSameTeam(h.k, brMyKey())) return false;
+  // Matheusinho inside the sedan: no blow, zone or poison reaches him while the power lasts.
+  if (heroPowerImmune(p.specialKind, p.heroT)) {
+    if (h.d > 0 && !dot && !zone) netQuietly(() => floatText(p.pos.x, 2.5, p.pos.z, `${HERO_POWER_ICON[p.hero]} imune!`, 'info'));
+    return false;
+  }
   if (!zone && !dot && (p.dashT > 0 || p.jumpT > 0 || p.invuln > 0)) {
     if (h.d > 0) netQuietly(() => floatText(p.pos.x, 2.5, p.pos.z, 'esquivou!', 'info'));
     return false;
@@ -387,6 +392,7 @@ function brApplyStatus(st) {
 // This hero falls: tell the authority (who announces it), drop the loot where it fell.
 function brLocalDown(killerKey, icon) {
   const p = LOCAL_PLAYER; if (!p.alive || !br.active) return;
+  endHeroPower(); // the power dies with the hero: nothing of it stays for the others to see
   if (p.pad) WEAPONS[p.weapon].reset();
   p.alive = false; p.hp = 0; aimReticle.visible = false; br.diedAt = br.t;
   AudioSys.sfx('lose'); AudioSys.sfx('kill', p.pos.x);
@@ -440,7 +446,7 @@ function brApplyDown(m) {
   const mateKey = brMateKey();
   if (m.v === brMyKey()) {
     br.placement = m.pl; br.deathLine = m.line;
-    if (LOCAL_PLAYER.alive) { LOCAL_PLAYER.alive = false; LOCAL_PLAYER.hp = 0; }
+    if (LOCAL_PLAYER.alive) { endHeroPower(); LOCAL_PLAYER.alive = false; LOCAL_PLAYER.hp = 0; }
     // in duos a fallen hero watches their partner while the pair is still in the match
     const mateUp = mateKey && brKeyAlive(mateKey);
     br.spectate = mateUp ? brMate() : m.k && m.k !== 'zone' ? brFighterObject(m.k) : null;
