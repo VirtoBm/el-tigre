@@ -27,7 +27,7 @@ const ENEMY_DEFS = {
   ciclista: { name: 'Ciclista', hp: 38, r: 0.7, speed: 4.9, cost: 3, build: buildCyclist, ai: aiCyclist, anim: animKidEnemy },
   rato: { name: 'Rato', hp: 18, r: 0.42, speed: 5.8, cost: 1, build: buildRat, ai: aiDog, anim: animDog },
   fumador: { name: 'Grupo de Fumadores', hp: 46, r: 0.62, speed: 3.2, cost: 3, build: () => buildKid({ shirt: pick(['#5f6368', '#7b5b4b', '#4f5965']), shorts: '#292b30', socks: '#383838', shoes: '#252525', hair: '#312b26', skin: '#ae795a', cap: '#383838', wide: 1.15 }), ai: aiSmoker, anim: animKidEnemy },
-  fumadorChefe: { name: 'Chefe da turma', hp: 310, r: 0.84, speed: 3.5, heavy: true, elite: true, build: () => { const k = buildKid({ shirt: '#55463d', shorts: '#272525', socks: '#333', shoes: '#252525', hair: '#30251d', skin: '#ae795a', cap: '#45362d', wide: 1.35 }); k.root.scale.setScalar(1.35); return k; }, ai: aiSmoker, anim: animKidEnemy },
+  fumadorChefe: { name: 'Chefe da turma', hp: 310, r: 0.84, speed: 3.5, heavy: true, elite: true, build: buildNoia, ai: aiSmoker, anim: animNoia },
   iguana: { name: 'Iguana', hp: 75, r: 0.85, speed: 2.3, cost: 3, build: () => buildIguana(pick(['#6a994e', '#7cb518', '#588157'])), ai: aiIguana, anim: animIguana },
   mancha: { name: 'Mancha, o Cão Chefe', hp: 540, r: 1.3, speed: 4.2, heavy: true, elite: true, build: () => buildDog('#3d2b1f', '#f1dcc0', 1.9, '#111'), ai: aiMancha, anim: animDog },
   rainha: { name: 'Iguana Rainha', hp: 640, r: 1.45, speed: 2.6, heavy: true, elite: true, build: () => buildIguana('#2d6a4f', 1.8, true), ai: aiRainha, anim: animIguana },
@@ -37,6 +37,19 @@ const ENEMY_DEFS = {
   boneco: { name: 'Boneco de Treino', hp: 420, r: 0.62, speed: 0, heavy: true, dummy: true, build: buildTrainingDummy, ai: aiDummy, anim: animDummy },
 };
 
+// The gang boss ("o noia"): the smokers' kid rig, bigger, with a lit cigarette between his fingers.
+function buildNoia() {
+  const k = buildKid({ shirt: '#55463d', shorts: '#272525', socks: '#333', shoes: '#252525', hair: '#30251d', skin: '#ae795a', cap: '#45362d', wide: 1.35, narrowEyes: true, sparseChinBeard: true });
+  k.root.scale.setScalar(1.35);
+  // Cigarette: held between the fingers of the throwing hand, pointing forward, ember at the tip.
+  const cig = new THREE.Group(); cig.position.set(0.02, -0.02, 0.1); cig.rotation.x = -Math.PI / 2 + 0.25; k.hand.add(cig);
+  part('cyl', '#f5f1e8', 0.022, 0.24, 0.022, 0, 0.12, 0, cig);
+  part('cyl', '#d9a066', 0.023, 0.07, 0.023, 0, 0.02, 0, cig);
+  const ember = part('cyl', '#ff6b1a', 0.02, 0.025, 0.02, 0, 0.25, 0, cig);
+  ember.material = MK('#ff6b1a', { emissive: '#ff4500', emissiveIntensity: 1.6 }); ember.material.userData.glow = true; ember.castShadow = false; // keeps its glow through hit flashes
+  const tip = new THREE.Group(); tip.position.set(0, 0.27, 0); cig.add(tip);
+  return { ...k, cig, tip };
+}
 function buildTrainingDummy() {
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   part('cyl', '#7a4a2a', 0.42, 0.12, 0.42, 0, 0.06, 0, root);
@@ -134,7 +147,7 @@ function spawnEnemy(type, x, z) {
   // Animals and bosses are many small parts per pivot: merge them (meshes the rig names stay separate).
   bakeRig(root, Object.values(rig).flat().filter((o) => o && o.isMesh));
   root.position.set(x, 0, z); scene.add(root);
-  const mats = ownMaterials(root).filter((m) => m.emissive);
+  const mats = ownMaterials(root).filter((m) => m.emissive && !m.userData.glow);
   const layer = pool.active ? def.layer || 'surface' : null;
   const hpScale = game.state === 'hub' ? 1 : enemyHpScale(difficultyRoom(game.room), def);
   const e = {
@@ -502,6 +515,67 @@ function animKidEnemy(e, dt) {
   e.rig.arms[0].rotation.x = e.windup ? -2.6 : -Math.sin(e.data.ph) * 0.7 * mv;
   e.rig.body.rotation.y = e.state === 'stompAir' ? e.anim * 10 : 0;
 }
+// The gang boss: slouched and twitchy, shambling with a limp, dragging on his cigarette between
+// throws, cocking the arm back to throw and flicking it forward on release; flinches when hit.
+const _tipPos = new THREE.Vector3(), _mouthPos = new THREE.Vector3();
+function animNoia(e, dt) {
+  const rig = e.rig, d = e.data, t = e.anim, sp = Math.hypot(e.vel.x, e.vel.z);
+  d.ph = (d.ph || 0) + sp * dt * 1.6 / e.baseScale;
+  d.mv = damp(d.mv ?? 0, Math.min(1, sp / 3), 9, dt);
+  const mv = d.mv, step = Math.sin(d.ph);
+  // Shamble: the right leg drags (shorter swing), the torso lurches side to side with each step.
+  rig.legs[0].rotation.x = step * 1.05 * mv; rig.legs[1].rotation.x = -step * 0.6 * mv;
+  rig.legs[1].rotation.z = -0.12 * mv;
+  rig.body.position.y = Math.abs(step) * 0.1 * mv;
+  rig.body.rotation.z = step * 0.12 * mv + Math.sin(t * 7.3) * 0.02;
+  rig.body.rotation.y = step * 0.1 * mv;
+  // Slouch and a constant nervous tremor; the head darts around when he stands still.
+  let bodyX = 0.2 + Math.sin(t * 11) * 0.025, headX = -0.18 + Math.sin(t * 23) * 0.035;
+  const look = Math.sin(t * 1.35 + e.seed) * Math.sin(t * 0.55) * 0.75 * (1 - mv * 0.6);
+  let headY = look + Math.sin(t * 29) * 0.03, headZ = Math.sin(t * 0.9 + e.seed) * 0.12;
+  // Free arm hangs loose, elbow out, twitching; it swings a little when walking.
+  rig.arms[1].rotation.x = step * 0.55 * mv + Math.sin(t * 17) * 0.06;
+  rig.arms[1].rotation.z = 0.22 + Math.sin(t * 13) * 0.04;
+  // Cigarette arm: puff cycle at rest, cocked when winding up, snapped forward right after the throw.
+  let armX, armY = 0, armZ = 0;
+  if (e.windup) {
+    const k = Math.min(1, (d.windT = (d.windT || 0) + dt) / 0.22), ease = k * k * (3 - 2 * k);
+    armX = -0.3 - ease * 2.55 + Math.sin(t * 35) * 0.06 * ease; armZ = -0.35 * ease; armY = -0.2 * ease;
+    rig.body.rotation.y += 0.45 * ease; bodyX -= 0.3 * ease; headY -= 0.3 * ease; headX += 0.25 * ease;
+    d.puff = 0;
+  } else {
+    d.windT = 0;
+    if (d.flick > 0) {
+      d.flick -= dt; const k = Math.max(0, d.flick / 0.38), snap = Math.sin(k * Math.PI);
+      armX = -1.9 * k; armZ = -0.1 * k;
+      bodyX += 0.3 * snap; rig.body.rotation.y -= 0.35 * k; headX += 0.15 * snap;
+    } else {
+      // Drag on the cigarette every few seconds: hand to the mouth, hold, lower, then exhale.
+      d.puff = (d.puff ?? e.seed) + dt; const c = d.puff % 3.6;
+      const up = smooth01(c / 0.55) * (1 - smooth01((c - 1.35) / 0.5));
+      armX = -0.25 - up * 2.3 + step * 0.45 * mv * (1 - up); armY = up * 0.55; armZ = up * 0.35;
+      headX += up * 0.22; headZ -= up * 0.12; headY -= up * 0.2;
+      if (c > 1.85 && c < 2.6 && Math.random() < 0.35) {
+        rig.head.getWorldPosition(_mouthPos);
+        const f = e.root.rotation.y;
+        particle(_mouthPos.x + Math.sin(f) * 0.45, _mouthPos.y - 0.12, _mouthPos.z + Math.cos(f) * 0.45, Math.sin(f) * rand(0.6, 1.4), rand(0.5, 1.1), Math.cos(f) * rand(0.6, 1.4), pick(['#c8c3bb', '#ddd8d0', '#b4aea6']), rand(0.07, 0.13), rand(0.55, 0.9), 0.8, 1.5);
+      }
+    }
+  }
+  // Flinch: a hit snaps the head back and hunches the shoulders for a moment.
+  if (e.flash > (d.flashPrev || 0)) d.hurt = 0.4;
+  d.flashPrev = e.flash;
+  if (d.hurt > 0) { d.hurt -= dt; const k = Math.max(0, d.hurt / 0.4); headX -= 0.5 * k; bodyX += 0.2 * k; armX += 0.5 * k; headZ += 0.15 * k; }
+  rig.arms[0].rotation.set(armX, armY, armZ);
+  rig.body.rotation.x = bodyX;
+  rig.head.rotation.set(headX, headY, headZ);
+  // A thin wisp rises from the ember all the time.
+  if (rig.tip && Math.random() < 0.3) {
+    rig.tip.getWorldPosition(_tipPos);
+    particle(_tipPos.x, _tipPos.y, _tipPos.z, rand(-0.15, 0.15), rand(0.5, 0.9), rand(-0.15, 0.15), pick(['#c8c3bb', '#a9a49c']), rand(0.035, 0.07), rand(0.45, 0.8), 0.6, 1.5);
+  }
+}
+const smooth01 = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 function animIguana(e, dt) {
   const mv = Math.min(1, Math.hypot(e.vel.x, e.vel.z) / 2);
   e.rig.tail.forEach((t, i) => (t.rotation.y = Math.sin(e.anim * 4 - i * 0.7) * (0.25 + (e.windup ? 0.3 : 0))));
@@ -651,7 +725,7 @@ function aiSmoker(e) {
       if (e.t <= 0) {
         const a = tp.a + rand(-0.09, 0.09);
         spawnProj({ owner: 'e', x: e.pos.x + Math.sin(a) * 0.7, z: e.pos.z + Math.cos(a) * 0.7, y: 1.1, vx: Math.sin(a) * 11, vz: Math.cos(a) * 11, r: 0.16, dmg: 9, life: 2.2, kind: 'cigarette' });
-        e.state = 'chase'; e.cd = rand(1.7, 2.6); AudioSys.sfx('eshoot', e.pos.x);
+        e.state = 'chase'; e.cd = rand(1.7, 2.6); AudioSys.sfx('eshoot', e.pos.x); e.data.flick = 0.38;
       }
       break;
     default: e.state = 'chase';
