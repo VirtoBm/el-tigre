@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const load = (file, names) => vm.runInNewContext(`${readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')}\n({ ${names} })`);
-const balance = load('00-balance.js', 'RUN_PLAN, PHASE1_PLAN, POOL_PLAN, POOL_START, ROOM_ICONS, enemyHpScale, incomingDamageScale, nextWaveReady, roomFinished, buildWaves, coinDrop, PHASES, PHASE_BY_ID, phaseStatus, difficultyRoom');
+const balance = load('00-balance.js', 'RUN_PLAN, PHASE1_PLAN, POOL_PLAN, POOL_START, ROOM_ICONS, enemyHpScale, incomingDamageScale, nextWaveReady, roomFinished, buildWaves, coinDrop, PHASES, BR_PHASE, PHASE_BY_ID, phaseStatus, lobbyPhases, migrateProgress, PROGRESS_V, difficultyRoom');
 const settings = load('00-settings.js', 'SETTINGS_DEFAULTS, sanitizeSettings, volumeCurve');
 
 const seeded = (seed = 7) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -132,8 +132,11 @@ test('breakables drop pesos and only sometimes food (battle royale chests drop l
   }
 });
 
-test('the Sala das Fases lists El Tigre, the Pool Party, the Viking battle royale and four upcoming phases', () => {
-  assert.deepEqual([...balance.PHASES.map((p) => p.id)], ['tigre', 'japa', 'viking', 'breve2', 'breve3', 'breve4', 'breve5']);
+test('the Sala das Fases lists El Tigre, the Pool Party and four upcoming phases; the battle royale is a mode of its own', () => {
+  assert.deepEqual([...balance.PHASES.map((p) => p.id)], ['tigre', 'japa', 'breve2', 'breve3', 'breve4', 'breve5']);
+  assert.ok(!balance.PHASES.some((p) => p.br));
+  assert.equal(balance.BR_PHASE.id, 'viking'); assert.ok(balance.BR_PHASE.br);
+  assert.equal(balance.PHASE_BY_ID.viking, balance.BR_PHASE);
   const { tigre, japa } = balance.PHASE_BY_ID;
   assert.deepEqual([...[tigre.start, tigre.end]], [0, balance.POOL_START - 1]);
   assert.deepEqual([japa.start, japa.end], [balance.POOL_START, balance.RUN_PLAN.length - 1]);
@@ -141,13 +144,37 @@ test('the Sala das Fases lists El Tigre, the Pool Party, the Viking battle royal
   assert.equal(balance.RUN_PLAN[japa.end], 'poolBoss');
 });
 
-test('the Pool Party only opens after clearing El Tigre; the battle royale is always open; upcoming phases never open', () => {
+test('a fresh save opens only El Tigre; the Pool Party opens after clearing it; upcoming phases never open', () => {
   const { tigre, japa, viking, breve2 } = balance.PHASE_BY_ID;
+  assert.deepEqual([...balance.PHASES.filter((p) => balance.phaseStatus(p, {}) === 'open').map((p) => p.id)], ['tigre']);
   assert.equal(balance.phaseStatus(tigre, {}), 'open');
   assert.equal(balance.phaseStatus(japa, {}), 'locked');
   assert.equal(balance.phaseStatus(japa, { tigre: true }), 'open');
   assert.equal(balance.phaseStatus(breve2, { tigre: true, japa: true }), 'soon');
   assert.equal(balance.phaseStatus(viking, {}), 'open');
+});
+
+test('a room host picks among the opened story phases plus the battle royale', () => {
+  assert.deepEqual([...balance.lobbyPhases({}).map((p) => p.id)], ['tigre', 'viking']);
+  assert.deepEqual([...balance.lobbyPhases({ tigre: true }).map((p) => p.id)], ['tigre', 'japa', 'viking']);
+});
+
+test('a battle royale win never unlocks story phases (old saves are repaired once)', () => {
+  const { POOL_START, RUN_PLAN } = balance;
+  // save from before the Sala das Fases: the single long run tells what was cleared
+  assert.deepEqual({ ...balance.migrateProgress({ best: 3, wins: 0 }).cleared }, {});
+  assert.deepEqual({ ...balance.migrateProgress({ best: POOL_START + 2, wins: 0 }).cleared }, { tigre: true });
+  assert.deepEqual({ ...balance.migrateProgress({ best: RUN_PLAN.length, wins: 1 }).cleared }, { tigre: true, japa: true });
+  // save that only ever won the battle royale: the bogus story marks are dropped
+  const brOnly = balance.migrateProgress({ best: 2, wins: 3, cleared: { tigre: true, japa: true, viking: true } });
+  assert.deepEqual({ ...brOnly.cleared }, { viking: true });
+  assert.equal(brOnly.progressV, balance.PROGRESS_V);
+  // real story clears survive: the run reached the last room of each phase
+  assert.deepEqual({ ...balance.migrateProgress({ best: POOL_START, wins: 1, cleared: { tigre: true, japa: true } }).cleared }, { tigre: true });
+  assert.deepEqual({ ...balance.migrateProgress({ best: RUN_PLAN.length, wins: 2, cleared: { tigre: true, japa: true } }).cleared }, { tigre: true, japa: true });
+  // once repaired, later loads leave the save alone even if it only won royales afterwards
+  const fixed = balance.migrateProgress({ best: 1, wins: 9, cleared: { tigre: true }, progressV: balance.PROGRESS_V });
+  assert.deepEqual({ ...fixed.cleared }, { tigre: true });
 });
 
 test('difficulty restarts inside the Pool Party instead of following the absolute room', () => {

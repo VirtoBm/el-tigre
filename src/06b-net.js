@@ -79,7 +79,7 @@ function netCreateRoom(attempt = 0, iceReady = false) {
   const code = makeRoomCode();
   const peer = new Peer(netPeerId(code), netPeerOptions());
   Object.assign(net, { peer, code, host: true, active: true, id: 'H', status: 'Criando a sala…', lobbyOpen: true });
-  const open = PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open');
+  const open = lobbyPhases(meta.cleared);
   net.phase = open.some((p) => p.id === game.phase) ? game.phase : (open[0] || PHASES[0]).id;
   openLobby();
   peer.on('open', () => {
@@ -878,7 +878,7 @@ function openLobby(force = false) {
   const weapons = NET_WEAPON_ORDER.map((w) => { const o = taken('weapon', w); return `<button class="mp-c${me.weapon === w ? ' on' : ''}${o ? ' taken' : ''}" data-nav="weapon" data-v="${w}" title="${o ? 'Escolhida por ' + netEsc(o.name) : WEAPONS[w].name}"><span class="ic">${WEAPONS[w].icon}</span>${WEAPONS[w].name.split(' ')[0]}${o ? `<small>${netEsc(o.name)}</small>` : ''}</button>`; }).join('');
   const ph = PHASE_BY_ID[net.phase] || PHASES[0];
   const phases = net.host
-    ? PHASES.filter((p) => phaseStatus(p, meta.cleared) === 'open').map((p) => `<button class="mp-c wide${p.id === net.phase ? ' on' : ''}" data-nav="phase" data-v="${p.id}"><span class="ic">${p.icon}</span>${p.name}</button>`).join('')
+    ? lobbyPhases(meta.cleared).map((p) => `<button class="mp-c wide${p.id === net.phase ? ' on' : ''}" data-nav="phase" data-v="${p.id}"><span class="ic">${p.icon}</span>${p.name}</button>`).join('')
     : `<div class="mp-c wide on"><span class="ic">${ph.icon}</span>${ph.name}</div>`;
   const skins = (HERO_SKINS[me.hero] || []).length ? [null, ...HERO_SKINS[me.hero]].map((k) => {
     const id = k ? k.id : 'base', owned = !k || meta.unlockedSkins?.[k.id], on = (me.skin || 'base') === id;

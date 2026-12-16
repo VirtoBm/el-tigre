@@ -6,19 +6,40 @@ const PHASE1_PLAN = ['combat', 'combat', 'combat', 'elite', 'combat', 'shop', 'c
 const POOL_PLAN = ['pool', 'pool', 'poolMid', 'pool', 'poolRest', 'pool', 'poolBoss'];
 const RUN_PLAN = [...PHASE1_PLAN, ...POOL_PLAN];
 const POOL_START = PHASE1_PLAN.length;
-// Phases picked on the holograms of the hub's Sala das Fases. Each plays its own slice of RUN_PLAN;
+// Story phases picked on the holograms of the hub's Sala das Fases. Each plays its own slice of RUN_PLAN;
 // a phase with `requires` opens once that phase has been cleared, `soon` ones are placeholders.
+// A fresh save opens only the first one: everything else is earned by clearing the phase before it.
 const PHASES = [
   { id: 'tigre', name: 'El Tigre na Praça', where: 'Montería, Colômbia', icon: '🐯', color: '#ffb703', boss: 'El Reyna', start: 0, end: POOL_START - 1 },
   { id: 'japa', name: 'Pool Party do Japa', where: 'A piscina do Japa', icon: '🏊', color: '#4cc9f0', boss: 'CrazyLeleo Bêbado', start: POOL_START, end: RUN_PLAN.length - 1, requires: 'tigre' },
-  // The battle royale plays on its own map (no slice of RUN_PLAN): up to 20 heroes, or bots filling the gaps.
-  { id: 'viking', name: 'Battle Royale Viking', where: 'Associação Viking · Curitiba', icon: '🪂', color: '#06d6a0', boss: '19 rivais', br: true, start: 0, end: 0 },
   ...[2, 3, 4, 5].map((n) => ({ id: `breve${n}`, name: 'Em breve', icon: '❔', color: '#8d99ae', soon: true })),
 ];
-const PHASE_BY_ID = Object.fromEntries(PHASES.map((p) => [p.id, p]));
+// The battle royale is its own mode, not a story phase: it plays on its own map (no slice of RUN_PLAN) with
+// up to 20 heroes (bots fill the gaps), is entered from its own pad in the pátio and is always open.
+const BR_PHASE = { id: 'viking', name: 'Battle Royale Viking', where: 'Associação Viking · Curitiba', icon: '🪂', color: '#06d6a0', boss: '19 rivais', br: true, start: 0, end: 0 };
+const PHASE_BY_ID = Object.fromEntries([...PHASES, BR_PHASE].map((p) => [p.id, p]));
 function phaseStatus(phase, cleared = {}) {
   if (phase.soon) return 'soon';
   return !phase.requires || cleared[phase.requires] ? 'open' : 'locked';
+}
+// What a multiplayer room's host can pick: the story phases this save has opened, then the battle royale.
+function lobbyPhases(cleared = {}) { return [...PHASES.filter((p) => phaseStatus(p, cleared) === 'open'), BR_PHASE]; }
+// Saved progress (`meta`) loaded from storage. `cleared` records the story phases that were won.
+// Saves from before the Sala das Fases (no `cleared`) infer it from how far the single long run went.
+// Saves from the first weeks of the battle royale got every story phase marked as cleared after one
+// royale win (`wins` counts those too): PROGRESS_V 2 drops those marks unless the run really got that far.
+const PROGRESS_V = 2;
+function migrateProgress(m) {
+  if (!m.cleared) {
+    m.cleared = {};
+    if (m.best > POOL_START || m.wins > 0) m.cleared.tigre = true;
+    if (m.wins > 0) m.cleared.japa = true;
+  } else if (!(m.progressV >= 2)) {
+    if (m.cleared.tigre && !(m.best >= POOL_START)) delete m.cleared.tigre;
+    if (m.cleared.japa && !(m.best >= RUN_PLAN.length)) delete m.cleared.japa;
+  }
+  m.progressV = PROGRESS_V;
+  return m;
 }
 // Difficulty follows the room inside its phase: the Pool Party is played from the hub without the plaza's
 // blessings, so its first pool plays like the plaza's fourth stretch and its boss like the plaza's ninth.
