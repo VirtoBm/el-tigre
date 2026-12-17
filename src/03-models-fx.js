@@ -194,6 +194,10 @@ kaiserCanEndMaterial.userData.shared = true;
 // Leaf-costume green (CrazyLeleo's recycling-mascot skin).
 const LEAF_GREEN = '#2f9e44';
 // Vitão's "Banana Dorminhoca" skin: a human in a banana suit wearing striped pyjamas (purple on white).
+// Japa's pool look: the rubber of his diving mask.
+const MASK_BLUE = '#2b8fd6';
+const MASK_STRAP_ARC = Math.PI * 1.45, MASK_STRAP_GEO = new THREE.TorusGeometry(0.425, 0.024, 8, 32, MASK_STRAP_ARC);
+MASK_STRAP_GEO.userData.shared = true;
 const BANANA_YELLOW = '#f7d21e', PJ_PURPLE = '#6b3fc9', PJ_WHITE = '#f7f4ff';
 // Ogre green (Vitão's Xereque skin): darker than the leaf, with the vest/trouser leathers beside it.
 const OGRE_GREEN = '#4b7a2e', OGRE_VEST = '#5a3a22', OGRE_LEATHER = '#6a4526';
@@ -327,7 +331,7 @@ function buildKid(o = {}) {
       const fl = c.armFloaties;
       part('sph', fl, 0.15, 0.09, 0.15, 0, -0.09, 0, piv);
       part('sph', fl, 0.15, 0.09, 0.15, 0, -0.215, 0, piv);
-      part('cyl', shade(fl, 1.3), 0.12, 0.025, 0.12, 0, -0.152, 0, piv).castShadow = false;
+      part('cyl', shade(fl, 0.82), 0.12, 0.025, 0.12, 0, -0.152, 0, piv).castShadow = false;
       part('cyl', '#fff1d6', 0.024, 0.035, 0.024, s * 0.145, -0.06, 0.03, piv).rotation.z = -s * 1.2;
     }
     arms.push(piv);
@@ -436,10 +440,17 @@ function buildKid(o = {}) {
   if (c.glasses || c.glassesRect || c.swimGoggles) {
     const frames = M('#302b32');
     if (c.swimGoggles) {
-      for (const s of [-1, 1]) {
-        const lens = new THREE.Mesh(KG.glasses, M('#168aad')); lens.position.set(s * 0.14, 0.005, 0.405); lens.scale.set(1.35, 1.15, 1); head.add(lens);
-      }
-      part('box', '#168aad', 0.12, 0.035, 0.03, 0, 0.005, 0.405, head);
+      // Diving mask: one wide rounded rubber frame around both eyes (open in the middle so the eyes show), a clear
+      // tinted glass pane, a nose pocket under it and the strap wrapping round the head at eye level.
+      const rub = MASK_BLUE;
+      part('box', rub, 0.6, 0.06, 0.08, 0, 0.115, 0.375, head);
+      part('box', rub, 0.6, 0.06, 0.08, 0, -0.125, 0.375, head);
+      for (const s of [-1, 1]) part('box', rub, 0.065, 0.3, 0.08, s * 0.27, -0.005, 0.37, head);
+      part('box', M('#ccf2ff', { flatShading: false, transparent: true, opacity: 0.3, roughness: 0.1, depthWrite: false }), 0.5, 0.2, 0.012, 0, -0.005, 0.415, head).castShadow = false;
+      part('sph', rub, 0.075, 0.07, 0.07, 0, -0.15, 0.4, head);
+      // The strap is an open ring (gap at the front) so it never shows through the glass.
+      const strap = new THREE.Mesh(MASK_STRAP_GEO, MK(shade(rub, 0.8))); strap.rotation.set(Math.PI / 2, 0, -Math.PI / 2 - MASK_STRAP_ARC / 2); // gap centred on the face (+z)
+      strap.scale.set(1.02, 0.98, 1); strap.position.set(0, 0, -0.01); head.add(strap);
     } else if (c.glassesRect) {
       for (const s of [-1, 1]) {
         const x = s * 0.14;
@@ -451,8 +462,10 @@ function buildKid(o = {}) {
     } else for (const s of [-1, 1]) {
       const lens = new THREE.Mesh(KG.glasses, frames); lens.position.set(s * 0.14, 0.005, 0.405); head.add(lens);
     }
-    part('box', frames, 0.12, 0.025, 0.025, 0, 0.005, 0.405, head);
-    for (const s of [-1, 1]) part('box', frames, 0.1, 0.018, 0.018, s * 0.28, 0.015, 0.385, head);
+    if (!c.swimGoggles) {
+      part('box', frames, 0.12, 0.025, 0.025, 0, 0.005, 0.405, head);
+      for (const s of [-1, 1]) part('box', frames, 0.1, 0.018, 0.018, s * 0.28, 0.015, 0.385, head);
+    }
   }
   if (c.beard) {
     if (c.sparseChinBeard) {
@@ -593,7 +606,15 @@ function buildKid(o = {}) {
     for (const arm of arms) part('cyl', '#7b5636', 0.09, 0.1, 0.09, 0, -0.25, 0, arm);
   }
   if (c.swimGoggles) {
-    const snorkel = part('cyl', '#f8f9fa', 0.035, 0.42, 0.035, 0.33, 0.2, 0.28, head); snorkel.rotation.z = -0.25;
+    // Snorkel clipped to the strap on the left side: a yellow tube rising past the head, an orange tip on top
+    // and a short bend down to the mouthpiece in front of the mouth.
+    part('cyl', '#ffd23f', 0.035, 0.6, 0.035, 0.43, 0.15, 0.12, head);
+    part('cyl', '#ff7a1a', 0.045, 0.07, 0.045, 0.43, 0.47, 0.12, head);
+    part('sph', '#ffd23f', 0.04, 0.04, 0.04, 0.43, -0.15, 0.12, head);
+    const a = new THREE.Vector3(0.43, -0.15, 0.12), b = new THREE.Vector3(0.09, -0.235, 0.37), d = b.clone().sub(a);
+    const bend = part('cyl', '#ffd23f', 0.032, d.length(), 0.032, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, head);
+    bend.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    part('box', MASK_BLUE, 0.09, 0.05, 0.05, 0.07, -0.24, 0.38, head);
   }
   if (c.bananaCostume) {
     // The banana hood hugs the head (the face shows through the front), and the suit's long tip rises from the
