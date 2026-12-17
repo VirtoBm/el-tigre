@@ -20,6 +20,8 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 
 // ================= audio (synthesized sound effects + the MP3 tracks in assets/audio/game) =================
 // Bus layout: sfx (panned, pitch-varied) + reverb send, music (duck + low-pass for menus), all into a compressor.
+// Heard from under the water: the low-pass cutoff (Hz) and how loud it gets at the pool floor (1 = unchanged).
+const UNDERWATER_AUDIO = { cutoff: 480, level: 0.5 };
 const AudioSys = {
   ctx: null, last: {}, mood: 'hub', nextMood: 'hub', bpm: 92, _dest: null, _pitch: 1,
   tracks: {}, combatOn: false, cur: null, recent: [], jumpAt: 0, radioOn: true, radio: null, radioLevel: 0, radioStation: 'radio',
@@ -31,7 +33,11 @@ const AudioSys = {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
     comp.connect(ctx.destination);
-    this.master = ctx.createGain(); this.master.connect(comp);
+    // Underwater (pool floor) everything is heard through the water: a low-pass + lower level after the master.
+    this.water = ctx.createBiquadFilter(); this.water.type = 'lowpass'; this.water.frequency.value = 18000; this.water.Q.value = 0.5;
+    this.waterG = ctx.createGain(); this.water.connect(this.waterG); this.waterG.connect(comp);
+    this.depth = 0;
+    this.master = ctx.createGain(); this.master.connect(this.water);
     this.sfxG = ctx.createGain(); this.sfxG.connect(this.master);
     // Small plaza reverb built from a decaying noise impulse.
     const len = Math.floor(ctx.sampleRate * 1.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -209,6 +215,14 @@ const AudioSys = {
   setMood(mood) { this.nextMood = mood; },
   // Menus muffle the music; big moments briefly duck it so the sfx punch through.
   setMuffle(on) { if (this.ctx) this.musFilter.frequency.setTargetAtTime(on ? 650 : 18000, this.ctx.currentTime, 0.08); },
+  // How deep the hero is in the pool (0 = surface, 1 = floor): music, sfx and radio all get muffled and quieter.
+  setDepth(k) {
+    k = Math.max(0, Math.min(1, k || 0));
+    if (!this.ctx || Math.abs(k - this.depth) < 0.005) return;
+    this.depth = k; const t = this.ctx.currentTime;
+    this.water.frequency.setTargetAtTime(18000 * Math.pow(UNDERWATER_AUDIO.cutoff / 18000, k), t, 0.05);
+    this.waterG.gain.setTargetAtTime(1 - (1 - UNDERWATER_AUDIO.level) * k, t, 0.05);
+  },
   duck(amount = 0.45, hold = 0.35) {
     if (!this.ctx) return; const g = this.musDuck.gain, t = this.ctx.currentTime;
     g.cancelScheduledValues(t); g.setTargetAtTime(amount, t, 0.02); g.setTargetAtTime(1, t + hold, 0.25);
