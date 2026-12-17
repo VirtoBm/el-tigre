@@ -892,7 +892,7 @@ function openLobby(force = false) {
     const price = owned ? '' : `<small>🔒 ${skinPriceText(k)}</small>`;
     return `<button class="mp-c${on ? ' on' : ''}${owned ? '' : ' locked'}" data-nav="skin" data-v="${id}" title="${k ? (k.power ? `Especial: ${k.power}.` : k.name) : 'Roupa normal do personagem'}"><span class="ic">${k ? k.icon : HERO_POWER_ICON[me.hero]}</span>${k ? k.name : 'Normal'}${price}</button>`;
   }).join('') : `<div class="mp-c wide on"><span class="ic">👕</span>${heroDisplayName(me.hero)} ainda não tem fantasias</div>`;
-  const emotes = LOBBY_EMOTES.map((k) => { const ui = lobbyEmoteUi(k, me.hero); return `<button class="mp-c em${k === 'hero' ? ' hero' : ''}" data-nav="em" data-v="${k}" title="${k === 'hero' ? 'Emote especial do personagem (tecla B)' : ''}"><span class="ic">${ui[0]}</span>${ui[1]}</button>`; }).join('');
+  const emotes = LOBBY_EMOTES.map((k) => { const ui = lobbyEmoteUi(k, me.hero, me.skin); return `<button class="mp-c em${k === 'hero' ? ' hero' : ''}" data-nav="em" data-v="${k}" title="${k === 'hero' ? 'Emote especial do personagem (tecla B)' : ''}"><span class="ic">${ui[0]}</span>${ui[1]}</button>`; }).join('');
   const ready = net.roster.filter((p) => p.ready || p.id === 'H').length;
   const mainBtn = net.host
     ? `<button class="btn" data-nav="start">${lobby.cd > 0 ? 'Começando…' : `Começar ▶${net.roster.length > 1 ? ` <small>${ready}/${net.roster.length} prontos</small>` : ''}`}</button>`

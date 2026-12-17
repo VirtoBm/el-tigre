@@ -7,7 +7,7 @@ const LOBBY_TIER_D = 1.7, LOBBY_TIER_H = 0.42;
 const LOBBY_EMOTE_DUR = { hero: 5, wave: 1.8, dance: 2.8, punch: 1.5, jump: 0.9 };
 const LOBBY_EMOTE_UI = { hero: ['⭐', 'Especial'], wave: ['👋', 'Acenar'], dance: ['💃', 'Dançar'], punch: ['🥊', 'Socar'], jump: ['🦘', 'Pular'] };
 // The menu shows the hero's own emote (icon and name) in place of the generic 'hero' entry.
-function lobbyEmoteUi(kind, hero) { return kind === 'hero' ? EMOTE_UI[hero] || LOBBY_EMOTE_UI.hero : LOBBY_EMOTE_UI[kind]; }
+function lobbyEmoteUi(kind, hero, skin = 'base') { return kind === 'hero' ? EMOTE_UI[emoteKey(hero, skin)] || LOBBY_EMOTE_UI.hero : LOBBY_EMOTE_UI[kind]; }
 const lobby = { on: false, k: 0, group: null, members: new Map(), width: 0, t: 0, cd: 0, cdN: -1, head: null, panels: [], glow: null, theme: '', skyOn: false, yaw: 0, yawV: 0, drag: null, spinT: -9 };
 // Turning the heroes: drag sideways on the stage (mouse or finger) or push the right stick; every figure
 // turns in place by the same angle, keeps a little momentum when let go, and eases back to face the

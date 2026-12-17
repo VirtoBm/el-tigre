@@ -193,15 +193,21 @@ kaiserCanEndMaterial.userData.shared = true;
 
 // Leaf-costume green (CrazyLeleo's recycling-mascot skin).
 const LEAF_GREEN = '#2f9e44';
+// Vitão's "Banana Dorminhoca" skin: a human in a banana suit wearing striped pyjamas (purple on white).
+const BANANA_YELLOW = '#f7d21e', PJ_PURPLE = '#6b3fc9', PJ_WHITE = '#f7f4ff';
 // Ogre green (Vitão's Xereque skin): darker than the leaf, with the vest/trouser leathers beside it.
 const OGRE_GREEN = '#4b7a2e', OGRE_VEST = '#5a3a22', OGRE_LEATHER = '#6a4526';
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0, leafCostume: false, ogre: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0, leafCostume: false, ogre: false, bananaCostume: false }, o);
   // shirtless: the torso, shoulders and arms show skin and the shirt options (stripe, polo collar, tee) are skipped
   if (c.shirtless) { c.shirt = c.skin; c.stripe = c.skin; c.polo = false; c.tee = null; c.jersey = false; c.checkeredShirt = false; c.verticalStripes = null; c.rolledSleeves = false; }
   const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const legs = [];
+  // Pyjama stripes: thin bars standing around a cylinder/sphere of radii rx, rz at height y (banana costume).
+  const stripesAround = (color, y, h, rx, rz, n, parent, a0 = 0, a1 = TAU, w = 0.03, oz = 0) => {
+    for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * (i + 0.5) / n; const bar = part('box', color, w, h, 0.016, Math.sin(a) * rx, y, Math.cos(a) * rz + oz, parent); bar.rotation.y = a; bar.castShadow = false; }
+  };
   for (const s of [-1, 1]) {
     const piv = new THREE.Group(); piv.position.set(0.14 * s * c.wide, 0.52, 0); body.add(piv);
     if (c.baggy) {
@@ -217,6 +223,12 @@ function buildKid(o = {}) {
       part('box', '#d62828', 0.205, 0.06, 0.2, 0, -0.43, 0.12, piv);
     }
     part('box', c.shoes, 0.2, 0.12, 0.32, 0, -0.47, 0.05, piv);
+    if (c.bananaCostume) {
+      // Pyjama trousers striped down the leg; soft slippers with a fluffy cuff and a puffy rounded toe.
+      stripesAround(PJ_PURPLE, -0.22, 0.44, 0.102, 0.102, 6, piv);
+      part('sph', shade(c.shoes, 1.45), 0.13, 0.065, 0.12, 0, -0.41, -0.02, piv);
+      part('sph', c.shoes, 0.105, 0.085, 0.12, 0, -0.45, 0.17, piv);
+    }
     if (c.leafCostume) {
       // Leaf boots: a pointed tip curling up at the toe and a small lobe standing at the ankle.
       const toe = part('cone', LEAF_GREEN, 0.1, 0.24, 0.06, 0, -0.4, 0.25, piv); toe.rotation.x = 1.05;
@@ -239,7 +251,20 @@ function buildKid(o = {}) {
   }
   part('cyl', c.pants || c.shorts, (c.baggy ? 0.31 : 0.29) * c.wide, 0.22, (c.baggy ? 0.27 : 0.25) * c.wide, 0, 0.56, 0, body);
   const torso = part('cyl', c.checkeredShirt ? checkeredShirtMaterial : c.shirt, 0.3 * c.wide * (c.slim ? 0.78 : 1), 0.42, 0.25 * c.wide * (c.slim ? 0.82 : 1), 0, 0.84, 0, body);
-  if (c.pants) {
+  if (c.bananaCostume) {
+    // Striped pyjama trousers and top: bars around the hips and the torso, a purple waistband and collar band.
+    stripesAround(PJ_PURPLE, 0.56, 0.22, 0.292 * c.wide, 0.252 * c.wide, 14, body);
+    stripesAround(PJ_PURPLE, 0.84, 0.42, 0.302 * c.wide, 0.252 * c.wide, 14, body);
+    part('cyl', PJ_PURPLE, 0.3 * c.wide, 0.05, 0.258 * c.wide, 0, 0.67, 0, body);
+    // The top pulls tight over a round belly (the costume makes him chubby); the stripes follow the bulge.
+    part('sph', c.shirt, 0.3 * c.wide, 0.23, 0.2, 0, 0.73, 0.12 * c.wide, body);
+    stripesAround(PJ_PURPLE, 0.73, 0.3, 0.29 * c.wide, 0.19, 7, body, -1.25, 1.25, 0.03, 0.12 * c.wide);
+    // The yellow banana suit shows behind him: a long curved back shell from the hips to the shoulders and a
+    // yellow yoke peeking over the pyjama collar.
+    const shell = part('sph', BANANA_YELLOW, 0.31 * c.wide, 0.5, 0.2, 0, 0.86, -0.27, body); shell.rotation.x = 0.08;
+    part('sph', BANANA_YELLOW, 0.27 * c.wide, 0.2, 0.16, 0, 0.56, -0.2, body);
+    part('cyl', BANANA_YELLOW, 0.3 * c.wide, 0.07, 0.25 * c.wide, 0, 1.0, -0.05, body);
+  } else if (c.pants) {
     part('cyl', '#493b32', 0.3 * c.wide, 0.065, 0.262 * c.wide, 0, 0.68, 0, body);
     part('box', '#d2a84e', 0.12, 0.1, 0.035, 0, 0.68, 0.27 * c.wide, body);
   }
@@ -279,11 +304,12 @@ function buildKid(o = {}) {
   const arms = [];
   for (const s of [-1, 1]) {
     const piv = new THREE.Group(); piv.position.set(0.36 * s * c.wide, 1.0, 0); body.add(piv);
-    const leaf = c.leafCostume, sleeve = leaf ? LEAF_GREEN : c.shadowSuit ? c.shirt : c.skin, glove = leaf ? LEAF_GREEN : c.shadowSuit ? '#f8f9fa' : c.skin;
+    const leaf = c.leafCostume, pj = c.bananaCostume, sleeve = leaf ? LEAF_GREEN : c.shadowSuit || pj ? c.shirt : c.skin, glove = leaf ? LEAF_GREEN : c.shadowSuit ? '#f8f9fa' : c.skin;
     part('sph', leaf ? LEAF_GREEN : c.shirt, 0.13, 0.13, 0.13, 0, 0, 0, piv);
-    part('cyl', sleeve, c.shadowSuit || leaf ? 0.075 : 0.065, 0.32, c.shadowSuit || leaf ? 0.075 : 0.065, 0, -0.2, 0, piv);
+    part('cyl', sleeve, c.shadowSuit || leaf || pj ? 0.075 : 0.065, 0.32, c.shadowSuit || leaf || pj ? 0.075 : 0.065, 0, -0.2, 0, piv);
     part('sph', glove, c.shadowSuit || leaf ? 0.095 : 0.085, c.shadowSuit || leaf ? 0.095 : 0.085, c.shadowSuit || leaf ? 0.095 : 0.085, 0, -0.38, 0, piv);
     if (leaf) part('cyl', shade(LEAF_GREEN, 0.85), 0.1, 0.05, 0.1, 0, -0.31, 0, piv); // glove cuff
+    if (pj) { stripesAround(PJ_PURPLE, -0.18, 0.28, 0.077, 0.077, 5, piv, 0, TAU, 0.022); part('cyl', PJ_PURPLE, 0.088, 0.06, 0.088, 0, -0.31, 0, piv); } // long striped sleeve, purple cuff
     if (c.shadowSuit) {
       // Red forearm stripe, white glove cuff and the golden inhibitor ring.
       part('cyl', '#d62828', 0.08, 0.05, 0.08, 0, -0.14, 0, piv);
@@ -325,8 +351,8 @@ function buildKid(o = {}) {
     if (!c.ogre) for (const s of [-1, 1]) part('sph', shade(c.skin, 0.84), 0.06, 0.14, 0.2, s * 0.39, 0.02, -0.06, head);
   } else if (c.sideQuiff) part('sph', c.hair, 0.435, 0.25, 0.415, 0, 0.2 + dy, -0.03, head); // higher hairline: short cut
   else part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12 + dy, -0.04, head);
-  if (!c.slickBack && !c.bald && !c.sideQuiff) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
-  if (c.bald) { /* nothing on top */ } else if (c.sideQuiff) {
+  if (!c.slickBack && !c.bald && !c.sideQuiff && !c.bananaCostume) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
+  if (c.bald || c.bananaCostume) { /* nothing on top (the banana hood covers the hair) */ } else if (c.sideQuiff) {
     // Short, neat hair with a low fringe and a small quiff combed up and over to one side.
     part('sph', c.hair, 0.43, 0.19, 0.4, 0, 0.28 + dy, -0.03, head);
     for (const s of [-1, 1]) part('box', c.hair, 0.07, 0.16, 0.12, s * 0.36, 0.1 + dy, 0.14, head);
@@ -559,6 +585,18 @@ function buildKid(o = {}) {
   }
   if (c.swimGoggles) {
     const snorkel = part('cyl', '#f8f9fa', 0.035, 0.42, 0.035, 0.33, 0.2, 0.28, head); snorkel.rotation.z = -0.25;
+  }
+  if (c.bananaCostume) {
+    // The banana hood hugs the head (the face shows through the front), and the suit's long tip rises from the
+    // crown and curls back over the head like the top of a ripe banana, ending in the brown stem.
+    part('sph', BANANA_YELLOW, 0.47, 0.5, 0.43, 0, 0.05, -0.08, head);
+    part('sph', shade(BANANA_YELLOW, 0.9), 0.44, 0.42, 0.14, 0, 0.0, 0.2, head).castShadow = false; // soft rim just behind the face
+    // the tip: a smooth tapering tube (many overlapping beads) that curls back from the crown
+    for (let i = 0; i < 9; i++) {
+      const u = i / 8, a = 0.1 + u * 1.25, r = lerp(0.3, 0.08, u * u * 0.6 + u * 0.4);
+      const seg = part('sph', BANANA_YELLOW, r, r * 1.25, r, 0, 0.42 + u * 0.62 + Math.sin(a) * 0.08, -0.06 - u * u * 0.62, head); seg.rotation.x = -a;
+    }
+    const stem = part('cyl', '#5c3a1e', 0.04, 0.14, 0.04, 0, 1.1, -0.74, head); stem.rotation.x = -1.3;
   }
   const tigerMask = new THREE.Group(); tigerMask.position.set(0, 0.02, 0.39); tigerMask.visible = false; head.add(tigerMask);
   part('sph', '#e88324', 0.35, 0.23, 0.12, 0, 0.05, 0, tigerMask);
