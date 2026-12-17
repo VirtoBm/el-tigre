@@ -319,33 +319,60 @@ const EMOTES = {
     },
   },
   // Matheusinho: two long drags on the vape, each followed by a huge cloud, chest out, very chill.
+  // Matheusinho: vape gag. His neck stretches way out toward the vape on every drag, and on the exhale it springs
+  // back like a coil, boing boing, overshooting a few times before it settles (Vitor's rule: "esticar um monte e
+  // voltar igual uma mola").
   matheusinho: {
-    dur: 4.2,
+    dur: 4.8,
     start(E, who) {
       const vape = new THREE.Group(); part('box', '#1b1b1b', 0.05, 0.04, 0.17, 0, 0, 0.09, vape);
       const led = part('sph', M('#4cc9f0', { emissive: '#4cc9f0', emissiveIntensity: 1 }), 0.02, 0.02, 0.02, 0, 0, -0.005, vape); led.castShadow = false;
       vape.position.set(0.03, -0.06, 0.04); vape.rotation.set(-0.5, 0, 0); E.props.vape = vape; E.props.led = led; emoteAdd(E, vape, who.rig.hand); E.hideWeapon = true;
+      // rest pose of the parts the stretch moves (restored in end)
+      const rig = who.rig; E.headY = rig.head.position.y; E.neckY = rig.neckMesh?.position.y ?? 0; E.neckH = rig.neckMesh?.scale.y ?? 1; E.neckR = rig.neckMesh?.scale.x ?? 1; E.boing = -1; // (part() meshes carry their size in scale)
     },
     pose(rig, k, t, E) {
       const puff = (a, b) => easeInOut(win(k, a, a + 0.08)) * (1 - easeInOut(win(k, b - 0.06, b)));
-      // the exhale eases in and out: a linear ramp here used to yank the head back in a quarter second and snap it
-      // forward again like a rubber band
-      const blow = (a, b) => easeInOut(win(k, a, a + 0.08)) * (1 - easeInOut(win(k, b - 0.08, b)));
-      const drag = Math.max(puff(0.06, 0.34), puff(0.56, 0.82)), exhale = Math.max(blow(0.34, 0.58), blow(0.82, 1));
-      rig.arms[0].rotation.set(lerp(-0.9, -2.5, drag), 0, lerp(-0.2, 0.62, drag)); rig.arms[1].rotation.set(0.25, 0, 0.95);
-      // small nod toward the vape on the drag, a light chin-up from the neck (not the head's centre) on the exhale, so
-      // the head stays sitting on the shoulders instead of jutting forward
-      rig.head.rotation.x = 0.1 * drag - 0.08 * exhale; rig.neck.rotation.x = -0.14 * exhale;
-      rig.body.rotation.y = Math.sin(t * 1.6) * 0.07; rig.body.rotation.x = -0.03 * exhale;
-      rig.body.scale.set(1 + 0.05 * drag, 1 + 0.03 * drag, 1 + 0.06 * drag);
-      E.exhale = exhale; E.drag = drag;
+      const drag = Math.max(puff(0.05, 0.3), puff(0.55, 0.78)), exhale = Math.max(win(k, 0.3, 0.34) * (1 - win(k, 0.48, 0.55)), win(k, 0.78, 0.82) * (1 - win(k, 0.96, 1)));
+      // neck stretch: creeps out over the drag (0 -> 1), then from the release moment a damped spring (overshoots back
+      // past rest, boing boing) over the next second
+      const spring = (rel) => { const tau = (k - rel) * E.dur; return tau < 0 ? 0 : Math.exp(-3.2 * tau) * Math.cos(tau * 16.5); };
+      let stretch = 0;
+      if (k < 0.3) stretch = easeInOut(win(k, 0.05, 0.3)); else if (k < 0.55) stretch = spring(0.3);
+      else if (k < 0.78) stretch = easeInOut(win(k, 0.55, 0.78)); else stretch = spring(0.78);
+      E.stretch = stretch; E.exhale = exhale; E.drag = drag;
+      // the vape hand stays at chest height: it is the head that goes to the vape, not the other way round
+      rig.arms[0].rotation.set(lerp(-0.9, -1.9, drag), 0, lerp(-0.2, 0.3, drag)); rig.arms[1].rotation.set(0.25, 0, 0.95);
+      const S = Math.max(0, stretch), C = Math.max(0, -stretch);
+      // neck pivots forward from the shoulders and grows; the head rides on its tip and keeps facing forward (counter-tilt),
+      // nosing down to the vape on the drag; on the overshoot it squashes back into the collar
+      rig.neck.rotation.x = 1.4 * S - 0.25 * C;
+      rig.head.position.y = E.headY + 0.3 * S - 0.12 * C;
+      rig.head.rotation.x = -1.0 * S + 0.5 * drag + 0.2 * C - 0.3 * exhale * (1 - S);
+      if (rig.neckMesh) { const h = E.neckH + 0.3 * S; rig.neckMesh.scale.y = h; rig.neckMesh.position.y = E.neckY - E.neckH / 2 + h / 2; rig.neckMesh.scale.x = rig.neckMesh.scale.z = E.neckR * (1 - 0.3 * S + 0.25 * C); }
+      rig.body.rotation.y = Math.sin(t * 1.6) * 0.07; rig.body.rotation.x = 0.12 * S - 0.06 * C;
+      rig.body.scale.set(1 + 0.05 * drag, 1 + 0.03 * drag - 0.02 * C, 1 + 0.06 * drag);
     },
     tick(E, who, k, dt) {
-      const f = emoteFwd(who), y = who.root.position.y;
       E.props.led.material.emissiveIntensity = 0.3 + E.drag * 1.2;
       once(E, 'c1', k, 0.08, () => emoteSfx(who, 'ui')); once(E, 'c2', k, 0.58, () => emoteSfx(who, 'ui'));
-      once(E, 'e1', k, 0.36, () => emoteSfx(who, 'spray')); once(E, 'e2', k, 0.84, () => emoteSfx(who, 'spray'));
-      if (E.exhale > 0.2) for (let i = 0; i < 3; i++) particle(who.pos.x + f.x * 0.45, y + 1.62, who.pos.z + f.z * 0.45, f.x * rand(1.2, 2.6) + rand(-0.5, 0.5), rand(0.6, 1.4), f.z * rand(1.2, 2.6) + rand(-0.5, 0.5), pick(['#ffffff', '#f1f3f5', '#e9ecef']), rand(0.26, 0.5), rand(1, 1.6), 0.6, 1.8);
+      once(E, 'e1', k, 0.32, () => emoteSfx(who, 'spray')); once(E, 'e2', k, 0.8, () => emoteSfx(who, 'spray'));
+      // creak while the neck stretches, a boing at the release and one on each bounce back out (rising in pitch as it dies down)
+      if (E.stretch > 0.15 && E.stretch < 0.95 && (k < 0.3 || (k >= 0.55 && k < 0.78)) && Math.random() < dt * 9) emoteSfx(who, 'creak', { pitch: 0.8 + E.stretch * 0.6 });
+      const bounce = (k >= 0.3 && k < 0.55) ? Math.floor((k - 0.3) * E.dur * 16.5 / TAU) : (k >= 0.78 ? Math.floor((k - 0.78) * E.dur * 16.5 / TAU) : -1);
+      if (k < 0.55 && k >= 0.3 && E.boing >= 3) E.boing = -1; // reset between the two stretches
+      if (bounce !== E.boing && bounce >= 0 && bounce < 3) { E.boing = bounce; emoteSfx(who, 'boing', { pitch: 1 + bounce * 0.25 }); }
+      if (k >= 0.55 && k < 0.78) E.boing = -1;
+      // smoke comes out of the mouth wherever the head is right now
+      if (E.exhale > 0.2) {
+        const f = emoteFwd(who), h = who.rig.head.getWorldPosition(_emoteV);
+        for (let i = 0; i < 3; i++) particle(h.x + f.x * 0.42, h.y - 0.05, h.z + f.z * 0.42, f.x * rand(1.2, 2.6) + rand(-0.5, 0.5), rand(0.6, 1.4), f.z * rand(1.2, 2.6) + rand(-0.5, 0.5), pick(['#ffffff', '#f1f3f5', '#e9ecef']), rand(0.26, 0.5), rand(1, 1.6), 0.6, 1.8);
+      }
+    },
+    end(E, who) {
+      const rig = who.rig; if (!rig) return;
+      rig.head.position.y = E.headY;
+      if (rig.neckMesh) { rig.neckMesh.position.y = E.neckY; rig.neckMesh.scale.set(E.neckR, E.neckH, E.neckR); }
     },
   },
   // Bruno: samba steps with a pandeiro, one hand shaking it and the other slapping the skin; a full spin at the end.
