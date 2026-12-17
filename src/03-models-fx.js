@@ -198,7 +198,7 @@ const BANANA_YELLOW = '#f7d21e', PJ_PURPLE = '#6b3fc9', PJ_WHITE = '#f7f4ff';
 // Ogre green (Vitão's Xereque skin): darker than the leaf, with the vest/trouser leathers beside it.
 const OGRE_GREEN = '#4b7a2e', OGRE_VEST = '#5a3a22', OGRE_LEATHER = '#6a4526';
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0, leafCostume: false, ogre: false, bananaCostume: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0, leafCostume: false, ogre: false, bananaCostume: false, armFloaties: null }, o);
   // shirtless: the torso, shoulders and arms show skin and the shirt options (stripe, polo collar, tee) are skipped
   if (c.shirtless) { c.shirt = c.skin; c.stripe = c.skin; c.polo = false; c.tee = null; c.jersey = false; c.checkeredShirt = false; c.verticalStripes = null; c.rolledSleeves = false; }
   const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
@@ -320,6 +320,15 @@ function buildKid(o = {}) {
       // Sleeve rolled up to the elbow, with a lighter folded cuff.
       part('cyl', c.shirt, 0.088, 0.16, 0.088, 0, -0.09, 0, piv);
       part('cyl', shade(c.shirt, 1.18), 0.1, 0.06, 0.1, 0, -0.18, 0, piv);
+    }
+    if (c.armFloaties) {
+      // Inflatable arm floaties (boias de braço): two puffed chambers hugging the upper arm, a lighter seam
+      // between them and the little valve plug on the outside of the arm.
+      const fl = c.armFloaties;
+      part('sph', fl, 0.15, 0.09, 0.15, 0, -0.09, 0, piv);
+      part('sph', fl, 0.15, 0.09, 0.15, 0, -0.215, 0, piv);
+      part('cyl', shade(fl, 1.3), 0.12, 0.025, 0.12, 0, -0.152, 0, piv).castShadow = false;
+      part('cyl', '#fff1d6', 0.024, 0.035, 0.024, s * 0.145, -0.06, 0.03, piv).rotation.z = -s * 1.2;
     }
     arms.push(piv);
   }
