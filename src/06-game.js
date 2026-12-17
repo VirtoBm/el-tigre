@@ -509,7 +509,7 @@ const Menu = {
 const navHelp = (h = false, back = true) => inputDevice === 'touch' ? '' : `<div class="navhelp">${inputDevice === 'pad' ? `<span class="kb pad">L</span>/<span class="kb pad">✚</span> navegar · <span class="kb pad">A</span> confirmar${back ? ' · <span class="kb pad">B</span> voltar' : ''}` : `${h ? '<kbd>←</kbd><kbd>→</kbd>' : '<kbd>↑</kbd><kbd>↓</kbd>'} navegar · <kbd>Enter</kbd> confirmar${back ? ' · <kbd>Esc</kbd> voltar' : ''}`}</div>`;
 
 // ---------- settings & controls screens ----------
-const OPTION_LABELS = { master: '🔊 Volume geral', music: '🎵 Música', sfx: '💥 Efeitos', shake: '📳 Tremor de tela', damageNumbers: '🔢 Números de dano', aimAssist: '🎯 Mira assistida (controle)', quality: '🖥️ Qualidade gráfica' };
+const OPTION_LABELS = { master: '🔊 Volume geral', music: '🎵 Música', sfx: '💥 Efeitos', shake: '📳 Tremor de tela', damageNumbers: '🔢 Números de dano', aimAssist: '🎯 Mira assistida (controle)', quality: '🖥️ Qualidade gráfica', allSkins: '🧪 Todas as fantasias (teste)' };
 function setOption(key, value) {
   if (SETTINGS_CHOICES[key]) settings[key] = (settings[key] + 1) % SETTINGS_CHOICES[key].length;
   else if (typeof SETTINGS_DEFAULTS[key] === 'boolean') settings[key] = !settings[key];
@@ -534,7 +534,7 @@ function refreshOptionRows() {
 }
 function openSettings(back) {
   Menu.open(`<h1>⚙️ Configurações</h1><h3>Ajustes ficam salvos neste navegador</h3>
-    <div class="opts">${['master', 'music', 'sfx', 'quality', 'shake', 'damageNumbers', 'aimAssist'].map(optionRow).join('')}</div>
+    <div class="opts">${['master', 'music', 'sfx', 'quality', 'shake', 'damageNumbers', 'aimAssist', 'allSkins'].map(optionRow).join('')}</div>
     <div class="btns"><button class="btn alt" data-nav="back">Voltar</button></div>${navHelp()}`,
   { actions: { back }, onBack: back });
 }
