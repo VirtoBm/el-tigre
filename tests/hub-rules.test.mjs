@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-hub-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ buyMetaUpgrade, applySkinStation, skinStationAction, heroPickAction, applyHeroPick, skinPrice, skinPriceText, skinMissingText, canAffordSkin })`);
+const rules = vm.runInNewContext(`${source}\n({ buyMetaUpgrade, applySkinStation, skinStationAction, heroPickAction, applyHeroPick, skinPrice, skinPriceText, skinMissingText, canAffordSkin, nextRadioStation, radioStationName, RADIO_STATIONS })`);
 const vitamina = { id: 'forca', max: 2, cost: (level) => 15 + level * 12 };
 const idol = { id: 'idol', cost: 120 };
 
@@ -76,4 +76,20 @@ test('looks priced in Tigritos are paid in Tigritos, never in marbles', () => {
   const old = { canicas: 50, unlockedSkins: {}, equippedSkins: {} };
   assert.equal(rules.skinStationAction(old, 'vitao', surfista), 'poor');
   assert.equal(rules.skinMissingText(old, surfista), '🐯 30');
+});
+
+test('radio dial cycles through the loaded tracks and wraps around', () => {
+  const loaded = ['combate', 'radio', 'pool'];
+  assert.equal(rules.nextRadioStation('radio', loaded).key, 'combate');
+  assert.equal(rules.nextRadioStation('combate', loaded).key, 'pool');
+  assert.equal(rules.nextRadioStation('pool', loaded).key, 'radio');
+  assert.equal(rules.radioStationName('pool'), 'Bum Bum na Água');
+  assert.equal(rules.RADIO_STATIONS[0].key, 'radio');
+});
+
+test('radio dial skips tracks the build did not embed', () => {
+  assert.equal(rules.nextRadioStation('radio', ['radio', 'combate']).key, 'combate');
+  assert.equal(rules.nextRadioStation('combate', ['radio', 'combate']).key, 'radio');
+  assert.equal(rules.nextRadioStation('radio', ['radio']).key, 'radio');
+  assert.equal(rules.nextRadioStation('radio', []), null);
 });
