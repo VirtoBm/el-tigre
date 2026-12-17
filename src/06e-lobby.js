@@ -8,7 +8,11 @@ const LOBBY_EMOTE_DUR = { hero: 5, wave: 1.8, dance: 2.8, punch: 1.5, jump: 0.9 
 const LOBBY_EMOTE_UI = { hero: ['⭐', 'Especial'], wave: ['👋', 'Acenar'], dance: ['💃', 'Dançar'], punch: ['🥊', 'Socar'], jump: ['🦘', 'Pular'] };
 // The menu shows the hero's own emote (icon and name) in place of the generic 'hero' entry.
 function lobbyEmoteUi(kind, hero) { return kind === 'hero' ? EMOTE_UI[hero] || LOBBY_EMOTE_UI.hero : LOBBY_EMOTE_UI[kind]; }
-const lobby = { on: false, k: 0, group: null, members: new Map(), width: 0, t: 0, cd: 0, cdN: -1, head: null, panels: [], glow: null, theme: '', skyOn: false };
+const lobby = { on: false, k: 0, group: null, members: new Map(), width: 0, t: 0, cd: 0, cdN: -1, head: null, panels: [], glow: null, theme: '', skyOn: false, yaw: 0, yawV: 0, drag: null, spinT: -9 };
+// Turning the heroes: drag sideways on the stage (mouse or finger) or push the right stick; every figure
+// turns in place by the same angle, keeps a little momentum when let go, and eases back to face the
+// camera a few seconds after the last touch. It is local only: nothing is sent to the room.
+const LOBBY_SPIN = { drag: 0.012, fling: 30, friction: 3.5, stick: 3.2, rest: 3.5, restRate: 2.2 };
 const _lobbyOff = new THREE.Vector3(), _lobbyTarget = new THREE.Vector3();
 
 // The stage shows while the room's lobby menu is on screen in the hub.
@@ -56,6 +60,7 @@ function lobbyClearStage() {
   removeLabel(lobby.head); lobby.head = null; lobby.panels = []; lobby.glow = null; lobby.holder = null; lobby.holoId = ''; lobby.theme = '';
   lobby.cd = 0; lobby.cdN = -1; $('lbCount').classList.add('hidden');
   lobby.on = false; lobby.k = 0; lobby.skyOn = false; document.body.classList.remove('lobby');
+  lobby.yaw = 0; lobby.yawV = 0; lobby.drag = null; renderer.domElement.classList.remove('drag');
 }
 // Backdrop colours and the big sign follow the phase the host picked.
 function lobbyTheme() {
@@ -144,7 +149,7 @@ function lobbyPlayEmote(m, kind) {
   // The hero's signature emote runs the in-game script on the stage figure (props sit in world space).
   if (kind === 'hero') {
     m.who ||= { rig: m.rig, root: m.rig.root, wMesh: m.wMesh, hero: m.hero, skin: m.skin, pos: new THREE.Vector3(), face: m.slot.face, alive: true, emote: null };
-    m.who.pos.set(LOBBY_POS.x + m.x, 0, LOBBY_POS.z + m.z); m.who.face = m.slot.face;
+    m.who.pos.set(LOBBY_POS.x + m.x, 0, LOBBY_POS.z + m.z); m.who.face = m.slot.face + lobby.yaw;
     if (!emoteBegin(m.who, m.hero)) m.em = null;
   }
 }
@@ -158,7 +163,7 @@ function lobbyEmote(kind) {
 function lobbyAnimMember(m, dt) {
   const rig = m.rig, t = lobby.t, ph = t * 1.7 + m.seed;
   m.x = damp(m.x, m.slot.x, 7, dt); m.z = damp(m.z, m.slot.z, 7, dt); m.y = damp(m.y ?? m.slot.y, m.slot.y, 7, dt);
-  rig.root.rotation.y = m.slot.face;
+  rig.root.rotation.y = m.slot.face + lobby.yaw;
   m.label.x = LOBBY_POS.x + m.x; m.label.z = LOBBY_POS.z + m.z; m.label.y = m.y + 2.45 * heroScale(m.hero); m.disc.position.set(m.x, m.y + 0.05, m.z);
   // easy idle: a breath, a look around, gloves up on guard
   animHero(m.hero, rig, 0.1, ph);
@@ -194,6 +199,37 @@ function lobbyAnimMember(m, dt) {
   m.disc.material.opacity = (m.me ? 0.35 : 0.16) * (0.85 + Math.sin(t * 3 + m.seed) * 0.15);
 }
 
+// ---------- turning the heroes (drag / right stick) ----------
+function lobbySpin(dt) {
+  const S = LOBBY_SPIN;
+  if (Math.abs(gamepad.aimX) > 0.2) { lobby.yaw += gamepad.aimX * dt * S.stick; lobby.yawV = 0; lobby.spinT = lobby.t; }
+  if (lobby.drag) { lobby.spinT = lobby.t; return; }
+  if (Math.abs(lobby.yawV) > 0.01) { lobby.yaw += lobby.yawV * dt; lobby.yawV *= Math.exp(-dt * S.friction); lobby.spinT = lobby.t; }
+  else if (lobby.t - lobby.spinT > S.rest && lobby.yaw) {
+    // back to the front the short way round (the drag angle may have wound several turns)
+    lobby.yaw = angDiff(0, lobby.yaw); lobby.yaw = damp(lobby.yaw, 0, S.restRate, dt);
+    if (Math.abs(lobby.yaw) < 0.002) lobby.yaw = 0;
+  }
+}
+// The stage sits beside the docked menu, so a press on the 3D view while the room is open starts a turn
+// (and never walks the hero in the yard: the hub's tap-to-move listener is registered after this one).
+renderer.domElement.addEventListener('pointerdown', (ev) => {
+  if (!lobby.on || lobby.drag || ev.button > 0) return;
+  ev.preventDefault(); ev.stopImmediatePropagation(); AudioSys.init();
+  lobby.drag = { id: ev.pointerId, x: ev.clientX, yaw: lobby.yaw, lastX: ev.clientX, v: 0 }; lobby.yawV = 0; lobby.spinT = lobby.t;
+  try { renderer.domElement.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+  renderer.domElement.classList.add('drag');
+});
+addEventListener('pointermove', (ev) => {
+  const d = lobby.drag; if (!d || d.id !== ev.pointerId) return;
+  lobby.yaw = d.yaw + (ev.clientX - d.x) * LOBBY_SPIN.drag; d.v = (ev.clientX - d.lastX) * LOBBY_SPIN.drag; d.lastX = ev.clientX; lobby.spinT = lobby.t;
+});
+function lobbyDragEnd(ev) {
+  const d = lobby.drag; if (!d || d.id !== ev.pointerId) return;
+  lobby.yawV = clamp(d.v * LOBBY_SPIN.fling, -12, 12); lobby.drag = null; lobby.spinT = lobby.t; renderer.domElement.classList.remove('drag');
+}
+addEventListener('pointerup', lobbyDragEnd); addEventListener('pointercancel', lobbyDragEnd);
+
 // ---------- per frame: visibility, sky, countdown ----------
 function lobbyUpdate(dt) {
   const want = lobbyWanted();
@@ -215,6 +251,7 @@ function lobbyUpdate(dt) {
   lobby.t += dt;
   lobby.k = damp(lobby.k, lobby.on ? 1 : 0, 5, dt);
   if (lobby.on && pressed.KeyB) lobbyEmote('hero');
+  if (lobby.on) lobbySpin(dt);
   if (lobby.on) for (const m of lobby.members.values()) lobbyAnimMember(m, dt);
   if (lobby.glow) { lobby.glow.material.opacity = 0.35 + Math.sin(lobby.t * 2) * 0.12; lobby.glow.rotation.y += dt * 0.15; }
   if (lobby.holder) { lobby.holder.rotation.y = lobby.t * 0.5; lobby.holder.position.y = 2.2 + Math.sin(lobby.t * 1.4) * 0.2; }
