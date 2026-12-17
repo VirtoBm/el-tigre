@@ -106,7 +106,8 @@ const HERO_SKINS = {
   ],
   matheusinho: [{ id: 'skatista', name: 'Skatista', icon: '🛹', tigritos: SKIN_TIGRITOS, power: 'skate bumerangue atinge os inimigos visíveis' }],
   japa: [{ id: 'piscina', name: 'Roupa de piscina', icon: '🛟', tigritos: SKIN_TIGRITOS, power: 'boia puxa os inimigos e causa dano em área' }],
-  vitao: [],
+  // Xereque (Vitor's spec): a bald dark-green ogre look with tube ears, linen tee, leather vest and trousers. Only the look changes.
+  vitao: [{ id: 'xereque', name: 'Xereque', icon: '🧌', tigritos: SKIN_TIGRITOS, power: 'o mesmo violão da roupa normal' }],
   bruno: [],
   thiagao: [],
   ber: [],
@@ -150,6 +151,8 @@ function heroLook(hero, skin = 'base') {
   if (hero === 'matheusinho' && skin === 'skatista') return { skin: '#d6a77a', shirt: '#e63946', shorts: '#252525', pants: '#252525', socks: '#f8f9fa', shoes: '#252525', hair: '#1e1b1b', beard: '#33261f', mustache: '#33261f', smallGoatee: true, shortWavy: true, glassesRect: true, slim: true, skateHelmet: true, neckForward: 0.06, headForward: 0.08 };
   if (hero === 'japa' && skin === 'piscina') return { skin: '#f2d5bf', shorts: '#f4a261', socks: '#ffffff', shoes: '#ffffff', hair: '#242126', shirtless: true, swimGoggles: true, sidePart: true, wide: 0.92 };
   if (hero === 'matheusinho') return { skin: '#d6a77a', shirt: '#17191d', shorts: '#3155a4', pants: '#3155a4', socks: '#222', shoes: '#151515', hair: '#1e1b1b', beard: '#33261f', mustache: '#33261f', smallGoatee: true, shortWavy: true, glassesRect: true, slim: true, polo: true, neckForward: 0.06, headForward: 0.08 };
+  // Xereque: bald dark-green ogre with 45° tube ears, a light linen tee under a brown leather vest, torn brown leather trousers, brown work boots and a pot belly.
+  if (hero === 'vitao' && skin === 'xereque') return { skin: OGRE_GREEN, shirt: '#e6d8bb', stripe: '#e6d8bb', shorts: '#6a4526', pants: '#6a4526', socks: '#4a3222', shoes: '#4a3222', sole: '#2b1d14', hair: OGRE_GREEN, bald: true, narrowEyes: true, scar: true, wide: 1.12, ogre: true };
   if (hero === 'vitao') return { skin: '#f2d5bf', shirt: '#17191d', shorts: '#3155a4', pants: '#3155a4', socks: '#282828', shoes: '#332b26', hair: '#211c1a', beard: '#33261f', mustache: '#33261f', smallGoatee: true, longMessyHair: true, verticalStripes: '#fff8e7', narrowEyes: true, scar: true };
   if (hero === 'bruno') return { skin: '#f2d5bf', shirt: '#d7efff', shorts: '#27507a', pants: '#315f91', socks: '#292b30', shoes: '#f8f9fa', hair: '#161719', beard: '#51443c', sparseChinBeard: true, checkeredShirt: true, longFace: true, roundEyes: true, shortHair: true, backpackIronBars: true, wide: 0.96 };
   // Thiagão: short black hair with a side quiff, round glasses, close-cropped goatee, a slightly taller head on a visible neck, dark band tee, jeans and white sneakers.
@@ -521,7 +524,7 @@ function activateHeroPower() {
     p.rig.root.visible = false; AudioSys.sfx('engine');
   } else if (p.hero === 'vitao') {
     p.specialKind = 'guitar';
-    const chair = buildChairGuitar(), sitter = buildKid(heroLook('vitao'));
+    const chair = buildChairGuitar(), sitter = buildKid(heroLook('vitao', p.skin));
     sitter.root.scale.setScalar(0.82); sitter.root.position.set(0, 0.43, 0.08);
     sitter.legs[0].rotation.x = -1.15; sitter.legs[1].rotation.x = -1.15;
     sitter.arms[0].rotation.x = -1.1; sitter.arms[1].rotation.x = -1.1;
