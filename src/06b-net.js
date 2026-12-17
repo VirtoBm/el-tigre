@@ -53,7 +53,7 @@ function netErrorText(err) {
   }
 }
 function netName() { return (net.name || '').trim() || 'Jogador'; }
-function netEquippedSkin(hero) { const s = meta.equippedSkins?.[hero]; return s && meta.unlockedSkins?.[s] ? s : 'base'; }
+function netEquippedSkin(hero) { const s = meta.equippedSkins?.[hero]; return s && skinOwned(s) ? s : 'base'; }
 function netSendTo(conn, msg) { if (conn && conn.open) { try { conn.send(msg); } catch (e) { /* closed meanwhile */ } } }
 function netBroadcast(msg, except = null) { for (const [id, c] of net.conns) if (id !== except) netSendTo(c, msg); }
 function netToHost(msg) { netSendTo(net.hostConn, msg); }
@@ -844,7 +844,7 @@ function netPick(kind, value) {
   if (kind === 'hero') change.skin = netEquippedSkin(value);
   if (kind === 'skin') {
     // a look of this hero that is already unlocked (lobbySkin buys it first); it is also what the hub will wear
-    if (value !== 'base' && (HERO_SKIN_BY_ID[value]?.hero !== me.hero || !meta.unlockedSkins?.[value])) return;
+    if (value !== 'base' && (HERO_SKIN_BY_ID[value]?.hero !== me.hero || !skinOwned(value))) return;
     meta.equippedSkins ||= {}; meta.equippedSkins[me.hero] = value; saveMeta();
   }
   if (net.host) { applyPick(net.roster, 'H', change, !netRoyale()); netBroadcast({ t: 'roster', r: net.roster, ph: net.phase, code: net.code }); openLobby(); }
@@ -855,7 +855,7 @@ function lobbySkin(id) {
   const me = netMe(); if (!me) return;
   const skin = id === 'base' ? null : HERO_SKIN_BY_ID[id];
   if (skin && skin.hero !== me.hero) return;
-  if (skin && !meta.unlockedSkins?.[skin.id]) {
+  if (skin && !skinOwned(skin.id)) {
     if (!canAffordSkin(meta, skin)) { AudioSys.sfx('deny'); toast(`😅 Faltam ${skinMissingText(meta, skin)} para ${skin.name}. Tigritos vêm da vitória no Battle Royale (🐯 ${BR_WIN_TIGRITOS} por vitória).`, 2.8); return; }
     paySkin(meta, skin); saveMeta();
     AudioSys.sfx('boon'); toast(`${skin.icon} ${skin.name} desbloqueada e vestida!`, 2.4);
@@ -888,7 +888,7 @@ function openLobby(force = false) {
     ? lobbyPhases(meta.cleared).map((p) => `<button class="mp-c wide${p.id === net.phase ? ' on' : ''}" data-nav="phase" data-v="${p.id}"><span class="ic">${p.icon}</span>${p.name}</button>`).join('')
     : `<div class="mp-c wide on"><span class="ic">${ph.icon}</span>${ph.name}</div>`;
   const skins = (HERO_SKINS[me.hero] || []).length ? [null, ...HERO_SKINS[me.hero]].map((k) => {
-    const id = k ? k.id : 'base', owned = !k || meta.unlockedSkins?.[k.id], on = (me.skin || 'base') === id;
+    const id = k ? k.id : 'base', owned = !k || skinOwned(k.id), on = (me.skin || 'base') === id;
     const price = owned ? '' : `<small>🔒 ${skinPriceText(k)}</small>`;
     return `<button class="mp-c${on ? ' on' : ''}${owned ? '' : ' locked'}" data-nav="skin" data-v="${id}" title="${k ? (k.power ? `Especial: ${k.power}.` : k.name) : 'Roupa normal do personagem'}"><span class="ic">${k ? k.icon : HERO_POWER_ICON[me.hero]}</span>${k ? k.name : 'Normal'}${price}</button>`;
   }).join('') : `<div class="mp-c wide on"><span class="ic">👕</span>${heroDisplayName(me.hero)} ainda não tem fantasias</div>`;
@@ -901,7 +901,7 @@ function openLobby(force = false) {
     <div class="lb-head"><div class="lb-code">Sala <span class="mp-code" data-nav="copy" title="Copiar o código">${net.code}</span></div><div class="lb-sub">${net.host ? 'Passe o código para os amigos' : 'Esperando o anfitrião começar'} · 👥 ${net.roster.length}/${max}${royale ? ` · ${BR_MODES[brModeOf(net.brMode)].icon} ${BR_MODES[brModeOf(net.brMode)].name} · personagens podem repetir` : ''}</div></div>
     <div class="lb-list">${roster}</div>
     <div class="mp-sec">Seu personagem</div><div class="mp-grid">${heroes}</div>
-    <div class="mp-sec">Sua fantasia · 🐯 ${meta.tigritos || 0} Tigritos</div><div class="mp-grid">${skins}</div>
+    <div class="mp-sec">Sua fantasia · 🐯 ${meta.tigritos || 0} Tigritos${settings.allSkins ? ' · 🧪 modo teste: todas liberadas' : ''}</div><div class="mp-grid">${skins}</div>
     ${royale ? '' : `<div class="mp-sec">Sua arma</div><div class="mp-grid">${weapons}</div>`}
     <div class="mp-sec">Fase</div><div class="mp-grid">${phases}</div>${royale && net.host ? `
     <div class="mp-sec">Modo do battle royale</div><div class="mp-grid">${Object.values(BR_MODES).map((o) => `<button class="mp-c wide${brModeOf(net.brMode) === o.id ? ' on' : ''}" data-nav="mode" data-v="${o.id}"><span class="ic">${o.icon}</span>${o.name}<small>${o.desc}</small></button>`).join('')}</div>

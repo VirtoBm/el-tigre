@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/00-hub-rules.js', import.meta.url), 'utf8');
-const rules = vm.runInNewContext(`${source}\n({ buyMetaUpgrade, applySkinStation, skinStationAction, heroPickAction, applyHeroPick, skinPrice, skinPriceText, skinMissingText, canAffordSkin, nextRadioStation, radioStationName, RADIO_STATIONS })`);
+const rules = vm.runInNewContext(`${source}\n({ buyMetaUpgrade, applySkinStation, skinStationAction, heroPickAction, applyHeroPick, skinUnlocked, skinPrice, skinPriceText, skinMissingText, canAffordSkin, nextRadioStation, radioStationName, RADIO_STATIONS })`);
 const vitamina = { id: 'forca', max: 2, cost: (level) => 15 + level * 12 };
 const idol = { id: 'idol', cost: 120 };
 
@@ -92,4 +92,16 @@ test('radio dial skips tracks the build did not embed', () => {
   assert.equal(rules.nextRadioStation('combate', ['radio', 'combate']).key, 'radio');
   assert.equal(rules.nextRadioStation('radio', ['radio']).key, 'radio');
   assert.equal(rules.nextRadioStation('radio', []), null);
+});
+
+test('the "all skins" test toggle treats every look as owned without touching the save', () => {
+  const meta = { canicas: 0, tigritos: 0, hero: 'jorgito', unlockedSkins: {}, equippedSkins: {} };
+  assert.equal(rules.heroPickAction(meta, 'jorgito', idol), 'poor');
+  assert.equal(rules.heroPickAction(meta, 'jorgito', idol, true), 'choose');
+  assert.equal(rules.applyHeroPick(meta, 'jorgito', idol, true), 'choose');
+  assert.deepEqual({ canicas: meta.canicas, unlocked: meta.unlockedSkins.idol, equipped: meta.equippedSkins.jorgito }, { canicas: 0, unlocked: undefined, equipped: 'idol' });
+  assert.equal(rules.skinStationAction(meta, 'jorgito', idol, true), 'unequip');
+  assert.equal(rules.skinStationAction(meta, 'jorgito', idol), 'poor');
+  assert.equal(rules.skinUnlocked(meta, 'idol'), false);
+  assert.equal(rules.skinUnlocked(meta, 'idol', true), true);
 });

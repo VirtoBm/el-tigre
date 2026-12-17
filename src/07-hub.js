@@ -139,7 +139,7 @@ function weaponDisplay(id) {
 function buildHeroStatue(id) {
   const statue = hub.heroStatues[id];
   if (statue.rig) { statue.holder.remove(statue.rig.root); disposeObject(statue.rig.root); }
-  const rig = buildKid(heroLook(id, meta.equippedSkins?.[id] || 'base'));
+  const rig = buildKid(heroLook(id, netEquippedSkin(id)));
   ownMaterials(rig.root); noShadow(rig.root); rig.root.scale.setScalar(heroScale(id));
   statue.holder.add(rig.root); statue.rig = rig;
 }
@@ -274,26 +274,26 @@ function buildCofrinho() {
 
 // ---------- wardrobe (skins) ----------
 // The wardrobe shows the look being worn, else the first look still locked, else the hero's first look.
-function currentSkin() { const list = HERO_SKINS[meta.hero] || []; return list.find((k) => meta.equippedSkins[meta.hero] === k.id) || list.find((k) => !meta.unlockedSkins[k.id]) || list[0]; }
+function currentSkin() { const list = HERO_SKINS[meta.hero] || []; return list.find((k) => meta.equippedSkins[meta.hero] === k.id) || list.find((k) => !skinOwned(k.id)) || list[0]; }
 function buildMannequin() {
   const w = hub.wardrobe; if (!w) return;
   if (w.rig) { w.holder.remove(w.rig.root); disposeObject(w.rig.root); }
   const skin = currentSkin();
   const rig = buildKid(heroLook(meta.hero, skin ? skin.id : 'base'));
   const mats = ownMaterials(rig.root); noShadow(rig.root); rig.root.scale.setScalar(heroScale(meta.hero) * 0.92);
-  if (!skin || !meta.unlockedSkins[skin.id]) for (const m of mats) { m.transparent = true; m.opacity = 0.5; }
+  if (!skin || !skinOwned(skin.id)) for (const m of mats) { m.transparent = true; m.opacity = 0.5; }
   w.holder.add(rig.root); w.rig = rig;
 }
 function wardrobeHtml(near) {
   const skin = currentSkin(), name = heroDisplayName(meta.hero);
   if (!near) return `👕 Arara de Fantasias${skin && meta.equippedSkins[meta.hero] === skin.id ? ' <span class="pill">VESTIDA</span>' : ''}`;
   if (!skin) return `<span class="ic">👕</span><b>Arara de Fantasias</b><div class="st-desc">${name} ainda não tem fantasias.</div>`;
-  const unlocked = meta.unlockedSkins[skin.id], equipped = meta.equippedSkins[meta.hero] === skin.id;
+  const unlocked = skinOwned(skin.id), equipped = meta.equippedSkins[meta.hero] === skin.id;
   const action = unlocked ? keyHint(equipped ? 'tirar fantasia' : 'vestir') : `${keyHint('desbloquear')} <span class="price ${canAffordSkin(meta, skin) ? '' : 'poor'}">${skinPriceText(skin)}</span>`;
   return `<span class="ic">${skin.icon}</span><b>${skin.name}</b> <small>(${name})</small><div class="st-desc">Especial: ${skin.power}.</div>${action}${equipped ? ' <span class="pill">VESTIDA</span>' : ''}`;
 }
 function useWardrobe() {
-  const skin = currentSkin(), action = applySkinStation(meta, meta.hero, skin);
+  const skin = currentSkin(), action = applySkinStation(meta, meta.hero, skin, settings.allSkins);
   if (action === 'none') { toast(`👕 ${heroDisplayName(meta.hero)} ainda não tem fantasias.`, 1.8); return; }
   if (action === 'poor') { toast(`😅 Faltam ${skinMissingText(meta, skin)} para ${skin.name}.${skinPrice(skin).cur === 'tigritos' ? ' Tigritos vêm da vitória no Battle Royale (🐯 ' + BR_WIN_TIGRITOS + ' por vitória).' : ''}`, 2.6); AudioSys.sfx('deny'); return; }
   saveMeta();

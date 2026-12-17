@@ -19,14 +19,17 @@ function skinPriceText(skin) { const { cur, cost } = skinPrice(skin); return `${
 function skinMissing(meta, skin) { const { cur, cost } = skinPrice(skin); return Math.max(0, cost - (meta[cur] || 0)); }
 function skinMissingText(meta, skin) { return `${CURRENCY[skinPrice(skin).cur].icon} ${skinMissing(meta, skin)}`; }
 function canAffordSkin(meta, skin) { return skinMissing(meta, skin) === 0; }
+// Test mode (⚙️ "Todas as fantasias"): every look counts as unlocked without being bought or written to the save,
+// so turning it off puts the wardrobe back the way it was.
+function skinUnlocked(meta, skinId, all = false) { return !!(all || meta.unlockedSkins?.[skinId]); }
 function paySkin(meta, skin) { const { cur, cost } = skinPrice(skin); meta[cur] = (meta[cur] || 0) - cost; meta.unlockedSkins ||= {}; meta.unlockedSkins[skin.id] = true; }
-function skinStationAction(meta, hero, skin) {
+function skinStationAction(meta, hero, skin, all = false) {
   if (!skin) return 'none';
-  if (meta.unlockedSkins?.[skin.id]) return meta.equippedSkins?.[hero] === skin.id ? 'unequip' : 'equip';
+  if (skinUnlocked(meta, skin.id, all)) return meta.equippedSkins?.[hero] === skin.id ? 'unequip' : 'equip';
   return canAffordSkin(meta, skin) ? 'buy' : 'poor';
 }
-function applySkinStation(meta, hero, skin) {
-  const action = skinStationAction(meta, hero, skin);
+function applySkinStation(meta, hero, skin, all = false) {
+  const action = skinStationAction(meta, hero, skin, all);
   if (action === 'buy') {
     paySkin(meta, skin);
     meta.equippedSkins[hero] = skin.id;
@@ -36,13 +39,13 @@ function applySkinStation(meta, hero, skin) {
 }
 // Character select popup: what the confirm button does for a hero and the look picked in it.
 // skin is null for the hero's normal look, otherwise { id, cost }.
-function heroPickAction(meta, hero, skin) {
+function heroPickAction(meta, hero, skin, all = false) {
   const skinId = skin ? skin.id : 'base';
-  if (skin && !meta.unlockedSkins?.[skin.id]) return canAffordSkin(meta, skin) ? 'buy' : 'poor';
+  if (skin && !skinUnlocked(meta, skin.id, all)) return canAffordSkin(meta, skin) ? 'buy' : 'poor';
   return meta.hero === hero && (meta.equippedSkins?.[hero] || 'base') === skinId ? 'same' : 'choose';
 }
-function applyHeroPick(meta, hero, skin) {
-  const action = heroPickAction(meta, hero, skin);
+function applyHeroPick(meta, hero, skin, all = false) {
+  const action = heroPickAction(meta, hero, skin, all);
   if (action === 'poor') return action;
   if (action === 'buy') paySkin(meta, skin);
   meta.hero = hero;
