@@ -352,10 +352,43 @@ function buildRadioProp() {
   addStation({
     kind: 'radio', id: 'radio', x, z, ax: x + 1.5, az: z + 0.9, r: 2.4, labelY: 2.7, pick: g,
     html: (near) => (near
-      ? `<span class="ic">📻</span><b>Radinho de pilha</b><div class="st-desc">${AudioSys.radioOn ? 'Tocando "El Solitario" — chegue perto para ouvir melhor.' : 'Desligado.'}</div>${keyHint(AudioSys.radioOn ? 'desligar' : 'ligar')}`
-      : `📻 ${AudioSys.radioOn ? 'El Solitario' : 'Rádio (off)'}`),
-    action: () => { const on = AudioSys.radioToggle(); toast(on ? '📻 Rádio ligado — "El Solitario"' : '📻 Rádio desligado', 1.6); refreshHubLabels(); },
+      ? `<span class="ic">📻</span><b>Radinho de pilha</b><div class="st-desc">${AudioSys.radioOn ? `Tocando "${radioStationName(AudioSys.radioStation)}" — chegue perto para ouvir melhor.` : 'Desligado.'}</div>${keyHint('mexer no rádio')}`
+      : `📻 ${AudioSys.radioOn ? radioStationName(AudioSys.radioStation) : 'Rádio (off)'}`),
+    action: openRadioMenu,
   });
+}
+// The radio's little menu: "Trocar de estação" steps through the game's own tracks; the hero stands still while
+// it is open (same pause-in-the-hub trick as the character popup), so the radio keeps playing in the background.
+function radioMenuHtml() {
+  const on = AudioSys.radioOn, name = radioStationName(AudioSys.radioStation);
+  const stations = RADIO_STATIONS.filter((s) => AudioSys.tracks[s.key]);
+  const dial = stations.length ? `<div class="radio-dial">${stations.map((s) => `<span class="radio-st${s.key === AudioSys.radioStation ? ' on' : ''}">${s.name}</span>`).join('')}</div>` : '';
+  return `<div class="radio-panel"><h1>📻 Radinho de pilha</h1><h3>${on ? `Tocando "${name}"` : 'Desligado'}</h3>${dial}
+    <div class="btns"><button class="btn" data-nav="tune" data-hotkey="1">🔁 Trocar de estação</button><button class="btn alt" data-nav="power" data-hotkey="2">${on ? '🔌 Desligar' : '🔌 Ligar'}</button><button class="btn alt sm" data-nav="back">Voltar</button></div>${navHelp()}</div>`;
+}
+function openRadioMenu() {
+  if (game.state !== 'hub') return;
+  game.pausedFrom = 'hub'; game.state = 'pause'; player.autoMove = null;
+  const close = () => { Menu.close(); if (game.state === 'pause') game.state = 'hub'; game.pausedFrom = null; refreshHubLabels(); };
+  const opts = {
+    actions: {
+      tune: () => {
+        const prev = AudioSys.radioStation, st = AudioSys.radioTune();
+        if (!st || st.key === prev) { AudioSys.sfx('deny'); toast('📻 Só tem uma estação no ar.', 1.6); return; }
+        if (!AudioSys.radioOn) AudioSys.radioToggle();
+        toast(`📻 Trocou de estação — "${st.name}"`, 1.6); refreshHubLabels();
+        Menu.refresh(radioMenuHtml(), opts) || Menu.open(radioMenuHtml(), { ...opts, focus: 0 });
+      },
+      power: () => {
+        const on = AudioSys.radioToggle();
+        toast(on ? `📻 Rádio ligado — "${radioStationName(AudioSys.radioStation)}"` : '📻 Rádio desligado', 1.6); refreshHubLabels();
+        Menu.refresh(radioMenuHtml(), opts) || Menu.open(radioMenuHtml(), { ...opts, focus: 1 });
+      },
+      back: close,
+    },
+    onBack: close,
+  };
+  Menu.open(radioMenuHtml(), { ...opts, focus: 0, lock: 0.2 });
 }
 
 // ---------- training dummy & gate ----------

@@ -50,3 +50,17 @@ function applyHeroPick(meta, hero, skin) {
   meta.equippedSkins[hero] = skin ? skin.id : 'base';
   return action;
 }
+// Hub radio dial: the game's own tracks, in the order "Trocar de estação" steps through them. Only tracks that
+// actually decoded count, so a build without pool.mp3 still cycles between the two that exist.
+const RADIO_STATIONS = Object.freeze([
+  { key: 'radio', name: 'El Solitario' },
+  { key: 'combate', name: 'Mi Nombre Es Jorge' },
+  { key: 'pool', name: 'Bum Bum na Água' },
+]);
+function radioStationName(key) { return (RADIO_STATIONS.find((s) => s.key === key) || RADIO_STATIONS[0]).name; }
+function nextRadioStation(current, loaded) {
+  const avail = RADIO_STATIONS.filter((s) => loaded.includes(s.key));
+  if (!avail.length) return null;
+  const i = avail.findIndex((s) => s.key === current);
+  return avail[(i + 1) % avail.length];
+}

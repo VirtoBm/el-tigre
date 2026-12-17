@@ -22,7 +22,7 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 // Bus layout: sfx (panned, pitch-varied) + reverb send, music (duck + low-pass for menus), all into a compressor.
 const AudioSys = {
   ctx: null, last: {}, mood: 'hub', nextMood: 'hub', bpm: 92, _dest: null, _pitch: 1,
-  tracks: {}, combatOn: false, cur: null, recent: [], jumpAt: 0, radioOn: true, radio: null, radioLevel: 0,
+  tracks: {}, combatOn: false, cur: null, recent: [], jumpAt: 0, radioOn: true, radio: null, radioLevel: 0, radioStation: 'radio',
   get muted() { return settings.muted; },
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -67,9 +67,9 @@ const AudioSys = {
     this.applyVolumes();
   },
   // ---- old battery radio: band-limited, boxy, soft-clipped, hissy, with wow & flutter ----
+  // The filter chain is built once; the station (which embedded track plays through it) can be swapped.
   buildRadio() {
     const c = this.ctx, r = this.radio = {};
-    const src = c.createBufferSource(); src.buffer = this.tracks.radio; src.loop = true;
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 460; hp.Q.value = 0.9;
     const lp = r.lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000; lp.Q.value = 1.1;
     const box = c.createBiquadFilter(); box.type = 'peaking'; box.frequency.value = 1500; box.Q.value = 1.3; box.gain.value = 8;
@@ -77,13 +77,9 @@ const AudioSys = {
     const shaper = c.createWaveShaper(), curve = new Float32Array(1024);
     for (let i = 0; i < curve.length; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 3.2) * 0.9; }
     shaper.curve = curve; shaper.oversample = '2x';
-    const drive = c.createGain(); drive.gain.value = 1.5;
+    const drive = r.input = c.createGain(); drive.gain.value = 1.5;
     this.radioBus = c.createGain();
-    src.connect(drive); drive.connect(hp); hp.connect(box); box.connect(nasal); nasal.connect(shaper); shaper.connect(lp); lp.connect(this.radioBus);
-    // tape-like pitch wobble + a slow battery sag
-    for (const [f, cents] of [[0.9, 7], [0.13, 14], [6.5, 2.5]]) {
-      const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = cents; o.connect(g); g.connect(src.detune); o.start();
-    }
+    drive.connect(hp); hp.connect(box); box.connect(nasal); nasal.connect(shaper); shaper.connect(lp); lp.connect(this.radioBus);
     // constant hiss
     const hiss = c.createBufferSource(); hiss.buffer = this.noiseBuf; hiss.loop = true;
     const hf = c.createBiquadFilter(); hf.type = 'bandpass'; hf.frequency.value = 3200; hf.Q.value = 0.4;
@@ -91,8 +87,32 @@ const AudioSys = {
     r.an = c.createAnalyser(); r.an.fftSize = 256; lp.connect(r.an); r.buf = new Uint8Array(r.an.fftSize);
     r.g = c.createGain(); r.g.gain.value = 0; r.pan = c.createStereoPanner ? c.createStereoPanner() : null;
     this.radioBus.connect(r.g); if (r.pan) { r.g.connect(r.pan); r.pan.connect(this.musDuck); } else r.g.connect(this.musDuck);
-    src.start(0, Math.random() * 40); hiss.start();
-    r.src = src; r.crackleT = 0;
+    hiss.start();
+    r.crackleT = 0;
+    if (!this.tracks[this.radioStation]) this.radioStation = 'radio';
+    this.radioPlay(this.radioStation);
+  },
+  // Puts a track on the air through the radio's filter chain (looping, from a random point, with tape wobble).
+  radioPlay(key) {
+    const c = this.ctx, r = this.radio, buf = this.tracks[key]; if (!r || !buf) return;
+    if (r.src) { try { r.src.stop(); } catch (e) { /* already stopped */ } for (const o of r.wobble) { try { o.stop(); } catch (e) { /* ignore */ } } }
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    src.connect(r.input);
+    // tape-like pitch wobble + a slow battery sag
+    r.wobble = [];
+    for (const [f, cents] of [[0.9, 7], [0.13, 14], [6.5, 2.5]]) {
+      const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = cents; o.connect(g); g.connect(src.detune); o.start(); r.wobble.push(o);
+    }
+    src.start(0, Math.random() * Math.max(1, buf.duration - 20));
+    r.src = src; this.radioStation = key;
+  },
+  // "Trocar de estação": steps the dial to the next embedded track, with a burst of static in between.
+  radioTune() {
+    const next = nextRadioStation(this.radioStation, Object.keys(this.tracks));
+    if (!next) return null;
+    if (this.ctx) { this.noise(0.08, 0.35, 1800, 'bandpass', 1.2, 0, null); this.tone(1400, 0.04, 'square', 0.04); }
+    if (this.radio) this.radioPlay(next.key); else this.radioStation = next.key;
+    return next;
   },
   radioToggle() {
     this.radioOn = !this.radioOn;
