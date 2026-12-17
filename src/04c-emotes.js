@@ -9,7 +9,11 @@ const EMOTE_UI = {
   jorgito: ['🐯', 'Virar tigre'], crazyleleo: ['🐝', 'Voo de abelhinha'], japa: ['💞', 'Abraço da ruivinha'], matheusinho: ['💨', 'Vape'],
   vitao: ['🍺', 'Kaiser até cair'], bruno: ['🪘', 'Samba de pandeiro'], thiagao: ['🎸', 'Solo de guitarra elétrica'], ber: ['🎣', 'Pescaria'],
   luigi: ['💋', 'Fugindo das mulheres'], shadowpedro: ['🏴', 'Flag de IT'], matheus: ['✨', 'Lustrar a careca'],
+  // Skin emotes (key `hero_skin`): worn with that look, they replace the hero's own emote everywhere (B key, lobby, net).
+  vitao_banana: ['🍽️', 'Garçom amigo'],
 };
+// Which script a hero plays: the skin's own one when the look has it, else the hero's.
+function emoteKey(hero, skin = 'base') { const k = `${hero}_${skin}`; return skin && skin !== 'base' && EMOTES[k] ? k : hero; }
 
 // ---------- helpers ----------
 function emoteMat(E, o) { const m = new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, side: THREE.DoubleSide }, o)); E.mats.push(m); return m; }
@@ -200,6 +204,34 @@ function buildAdmirer(L) {
   return rig;
 }
 
+// The friendly waiter of Vitão's banana skin: white shirt under a black vest, bow tie, towel on the arm, a plate
+// of gnocchi held high on the open hand.
+function buildGarcom() {
+  const rig = buildKid({ skin: '#e8b98f', shirt: '#1b1b1f', tee: '#f8f9fa', stripe: '#1b1b1f', shorts: '#1b1b1f', pants: '#1b1b1f', socks: '#1b1b1f', shoes: '#111', sole: '#2b2b2b', hair: '#2b1d15', mustache: '#2b1d15', thinMustache: true, slickBack: true, slickShort: true, slim: true });
+  kidPart('box', '#c1121f', 0.11, 0.05, 0.03, 0, 1.05, 0.25, rig.body); kidPart('sph', '#c1121f', 0.025, 0.03, 0.03, 0, 1.05, 0.26, rig.body); // bow tie
+  kidPart('box', '#f8f9fa', 0.05, 0.24, 0.14, 0.09, -0.2, 0.02, rig.arms[0]); // towel over the forearm
+  return rig;
+}
+function buildPlate() {
+  const g = new THREE.Group();
+  const plate = part('cyl', '#f8f9fa', 0.3, 0.025, 0.3, 0, 0, 0, g); plate.material = M('#f8f9fa', { roughness: 0.35 });
+  part('cyl', '#dde3ea', 0.19, 0.012, 0.19, 0, 0.018, 0, g).castShadow = false;
+  for (let i = 0; i < 7; i++) { const a = i * TAU / 7, r = i ? 0.1 : 0; part('sph', '#f1dcb0', 0.055, 0.04, 0.045, Math.cos(a) * r, 0.045, Math.sin(a) * r, g); } // gnocchi
+  for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.5; part('sph', '#c1121f', 0.045, 0.02, 0.04, Math.cos(a) * 0.08, 0.072, Math.sin(a) * 0.08, g).castShadow = false; } // sauce
+  part('box', '#2f9e44', 0.05, 0.012, 0.03, 0.02, 0.085, 0.01, g).castShadow = false; // a basil leaf
+  return g;
+}
+// The whispered line in a comic-style speech bubble (sprite, always facing the camera).
+const garcomBubbleTexture = canvasTexture(640, 360, (ctx, w, h) => {
+  ctx.fillStyle = '#fffdf7'; ctx.strokeStyle = '#1f1a2e'; ctx.lineWidth = 10;
+  roundedRect(ctx, 24, 24, w - 48, h - 120, 46); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(150, h - 100); ctx.lineTo(90, h - 20); ctx.lineTo(230, h - 98); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(146, h - 96); ctx.lineTo(90, h - 20); ctx.lineTo(236, h - 96); ctx.stroke();
+  ctx.fillStyle = '#fffdf7'; ctx.fillRect(150, h - 104, 82, 16);
+  ctx.fillStyle = '#1f1a2e'; ctx.font = '900 46px Nunito, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ['Você vai gostar mais', 'da banana do que', 'do nhoque'].forEach((line, i) => ctx.fillText(line, w / 2, 72 + i * 58));
+});
+
 // ---------- the scripts ----------
 const EMOTES = {
   // Jorgito: crouches, vanishes in orange smoke and a tiger prowls in his place, roars, then he is back.
@@ -315,6 +347,58 @@ const EMOTES = {
       if (E.lying && Math.random() < dt * 4) emoteNote(E, pick(['★', 'z', '✦']), who.pos.x + rand(-0.4, 0.4), who.root.position.y + 0.9, who.pos.z + rand(-0.4, 0.4), pick(['#ffd166', '#ffffff', '#9be7ff']), 0.42);
       if (k > 0.12 && k < 0.44 && Math.random() < dt * 6) particle(who.pos.x + f.x * 0.3 + rand(-0.1, 0.1), who.root.position.y + 1.6, who.pos.z + f.z * 0.3, 0, rand(0.5, 1.2), 0, '#fff3b0', 0.07, 0.4, -1);
       once(E, 'up', k, 0.92, () => emoteSfx(who, 'hop'));
+      tickNotes(E, dt);
+    },
+  },
+  // Vitão in the banana suit: a waiter walks up with a plate of gnocchi, leans in and whispers the line in a
+  // speech bubble; Vitão's eyes turn into hearts, he hugs himself and bounces while the waiter bows and leaves.
+  vitao_banana: {
+    dur: 5.6,
+    start(E, who) {
+      const G = buildGarcom(); G.root.visible = false; E.props.garcom = G; emoteAdd(E, G.root);
+      const plate = buildPlate(); plate.position.set(0, 0.02, 0.06); plate.rotation.set(0, 0, 0); G.hand2.add(plate); E.props.plate = plate;
+      const bubble = emoteSprite(E, garcomBubbleTexture, '#ffffff', 1); bubble.scale.set(0, 0, 1); bubble.material.depthTest = false; bubble.renderOrder = 30; E.props.bubble = bubble; emoteAdd(E, bubble);
+      const hearts = new THREE.Sprite(heartEyesMaterial); hearts.scale.set(0, 0, 1); hearts.position.set(0, -0.02, 0.44); hearts.renderOrder = 31; E.props.hearts = hearts; emoteAdd(E, hearts, who.rig.head);
+      E.hideWeapon = true;
+    },
+    pose(rig, k, t) {
+      const listen = easeInOut(win(k, 0.26, 0.36)) * (1 - win(k, 0.46, 0.52)), love = easeOut(win(k, 0.46, 0.54)) * (1 - easeInOut(win(k, 0.9, 1)));
+      // listening: head tilts to the waiter (he stands on the hero's right), hands folded in front
+      rig.head.rotation.z = -0.3 * listen + Math.sin(t * 5) * 0.12 * love; rig.head.rotation.y = -0.35 * listen; rig.head.rotation.x = -0.18 * love;
+      rig.arms[0].rotation.set(-0.9 * listen - 2.3 * love, 0, 0.5 * listen - 1.0 * love); rig.arms[1].rotation.set(-0.9 * listen - 2.3 * love, 0, -0.5 * listen + 1.0 * love);
+      rig.body.rotation.z = Math.sin(t * 5) * 0.1 * love; rig.body.rotation.x = -0.08 * love;
+      rig.body.position.y = Math.abs(Math.sin(t * 10)) * 0.08 * love;
+      rig.legs[0].rotation.x = -0.15 * love; rig.legs[1].rotation.x = 0.15 * love;
+    },
+    tick(E, who, k, dt) {
+      const G = E.props.garcom, f = emoteFwd(who), t = E.t, y = who.root.position.y, s = heroScale(who.hero);
+      // the waiter comes in from the hero's right, stops beside him a little ahead, leaves the same way
+      const walk = easeOut(win(k, 0.02, 0.26)), leave = easeInOut(win(k, 0.84, 0.98));
+      const d = lerp(3.8, 1.05, walk) + 3.2 * leave, ahead = 0.3;
+      G.root.position.set(who.pos.x + f.sx * d + f.x * ahead, y, who.pos.z + f.sz * d + f.z * ahead);
+      G.root.visible = k > 0.02 && k < 0.985;
+      resetRigPose(G);
+      const toHero = Math.atan2(who.pos.x - G.root.position.x, who.pos.z - G.root.position.z);
+      if (walk < 1) { G.root.rotation.y = toHero; animKid(G, 0.8, t * 13); G.arms[0].rotation.set(0.3, 0, -0.1); }
+      else if (leave === 0) {
+        G.root.rotation.y = toHero;
+        const lean = easeInOut(win(k, 0.26, 0.34)) * (1 - win(k, 0.76, 0.82)), bow = easeInOut(win(k, 0.78, 0.84)) * (1 - easeInOut(win(k, 0.86, 0.9)));
+        G.body.rotation.x = 0.28 * lean + 0.6 * bow; G.head.rotation.x = -0.15 * lean + 0.2 * bow; G.head.rotation.y = 0.2 * lean;
+        G.arms[0].rotation.set(0.3 - 0.5 * bow, 0, -0.1); // towel arm folded behind
+      } else { G.root.rotation.y = toHero + Math.PI; animKid(G, 0.8, t * 13); G.arms[0].rotation.set(0.3, 0, -0.1); }
+      G.arms[1].rotation.set(-2.1, 0, -0.35); // the plate rides high on the open palm the whole time
+      E.props.plate.rotation.x = 2.1; // keeps the plate level while the arm points up
+      // the bubble pops up above the waiter, leaning towards the hero's ear, and shrinks away when he is done talking
+      const B = E.props.bubble, pop = easeBack(win(k, 0.34, 0.42)) * (1 - easeInOut(win(k, 0.78, 0.84)));
+      B.position.set(G.root.position.x - f.sx * 0.9, y + 2.55 + Math.sin(t * 2) * 0.04, G.root.position.z - f.sz * 0.9); B.scale.set(2.9 * pop, 1.63 * pop, 1);
+      // heart eyes grow over the hero's eyes once the line lands
+      const H = E.props.hearts, love = easeBack(win(k, 0.46, 0.54)) * (1 - easeInOut(win(k, 0.92, 1)));
+      H.scale.set(0.46 * love / s, 0.36 * love / s, 1);
+      once(E, 'in', k, 0.02, () => emoteSfx(who, 'hop'));
+      once(E, 'psst', k, 0.36, () => emoteSfx(who, 'bubble'));
+      once(E, 'love', k, 0.47, () => { emoteSfx(who, 'heart'); emoteSfx(who, 'kiss'); burst(who.pos.x, y + 1.6 * s, who.pos.z, ['#ff4f91', '#ff7eb6', '#ffffff'], 14, 3, 0.16, 0.5); });
+      once(E, 'bow', k, 0.8, () => emoteSfx(who, 'pickup'));
+      if (k > 0.5 && k < 0.9 && Math.random() < dt * 5) emoteNote(E, '♥', who.pos.x + rand(-0.5, 0.5), y + 1.9 * s, who.pos.z + rand(-0.4, 0.4), pick(['#ff4f91', '#ff7eb6', '#ffffff']), 0.45);
       tickNotes(E, dt);
     },
   },
@@ -622,8 +706,10 @@ const _emoteV = new THREE.Vector3();
 
 // ---------- shared engine for the local hero and the remote avatars ----------
 function emoteBegin(who, hero) {
-  const script = EMOTES[hero]; if (!script || !who.rig) return null;
-  const E = { kind: hero, script, t: 0, dur: script.dur, objs: [], mats: [], props: {}, flags: {}, face: who.face, hop: 0, hideWeapon: false, hideRig: false };
+  // `hero` is a hero id (the worn skin may swap in its own script) or already a script key sent over the net.
+  const kind = hero.includes('_') ? hero : emoteKey(hero, who.skin);
+  const script = EMOTES[kind]; if (!script || !who.rig) return null;
+  const E = { kind, script, t: 0, dur: script.dur, objs: [], mats: [], props: {}, flags: {}, face: who.face, hop: 0, hideWeapon: false, hideRig: false };
   who.emote = E;
   script.start?.(E, who);
   return E;
@@ -661,7 +747,7 @@ function canEmote() {
   return !!EMOTES[p.hero];
 }
 function startEmote() {
-  const p = LOCAL_PLAYER, [icon, name] = EMOTE_UI[p.hero] || ['😄', 'Emote'];
+  const p = LOCAL_PLAYER, [icon, name] = EMOTE_UI[emoteKey(p.hero, p.skin)] || ['😄', 'Emote'];
   p.vel.set(0, 0, 0); p.autoMove = null; p.aimLock = 0; p.atkSlow = 0;
   const E = emoteBegin(p, p.hero); if (!E) return;
   E.hpRef = p.hp;
