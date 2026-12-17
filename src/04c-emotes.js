@@ -328,9 +328,15 @@ const EMOTES = {
     },
     pose(rig, k, t, E) {
       const puff = (a, b) => easeInOut(win(k, a, a + 0.08)) * (1 - easeInOut(win(k, b - 0.06, b)));
-      const drag = Math.max(puff(0.06, 0.34), puff(0.56, 0.82)), exhale = Math.max(win(k, 0.34, 0.4) * (1 - win(k, 0.52, 0.58)), win(k, 0.82, 0.88) * (1 - win(k, 0.96, 1)));
+      // the exhale eases in and out: a linear ramp here used to yank the head back in a quarter second and snap it
+      // forward again like a rubber band
+      const blow = (a, b) => easeInOut(win(k, a, a + 0.08)) * (1 - easeInOut(win(k, b - 0.08, b)));
+      const drag = Math.max(puff(0.06, 0.34), puff(0.56, 0.82)), exhale = Math.max(blow(0.34, 0.58), blow(0.82, 1));
       rig.arms[0].rotation.set(lerp(-0.9, -2.5, drag), 0, lerp(-0.2, 0.62, drag)); rig.arms[1].rotation.set(0.25, 0, 0.95);
-      rig.head.rotation.x = -0.12 * drag - 0.42 * exhale; rig.body.rotation.y = Math.sin(t * 1.6) * 0.07; rig.body.rotation.x = -0.06 * exhale;
+      // small nod toward the vape on the drag, a light chin-up from the neck (not the head's centre) on the exhale, so
+      // the head stays sitting on the shoulders instead of jutting forward
+      rig.head.rotation.x = 0.1 * drag - 0.08 * exhale; rig.neck.rotation.x = -0.14 * exhale;
+      rig.body.rotation.y = Math.sin(t * 1.6) * 0.07; rig.body.rotation.x = -0.03 * exhale;
       rig.body.scale.set(1 + 0.05 * drag, 1 + 0.03 * drag, 1 + 0.06 * drag);
       E.exhale = exhale; E.drag = drag;
     },
