@@ -27,6 +27,7 @@ function setPoolMode(on) {
   player.layer = on ? 'surface' : null; player.layerView = 0; player.air = 1;
   scene.background.set(on ? POOL_SKY : DRY_SKY); scene.fog.color.set(on ? POOL_SKY : DRY_SKY);
   $('underwater').style.opacity = 0; $('airWrap').classList.toggle('hidden', !on);
+  AudioSys.setDepth(0);
 }
 
 // ---------- textures ----------
@@ -207,7 +208,7 @@ function updatePoolPlayer(dt, locked) {
   pool.diveCd -= dt;
   if ((pressed.KeyF || gamepad.pressed[6] || gamepad.pressed[7]) && !locked && pool.diveCd <= 0 && game.state === 'play') toggleDive();
   p.layerView = approach(p.layerView, p.layer === 'deep' ? 1 : 0, dt / 0.34);
-  pool.view = p.layerView;
+  pool.view = p.layerView; AudioSys.setDepth(p.layerView);
   p.air = stepAir(p.air, p.layer === 'deep', dt);
   if (p.layer === 'deep' && p.air <= 0 && game.state === 'play') {
     pool.drownTick -= dt;
@@ -1008,7 +1009,7 @@ function beginPoolEnding() {
 function updatePoolEnding(dt) {
   game.endingT += dt;
   const p = player, en = pool.ending, t = game.endingT, girl = en.girl, gap = 0.98;
-  p.layerView = approach(p.layerView, 0, dt / 0.34); pool.view = p.layerView;
+  p.layerView = approach(p.layerView, 0, dt / 0.34); pool.view = p.layerView; AudioSys.setDepth(p.layerView);
   const confetti = () => withLayer('surface', () => particle(p.pos.x + rand(-8, 8), 7, p.pos.z + rand(-5, 5), rand(-1, 1), 0, rand(-1, 1), pick(['#ff70a6', '#ffd166', '#4cc9f0', '#06d6a0', '#c77dff']), 0.16, 2.2, -3, 1));
   if (Math.random() < 0.7) confetti();
   if (t < 1.4) {
