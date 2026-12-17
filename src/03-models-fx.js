@@ -1,6 +1,6 @@
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 // ================= models =================
-const SG = { sph: SPH(1, 12, 10), box: BOX(1, 1, 1), cyl: CYL(1, 1, 1, 10), cone: CONE(1, 1, 8), ico: ICO(1, 0), glasses: new THREE.TorusGeometry(0.105, 0.018, 6, 14) };
+const SG = { sph: SPH(1, 12, 10), box: BOX(1, 1, 1), cyl: CYL(1, 1, 1, 10), cone: CONE(1, 1, 8), ico: ICO(1, 0), glasses: new THREE.TorusGeometry(0.105, 0.018, 6, 14), arc: new THREE.TorusGeometry(1, 0.14, 6, 12, Math.PI) };
 for (const k in SG) SG[k].userData.shared = true;
 const racketHoop = new THREE.TorusGeometry(0.34, 0.045, 8, 24);
 racketHoop.userData.shared = true;
@@ -101,7 +101,7 @@ function part(geo, color, sx, sy, sz, x, y, z, parent) {
 // rounded edges, so heads, limbs and shoes stop looking faceted up close (hub, hero pick, Quest maquete) while
 // scenery and props keep the flat low-poly look. Tiny parts (eyes, highlights) stay on the light geometries, and
 // every geometry is shared, so a kid still costs the same draw calls after bakeRig merges each pivot.
-const KG = { sph: SPH(1, 18, 14), box: new RoundedBoxGeometry(1, 1, 1, 2, 0.16), cyl: CYL(1, 1, 1, 18), cone: CONE(1, 1, 12), ico: ICO(1, 1), glasses: new THREE.TorusGeometry(0.105, 0.018, 8, 24) };
+const KG = { sph: SPH(1, 18, 14), box: new RoundedBoxGeometry(1, 1, 1, 2, 0.16), cyl: CYL(1, 1, 1, 18), cone: CONE(1, 1, 12), ico: ICO(1, 1), glasses: new THREE.TorusGeometry(0.105, 0.018, 8, 24), arc: new THREE.TorusGeometry(1, 0.14, 8, 18, Math.PI) };
 for (const k in KG) KG[k].userData.shared = true;
 const MK = (color, extra) => M(color, Object.assign({ flatShading: false }, extra || {}));
 function kidPart(geo, color, sx, sy, sz, x, y, z, parent) {
@@ -205,7 +205,14 @@ function buildKid(o = {}) {
   const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0, leafCostume: false, ogre: false, bananaCostume: false, armFloaties: null }, o);
   // shirtless: the torso, shoulders and arms show skin and the shirt options (stripe, polo collar, tee) are skipped
   if (c.shirtless) { c.shirt = c.skin; c.stripe = c.skin; c.polo = false; c.tee = null; c.jersey = false; c.checkeredShirt = false; c.verticalStripes = null; c.rolledSleeves = false; }
-  const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
+  const M = MK;
+  // Smooth, rounded parts for every character (see kidPart). Hair and shoes get a little sheen (lower roughness)
+  // and the eyes a wet gloss; everything else stays matte like the rest of the game.
+  const hairMat = M(c.hair, { roughness: 0.62 }), shoeMat = M(c.shoes, { roughness: 0.58 }), eyeMat = M('#1b1b1b', { roughness: 0.3 });
+  const part = (geo, color, sx, sy, sz, x, y, z, parent) => kidPart(geo, color === c.hair ? hairMat : color === c.shoes ? shoeMat : color, sx, sy, sz, x, y, z, parent);
+  // A colour that stands out against hex (laces on shoes, seams on cloth).
+  const contrast = (hex) => luminance(hex) > 0.45 ? shade(hex, 0.72) : shade(hex, 1.9);
+  const plainShoes = !c.bananaCostume && !c.leafCostume && !c.ogre && !c.shadowSuit;
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const legs = [];
   // Pyjama stripes: thin bars standing around a cylinder/sphere of radii rx, rz at height y (banana costume).
@@ -227,6 +234,13 @@ function buildKid(o = {}) {
       part('box', '#d62828', 0.205, 0.06, 0.2, 0, -0.43, 0.12, piv);
     }
     part('box', c.shoes, 0.2, 0.12, 0.32, 0, -0.47, 0.05, piv);
+    if (plainShoes) {
+      // Sneaker details: a rounded toe cap, two laces across the tongue and a thin welt where the sole meets the upper.
+      part('sph', c.shoes, 0.1, 0.065, 0.1, 0, -0.44, 0.17, piv);
+      const lace = contrast(c.shoes);
+      for (const z of [0.07, 0.125]) part('box', lace, 0.12, 0.014, 0.022, 0, -0.408, z, piv).castShadow = false;
+      part('box', c.sole ? c.sole : shade(c.shoes, 0.8), 0.21, 0.02, 0.33, 0, -0.52, 0.05, piv).castShadow = false;
+    }
     if (c.bananaCostume) {
       // Pyjama trousers striped down the leg; soft slippers with a fluffy cuff and a puffy rounded toe.
       stripesAround(PJ_PURPLE, -0.22, 0.44, 0.102, 0.102, 6, piv);
@@ -254,7 +268,11 @@ function buildKid(o = {}) {
     legs.push(piv);
   }
   part('cyl', c.pants || c.shorts, (c.baggy ? 0.31 : 0.29) * c.wide, 0.22, (c.baggy ? 0.27 : 0.25) * c.wide, 0, 0.56, 0, body);
+  part('sph', c.pants || c.shorts, (c.baggy ? 0.31 : 0.29) * c.wide, 0.13, (c.baggy ? 0.27 : 0.25) * c.wide, 0, 0.47, 0, body); // rounded seat: the hips flow into the legs
   const torso = part('cyl', c.checkeredShirt ? checkeredShirtMaterial : c.shirt, 0.3 * c.wide * (c.slim ? 0.78 : 1), 0.42, 0.25 * c.wide * (c.slim ? 0.82 : 1), 0, 0.84, 0, body);
+  // Sloped shoulders (a flattened dome on the flat top of the torso) and a crew neckline where the neck meets the shirt.
+  part('sph', c.checkeredShirt ? checkeredShirtMaterial : c.shirt, 0.3 * c.wide * (c.slim ? 0.78 : 1), 0.085, 0.25 * c.wide * (c.slim ? 0.82 : 1), 0, 1.045, 0, body);
+  if (!c.shirtless && !c.polo && !c.tee && !c.leafCostume && !c.bananaCostume && !c.ogre) part('cyl', c.jersey ? c.stripe : shade(c.shirt, 0.72), 0.115, 0.035, 0.115, 0, 1.08, 0, body);
   if (c.bananaCostume) {
     // Striped pyjama trousers and top: bars around the hips and the torso, a purple waistband and collar band.
     stripesAround(PJ_PURPLE, 0.56, 0.22, 0.292 * c.wide, 0.252 * c.wide, 14, body);
@@ -312,6 +330,12 @@ function buildKid(o = {}) {
     part('sph', leaf ? LEAF_GREEN : c.shirt, 0.13, 0.13, 0.13, 0, 0, 0, piv);
     part('cyl', sleeve, c.shadowSuit || leaf || pj ? 0.075 : 0.065, 0.32, c.shadowSuit || leaf || pj ? 0.075 : 0.065, 0, -0.2, 0, piv);
     part('sph', glove, c.shadowSuit || leaf ? 0.095 : 0.085, c.shadowSuit || leaf ? 0.095 : 0.085, c.shadowSuit || leaf ? 0.095 : 0.085, 0, -0.38, 0, piv);
+    part('sph', glove, 0.035, 0.055, 0.04, -s * 0.07, -0.35, 0.045, piv).rotation.z = s * 0.4; // thumb on the inner side
+    if (!c.shirtless && !leaf && !pj && !c.shadowSuit && !c.rolledSleeves) {
+      // Short sleeve hanging from the shoulder, with a slightly darker hem.
+      part('cyl', c.checkeredShirt ? checkeredShirtMaterial : c.shirt, 0.085, 0.13, 0.085, 0, -0.07, 0, piv);
+      part('cyl', c.checkeredShirt ? '#5798c5' : shade(c.shirt, 0.8), 0.088, 0.025, 0.088, 0, -0.135, 0, piv);
+    }
     if (leaf) part('cyl', shade(LEAF_GREEN, 0.85), 0.1, 0.05, 0.1, 0, -0.31, 0, piv); // glove cuff
     if (pj) { stripesAround(PJ_PURPLE, -0.18, 0.28, 0.077, 0.077, 5, piv, 0, TAU, 0.022); part('cyl', PJ_PURPLE, 0.088, 0.06, 0.088, 0, -0.31, 0, piv); } // long striped sleeve, purple cuff
     if (c.shadowSuit) {
@@ -432,10 +456,28 @@ function buildKid(o = {}) {
     for (let i = 0; i < 3; i++) part('sph', i === 0 ? '#a855f7' : '#2b1b10', 0.44 - i * 0.09, 0.035, 0.42 - i * 0.08, 0, 0.38 + i * 0.025, -0.04, head);
   }
   for (const s of [-1, 1]) {
-    part('sph', '#1b1b1b', c.roundEyes ? 0.075 : 0.06, c.narrowEyes ? 0.045 : c.roundEyes ? 0.075 : 0.095, 0.04, s * 0.14, -0.02, 0.37, head);
+    // Eye: a white behind a glossy dark pupil (the pupil keeps the old outline so each hero's look stays).
+    part('sph', '#f8f6f2', c.roundEyes ? 0.09 : 0.075, c.narrowEyes ? 0.042 : c.roundEyes ? 0.09 : 0.11, 0.028, s * 0.14, -0.02, 0.352, head).castShadow = false;
+    part('sph', eyeMat, c.roundEyes ? 0.062 : 0.05, c.narrowEyes ? 0.034 : c.roundEyes ? 0.062 : 0.08, 0.04, s * 0.14, -0.02, 0.37, head);
     part('sph', '#ffffff', 0.022, 0.022, 0.02, s * 0.14 + 0.02, 0.02, 0.4, head);
     if (!c.ogre) part('sph', c.skin, 0.08, 0.1, 0.06, s * 0.41, 0, 0, head);
     part('sph', c.ogre ? shade(c.skin, 0.8) : '#e76f51', 0.06, 0.035, 0.02, s * 0.23, -0.13, 0.34, head);
+  }
+  if (!c.ogre) {
+    // Eyebrows (hair colour, or the beard's on a shaved head), a small nose and a smile: the faces stop being two
+    // dots on a ball. Narrow eyes get a frown (inner ends down); the others a relaxed, lifted brow.
+    const browColor = c.bald && c.beard ? c.beard : c.hair === c.skin ? shade(c.skin, 0.6) : c.hair;
+    const browY = c.swimGoggles ? 0.185 : 0.115;
+    for (const s of [-1, 1]) {
+      const brow = part('box', browColor, 0.125, 0.028, 0.03, s * 0.15, browY, 0.37, head);
+      brow.rotation.set(-0.3, 0, s * (c.narrowEyes ? 0.38 : 0.1)); brow.castShadow = false;
+    }
+    if (!c.swimGoggles) part('sph', shade(c.skin, 1.05), 0.045, 0.04, 0.045, 0, -0.095, 0.405, head).castShadow = false;
+    const mouthHidden = c.fullBeard || (c.beard && !c.sparseChinBeard && !c.stubbleGoatee && !c.smallGoatee && !c.fullBeard);
+    if (!mouthHidden) {
+      const smile = part('arc', shade(c.skin, 0.42), 0.065, 0.04, 0.02, 0, c.thickMustache ? -0.215 : -0.19, 0.375, head);
+      smile.rotation.set(0.25, 0, Math.PI); smile.castShadow = false;
+    }
   }
   if (c.glasses || c.glassesRect || c.swimGoggles) {
     const frames = M('#302b32');

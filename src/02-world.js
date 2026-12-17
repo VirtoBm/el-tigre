@@ -21,6 +21,7 @@ const SPH = (r, w = 10, h = 8) => new THREE.SphereGeometry(r, w, h);
 const ICO = (r, d = 0) => new THREE.IcosahedronGeometry(r, d);
 const CONE = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);
 function shade(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); return '#' + c.getHexString(); }
+function luminance(hex) { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
 
 const world = { group: null, colliders: [], fadeables: [], animated: [], reserved: [], breakables: [], grid: null };
 const fxRoot = new THREE.Group(); scene.add(fxRoot);
