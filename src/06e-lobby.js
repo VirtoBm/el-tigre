@@ -96,7 +96,7 @@ function lobbyMakeMember(r, key, slot) {
   const disc = new THREE.Mesh(circGeo, holoMat(me ? '#ffd166' : '#4cc9f0', me ? 0.35 : 0.16)); disc.userData.ownMat = true; disc.scale.setScalar(0.85); disc.position.set(slot.x, slot.y + 0.05, slot.z); lobby.group.add(disc);
   const label = makeLabel('', LOBBY_POS.x + slot.x, slot.y + 2.45 * heroScale(r.hero), LOBBY_POS.z + slot.z);
   label.el.className = 'wl lb-tag' + (me ? ' me' : '');
-  return { id: r.id, key, rig, wMesh, disc, label, hero: r.hero, weapon: lobbyWeapon(r), me, slot, x: slot.x, z: slot.z, seed: Math.random() * 7, em: null, emT: 0, emn: 0, nextIdle: lobby.t + rand(4, 12), tag: '' };
+  return { id: r.id, key, rig, wMesh, disc, label, hero: r.hero, skin: r.skin || 'base', weapon: lobbyWeapon(r), me, slot, x: slot.x, z: slot.z, seed: Math.random() * 7, em: null, emT: 0, emn: 0, nextIdle: lobby.t + rand(4, 12), tag: '' };
 }
 function lobbyRemoveMember(m) {
   if (!lobby.group) return;
@@ -143,7 +143,7 @@ function lobbyPlayEmote(m, kind) {
   m.em = kind; m.emT = 0; m.nextIdle = lobby.t + rand(8, 18);
   // The hero's signature emote runs the in-game script on the stage figure (props sit in world space).
   if (kind === 'hero') {
-    m.who ||= { rig: m.rig, root: m.rig.root, wMesh: m.wMesh, hero: m.hero, pos: new THREE.Vector3(), face: m.slot.face, alive: true, emote: null };
+    m.who ||= { rig: m.rig, root: m.rig.root, wMesh: m.wMesh, hero: m.hero, skin: m.skin, pos: new THREE.Vector3(), face: m.slot.face, alive: true, emote: null };
     m.who.pos.set(LOBBY_POS.x + m.x, 0, LOBBY_POS.z + m.z); m.who.face = m.slot.face;
     if (!emoteBegin(m.who, m.hero)) m.em = null;
   }

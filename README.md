@@ -93,7 +93,7 @@ Cada herói tem um **emote** só dele (**B** no teclado, **direcional para baixo
 | Bruno | **samba** com um pandeiro na mão, com uma volta completa no meio |
 | Thiagão | **guitarra** no peito: power chords, headbang, moinho e um pulo no final |
 | Ber | lança a **vara de pescar** numa poça, a boia afunda e ele puxa um peixe que se debate |
-| Luigi | uma **mesa de DJ** com toca-discos e caixas de som aparece, ele põe o fone e disca o som |
+| Luigi | um grupo de **mulheres diferentes** aparece atrás dele, ele sai correndo pra fora da tela com elas na cola, volta correndo pelo outro lado, se agacha enquanto elas passam direto e enxuga a testa |
 | Shadow Pedro | invade um terminal holográfico, ganha root e levanta a **flag de IT** capturada |
 | Matheus | lustra a **careca** com um pano até ela brilhar e faz pose |
 

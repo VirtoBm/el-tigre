@@ -8,7 +8,7 @@
 const EMOTE_UI = {
   jorgito: ['🐯', 'Virar tigre'], crazyleleo: ['🐝', 'Voo de abelhinha'], japa: ['💞', 'Abraço da ruivinha'], matheusinho: ['💨', 'Vape'],
   vitao: ['🍺', 'Kaiser até cair'], bruno: ['🪘', 'Samba de pandeiro'], thiagao: ['🎸', 'Solo de guitarra elétrica'], ber: ['🎣', 'Pescaria'],
-  luigi: ['🎧', 'Mesa de DJ'], shadowpedro: ['🏴', 'Flag de IT'], matheus: ['✨', 'Lustrar a careca'],
+  luigi: ['💋', 'Fugindo das mulheres'], shadowpedro: ['🏴', 'Flag de IT'], matheus: ['✨', 'Lustrar a careca'],
 };
 
 // ---------- helpers ----------
@@ -140,45 +140,6 @@ function buildPandeiro() {
   }
   return g;
 }
-function buildDjTable() {
-  const g = new THREE.Group();
-  part('box', '#2b2f35', 1.7, 0.08, 0.7, 0, 0.92, 0, g);
-  part('box', '#ffd166', 1.7, 0.03, 0.72, 0, 0.87, 0, g);
-  for (const [x, z] of [[-0.75, -0.25], [0.75, -0.25], [-0.75, 0.25], [0.75, 0.25]]) part('cyl', '#3a3f46', 0.035, 0.88, 0.035, x, 0.44, z, g);
-  const decks = [];
-  for (const s of [-1, 1]) {
-    part('cyl', '#1b1e23', 0.3, 0.05, 0.3, s * 0.5, 0.975, 0.06, g);
-    // the record and its label spin together
-    const deck = new THREE.Group(); deck.position.set(s * 0.5, 1.01, 0.06); g.add(deck); decks.push(deck);
-    part('cyl', '#0f1115', 0.26, 0.02, 0.26, 0, 0, 0, deck);
-    part('cyl', s < 0 ? '#e63946' : '#4cc9f0', 0.085, 0.022, 0.085, 0, 0.004, 0, deck);
-    part('box', '#f8f9fa', 0.03, 0.03, 0.2, 0, 0.004, 0.17, deck).castShadow = false;
-    const arm = part('box', '#adb5bd', 0.03, 0.03, 0.3, s * 0.78, 1.02, -0.05, g); arm.rotation.y = -s * 0.5;
-  }
-  part('box', '#3a3f46', 0.4, 0.06, 0.44, 0, 0.99, 0.08, g);
-  [['#e63946', -0.12, -0.05], ['#ffd166', 0, -0.05], ['#06d6a0', 0.12, -0.05], ['#f8f9fa', -0.08, 0.14], ['#f8f9fa', 0.08, 0.14]].forEach(([c, x, z]) => part('cyl', c, 0.03, 0.05, 0.03, x, 1.04, 0.08 + z, g));
-  for (const x of [-0.08, 0.08]) part('box', '#dee2e6', 0.025, 0.02, 0.16, x, 1.03, 0.22, g);
-  const laptop = part('box', '#495057', 0.44, 0.025, 0.3, 0, 0.975, -0.22, g);
-  const screen = part('box', '#495057', 0.44, 0.3, 0.02, 0, 1.13, -0.36, g); screen.rotation.x = -0.25;
-  const face = part('box', M('#4cc9f0', { emissive: '#4cc9f0', emissiveIntensity: 0.9 }), 0.38, 0.24, 0.005, 0, 1.13, -0.35, g); face.rotation.x = -0.25; face.castShadow = false;
-  const speakers = [];
-  for (const s of [-1, 1]) {
-    const sp = new THREE.Group(); sp.position.set(s * 1.35, 0, 0.1); g.add(sp); speakers.push(sp);
-    part('box', '#1b1e23', 0.55, 0.95, 0.5, 0, 0.475, 0, sp);
-    for (const [y, r] of [[0.3, 0.19], [0.72, 0.11]]) {
-      part('cyl', '#3a3f46', r + 0.03, 0.02, r + 0.03, 0, y, -0.25, sp).rotation.x = Math.PI / 2;
-      part('cyl', '#0f1115', r, 0.03, r, 0, y, -0.26, sp).rotation.x = Math.PI / 2;
-    }
-  }
-  bakeRig(g);
-  return { root: g, decks, speakers, face, laptop };
-}
-function buildHeadphones() {
-  const g = new THREE.Group();
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.045, 8, 20, Math.PI), M('#1b1e23')); band.castShadow = false; g.add(band);
-  for (const s of [-1, 1]) { const cup = part('cyl', '#e63946', 0.16, 0.1, 0.16, s * 0.47, 0, 0, g); cup.rotation.z = Math.PI / 2; part('cyl', '#1b1e23', 0.12, 0.04, 0.12, s * 0.53, 0, 0, g).rotation.z = Math.PI / 2; }
-  return g;
-}
 function buildFish() {
   const g = new THREE.Group();
   part('sph', '#f4a261', 0.13, 0.17, 0.32, 0, 0, 0, g);
@@ -214,6 +175,28 @@ function buildKaiserCan() { const g = weaponMesh('lata'); return g; }
 function buildRuivinha() {
   const rig = buildKid({ skin: '#f7d9c4', shirt: '#ff7eb6', stripe: '#ff4f91', shorts: '#f8f9fa', socks: '#f8f9fa', shoes: '#f8f9fa', sole: '#ffb3d1', hair: '#c8451c', longMessyHair: true, roundEyes: true, slim: true, wide: 0.9 });
   rig.root.scale.setScalar(0.76);
+  return rig;
+}
+
+// Luigi's admirers: five different women built on the hero rig with their own hair, outfits and colours.
+const LUIGI_FANS = [
+  { skin: '#f2d5bf', hair: '#f2c14e', hairStyle: 'long', top: '#ff4f91', skirt: '#ff4f91', shoes: '#f8f9fa', size: 0.98 },
+  { skin: '#8d5524', hair: '#1b1b1b', hairStyle: 'curls', top: '#ffd166', skirt: '#1d3fbb', pants: true, shoes: '#ffd166', size: 1.02 },
+  { skin: '#c68642', hair: '#3a2416', hairStyle: 'ponytail', top: '#06d6a0', skirt: '#f8f9fa', shoes: '#06d6a0', size: 0.94 },
+  { skin: '#e0ac69', hair: '#c8451c', hairStyle: 'bob', top: '#7b2cbf', skirt: '#7b2cbf', shoes: '#1b1b1b', size: 1.0 },
+  { skin: '#f7d9c4', hair: '#4a4a4a', hairStyle: 'bun', top: '#4cc9f0', skirt: '#2b2d42', pants: true, shoes: '#f8f9fa', size: 0.96 },
+];
+function buildAdmirer(L) {
+  const rig = buildKid({ skin: L.skin, shirt: L.top, stripe: L.top, shorts: L.skirt, pants: L.pants ? L.skirt : null, socks: L.pants ? L.skirt : L.skin, shoes: L.shoes, sole: '#f8f9fa', hair: L.hair, longMessyHair: L.hairStyle === 'long', shortHair: L.hairStyle !== 'long', roundEyes: true, slim: true, wide: 0.9 });
+  const head = rig.head, body = rig.body, hair = new THREE.Group(); head.add(hair); rig.hair = hair;
+  if (!L.pants) kidPart('cone', L.skirt, 0.4, 0.34, 0.36, 0, 0.5, 0, body); // a flared skirt over the shorts
+  if (L.hairStyle === 'ponytail') { kidPart('sph', L.hair, 0.13, 0.13, 0.13, 0, 0.26, -0.4, hair); const tail = kidPart('sph', L.hair, 0.1, 0.32, 0.1, 0, -0.02, -0.46, hair); tail.rotation.x = 0.25; kidPart('cyl', '#ff4f91', 0.07, 0.05, 0.07, 0, 0.2, -0.42, hair).rotation.x = Math.PI / 2; }
+  if (L.hairStyle === 'bun') { kidPart('sph', L.hair, 0.19, 0.17, 0.19, 0, 0.48, -0.14, hair); kidPart('cyl', '#ffd166', 0.12, 0.03, 0.12, 0, 0.44, -0.14, hair); }
+  if (L.hairStyle === 'curls') { for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, r = 0.36 + (i % 2) * 0.05; kidPart('sph', L.hair, 0.15, 0.15, 0.15, Math.cos(a) * r, 0.25 + Math.sin(a * 3) * 0.06, Math.sin(a) * r * 0.9 - 0.04, hair); } kidPart('sph', L.hair, 0.42, 0.3, 0.42, 0, 0.26, -0.03, hair); }
+  if (L.hairStyle === 'bob') { for (const s of [-1, 1]) kidPart('sph', L.hair, 0.15, 0.3, 0.26, s * 0.36, -0.08, -0.06, hair); kidPart('sph', L.hair, 0.4, 0.22, 0.22, 0, -0.04, -0.26, hair); const fringe = kidPart('sph', L.hair, 0.34, 0.09, 0.14, 0, 0.26, 0.3, hair); fringe.rotation.x = 0.2; }
+  kidPart('sph', '#d62839', 0.07, 0.035, 0.03, 0, -0.19, 0.38, head); // lipstick
+  for (const s of [-1, 1]) { kidPart('box', '#1b1b1b', 0.1, 0.018, 0.02, s * 0.15, 0.07, 0.395, head).rotation.z = -s * 0.25; kidPart('sph', '#ffd166', 0.03, 0.045, 0.03, s * 0.43, -0.1, 0.02, head); } // lashes, earrings
+  rig.size = L.size;
   return rig;
 }
 
@@ -473,36 +456,71 @@ const EMOTES = {
       if (k > 0.86 && Math.random() < dt * 6) particle(P.fish.position.x, P.fish.position.y, P.fish.position.z, rand(-0.5, 0.5), 0, rand(-0.5, 0.5), '#9be7ff', 0.05, 0.5);
     },
   },
-  // Luigi: a DJ table rolls in, headphones on, scratching both decks while the speakers pump out notes.
+  // Luigi: a crowd of admirers appears behind him, he bolts off screen with them on his heels, the whole
+  // chase comes running back the other way, he skids to a stop and ducks while they pass by, then catches his breath.
   luigi: {
-    dur: 4.8,
+    dur: 7.2,
     start(E, who) {
-      const T = buildDjTable(); E.props.table = T; emoteAdd(E, T.root); T.root.scale.setScalar(0.01);
-      const hp = buildHeadphones(); hp.position.set(0, 0.06, 0); hp.scale.setScalar(0.01); E.props.hp = hp; emoteAdd(E, hp, who.rig.head); E.hideWeapon = true;
+      const twin = buildKid(heroLook(who.hero || 'luigi', who.skin || 'base')); twin.root.scale.setScalar(heroScale(who.hero || 'luigi')); twin.root.visible = false;
+      E.props.twin = twin; emoteAdd(E, twin.root); E.hideWeapon = true;
+      E.props.fans = LUIGI_FANS.map((look, i) => { const fan = buildAdmirer(look); fan.root.visible = false; fan.i = i; emoteAdd(E, fan.root); return fan; });
     },
     pose(rig, k, t, E) {
-      const on = easeOut(win(k, 0.04, 0.16)), up = win(k, 0.56, 0.6) * (1 - win(k, 0.72, 0.76)), beat = t * 8;
-      const s = Math.sin(beat), s2 = Math.sin(beat * 0.5);
-      rig.arms[0].rotation.set(lerp(-0.2, -1.2 + s * 0.22, on), 0, lerp(0, -0.35 + s2 * 0.1, on));
-      rig.arms[1].rotation.set(lerp(0, -1.1 - s * 0.22, on), 0, lerp(0, 0.4 - s2 * 0.1, on));
-      if (up > 0) rig.arms[1].rotation.set(lerp(-1.1, -2.9, up), 0, lerp(0.4, 0.2, up));
-      rig.head.rotation.x = (0.15 + Math.sin(beat) * 0.14) * on; rig.head.rotation.z = Math.sin(beat * 0.5) * 0.08 * on;
-      rig.body.position.y = Math.abs(Math.sin(beat)) * 0.06 * on; rig.body.rotation.z = Math.sin(beat * 0.5) * 0.05 * on;
-      rig.legs[0].rotation.x = 0.1 * on; rig.legs[1].rotation.x = -0.1 * on;
-      E.beatK = Math.abs(s);
+      // 0-0.08: hears them coming, looks over his shoulder, jaw drops; 0.64-0.78: back home, crouched behind nothing, hoping not to be seen;
+      // 0.78-1: stands up, wipes the brow and pants.
+      const look = easeOut(win(k, 0, 0.05)), duck = easeOut(win(k, 0.64, 0.68)) * (1 - win(k, 0.78, 0.84)), up = win(k, 0.78, 0.84), pant = Math.sin(t * 9);
+      rig.head.rotation.y = -1.1 * look * (1 - duck) + 0.9 * duck; rig.body.rotation.y = -0.4 * look * (1 - duck);
+      rig.arms[0].rotation.set(-1.9 * look, 0, -0.9 * look); rig.arms[1].rotation.set(-1.9 * look, 0, 0.9 * look);
+      if (duck > 0) {
+        rig.body.position.y = -0.42 * duck; rig.body.rotation.x = 0.45 * duck; rig.legs[0].rotation.x = -1.3 * duck; rig.legs[1].rotation.x = -1.3 * duck;
+        rig.arms[0].rotation.set(-2.6 * duck, 0, -0.35 * duck); rig.arms[1].rotation.set(-2.6 * duck, 0, 0.35 * duck); rig.head.rotation.x = -0.3 * duck;
+      }
+      if (up > 0) {
+        rig.body.rotation.x = 0.18 * up + pant * 0.03 * up; rig.body.position.y = -0.05 * up; rig.body.scale.set(1, 1 + pant * 0.02 * up, 1 + pant * 0.04 * up);
+        const wipe = win(k, 0.86, 0.9) * (1 - win(k, 0.95, 0.99));
+        rig.arms[0].rotation.set(-0.5 * up - 2.3 * wipe, 0, -0.1 - 0.2 * wipe + Math.sin(t * 7) * 0.25 * wipe); rig.arms[1].rotation.set(-0.5 * up, 0, 0.15 * up);
+        rig.head.rotation.x = 0.25 * up - 0.3 * wipe; rig.legs[0].rotation.x = -0.1 * up; rig.legs[1].rotation.x = 0.1 * up;
+      }
+      E.hideRig = k >= 0.08 && k < 0.64;
     },
     tick(E, who, k, dt) {
-      const T = E.props.table, f = emoteFwd(who), y = who.root.position.y, pop = easeBack(win(k, 0, 0.14)) * (1 - win(k, 0.96, 1));
-      T.root.scale.setScalar(Math.max(0.01, pop)); T.root.position.set(who.pos.x + f.x * 1.05, y, who.pos.z + f.z * 1.05); T.root.rotation.y = who.face;
-      E.props.hp.scale.setScalar(Math.max(0.01, pop));
-      for (const d of T.decks) d.rotation.y += dt * 4;
-      T.speakers.forEach((sp) => sp.scale.set(1 + E.beatK * 0.04, 1 + E.beatK * 0.06, 1 + E.beatK * 0.04));
-      once(E, 'in', k, 0.02, () => { emoteSfx(who, 'materialize'); burst(who.pos.x + f.x, 0.8, who.pos.z + f.z, ['#4cc9f0', '#ffd166', '#ffffff'], 18, 4, 0.16, 0.5); });
-      const beat = Math.floor(E.t * 8 / Math.PI);
-      if (beat !== E.beat && k > 0.14 && k < 0.95) {
-        E.beat = beat; emoteSfx(who, 'bass');
-        T.speakers.forEach((sp) => { const p = _emoteV.set(0, 0, 0); sp.getWorldPosition(p); shockRing(p.x, p.z, 1.5, 0.3, beat % 2 ? '#4cc9f0' : '#e63946'); if (Math.random() < 0.8) emoteNote(E, pick(['♪', '♫', '♬']), p.x, p.y + 1.1, p.z, pick(['#4cc9f0', '#ffd166', '#06d6a0', '#ff77c8']), 0.5); });
-      }
+      const P = E.props, f = emoteFwd(who), y = who.root.position.y, t = E.t, far = 30;
+      // his path: out to `far` (well past the edge of the screen) between 0.08 and 0.32, back home between 0.42 and 0.64
+      const out = easeInOut(win(k, 0.08, 0.32)), home = easeInOut(win(k, 0.42, 0.64)), gone = k >= 0.32 && k < 0.42;
+      const d = out < 1 ? out * far : far * (1 - home);
+      const T = P.twin; T.root.visible = k >= 0.08 && k < 0.64 && !gone;
+      T.root.position.set(who.pos.x + f.x * d, y, who.pos.z + f.z * d); T.root.rotation.y = who.face + (home > 0 ? Math.PI : 0);
+      resetRigPose(T); animSpring(T, 1, t * 17); T.body.rotation.x = 0.3;
+      T.arms[0].rotation.set(-2.7 + Math.sin(t * 22) * 0.3, 0, -0.45); T.arms[1].rotation.set(-2.7 - Math.sin(t * 22) * 0.3, 0, 0.45); T.head.rotation.x = -0.35;
+      // the admirers: pop in behind him in a staggered line, chase him out, chase him back and run on past while he hides
+      P.fans.forEach((F, i) => {
+        const lag = 2.6 + i * 1.15, side = [-1.3, 1.4, -0.75, 0.95, 1.9][i], inAt = 0.015 + i * 0.012;
+        const pop = easeBack(win(k, inAt, inAt + 0.05)), pass = win(k, 0.64, 0.86);
+        let fd, vis = k >= inAt;
+        if (k < 0.08) fd = -lag;
+        else if (k < 0.32) fd = out * far - lag;
+        else if (k < 0.42) { fd = far; vis = false; }
+        else if (k < 0.64) fd = far * (1 - home) + lag;
+        else { fd = lag - pass * (lag + 22); vis = pass < 1; }
+        F.root.visible = vis;
+        F.root.position.set(who.pos.x + f.x * fd + f.sx * side, y, who.pos.z + f.z * fd + f.sz * side);
+        F.root.rotation.y = who.face + (k >= 0.42 ? Math.PI : 0);
+        F.root.scale.setScalar(Math.max(0.01, F.size * pop));
+        resetRigPose(F); const run = k >= 0.08 ? 1 : 0.35;
+        animKid(F, run, t * 15 + i * 1.3); F.body.rotation.x = 0.2 * run;
+        F.arms[0].rotation.set(-1.5 + Math.sin(t * 15 + i) * 0.25 * run, 0, -0.25); F.arms[1].rotation.set(-1.5 - Math.sin(t * 15 + i) * 0.25 * run, 0, 0.25);
+        F.head.rotation.z = Math.sin(t * 6 + i) * 0.1; F.hair.rotation.x = Math.sin(t * 15 + i * 1.3) * 0.18 * run;
+        once(E, 'pop' + i, k, inAt, () => { burst(F.root.position.x, 0.9, F.root.position.z, ['#ff4f91', '#ffffff', '#ff7eb6'], 10, 3, 0.14, 0.45); if (i % 2 === 0) emoteSfx(who, 'kiss'); });
+        if (vis && Math.random() < dt * 1.4) emoteNote(E, '♥', F.root.position.x + rand(-0.3, 0.3), y + 1.9, F.root.position.z + rand(-0.3, 0.3), pick(['#ff4f91', '#ff7eb6', '#ffffff']), 0.42);
+      });
+      once(E, 'gasp', k, 0.0, () => emoteSfx(who, 'gasp'));
+      once(E, 'run', k, 0.08, () => { emoteSfx(who, 'dash'); burst(who.pos.x, 0.2, who.pos.z, ['#d9c7a8', '#f0e6d2'], 10, 2.5, 0.16, 0.5, -2, 1.5); });
+      once(E, 'back', k, 0.42, () => emoteSfx(who, 'dash'));
+      once(E, 'skid', k, 0.63, () => { emoteSfx(who, 'skate'); burst(who.pos.x, 0.2, who.pos.z, ['#d9c7a8', '#f0e6d2'], 14, 3, 0.16, 0.5, -2, 1.5); });
+      once(E, 'phew', k, 0.84, () => emoteSfx(who, 'pickup'));
+      // dust behind the running feet
+      if (T.root.visible && Math.random() < dt * 14) particle(T.root.position.x, y + 0.1, T.root.position.z, rand(-0.6, 0.6), rand(0.5, 1.5), rand(-0.6, 0.6), '#e6dcc8', 0.08, 0.4, -2, 1.5);
+      if (k > 0.86 && Math.random() < dt * 4) particle(who.pos.x + rand(-0.2, 0.2), y + 1.95, who.pos.z + f.z * 0.3, 0, 0.5, 0, '#9ad8ff', 0.05, 0.6, -0.5);
       tickNotes(E, dt);
     },
   },
