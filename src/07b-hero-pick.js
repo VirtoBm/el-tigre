@@ -172,7 +172,7 @@ function updateHeroPick(dt) {
 // ---------- the popup ----------
 function heroPickLooks(id) { return [null, ...(HERO_SKINS[id] || [])]; }
 function heroPickChip(id, skin, weapon) {
-  const sid = skin ? skin.id : 'base', owned = !skin || meta.unlockedSkins?.[skin.id];
+  const sid = skin ? skin.id : 'base', owned = !skin || skinOwned(skin.id);
   const wearing = (meta.equippedSkins?.[id] || 'base') === sid;
   const url = XR.on ? '' : heroPortrait(id, sid, weapon);
   const pic = url ? `<img src="${url}" alt="">` : `<span class="em">${skin ? skin.icon : HERO_POWER_ICON[id]}</span>`;
@@ -206,7 +206,7 @@ function heroPickRefresh() {
   root.querySelector('.hp-ptitle').textContent = info.title;
   root.querySelector('.hp-pdesc').textContent = skin ? `Com esta fantasia: ${skin.power}.` : HEROES[id].desc;
   root.style.setProperty('--c1', info.c1); root.style.setProperty('--c2', info.c2); root.style.setProperty('--c3', info.c3);
-  const action = heroPickAction(meta, id, skin), btn = root.querySelector('[data-nav="confirm"]');
+  const action = heroPickAction(meta, id, skin, settings.allSkins), btn = root.querySelector('[data-nav="confirm"]');
   const sameHero = meta.hero === id;
   btn.innerHTML = action === 'same' ? '✔ Pronto'
     : action === 'buy' ? `🔓 Desbloquear<span class="hp-long"> e vestir</span> · ${skinPriceText(skin)}`
@@ -216,7 +216,7 @@ function heroPickRefresh() {
 }
 function openHeroPick(id) {
   const H = heroPick;
-  const worn = meta.equippedSkins?.[id], skin = worn && worn !== 'base' && meta.unlockedSkins?.[worn] ? HERO_SKIN_BY_ID[worn] : null;
+  const worn = meta.equippedSkins?.[id], skin = worn && worn !== 'base' && skinOwned(worn) ? HERO_SKIN_BY_ID[worn] : null;
   Object.assign(H, { open: true, hero: id, skin, kind: heroPowerKind(id, skin ? skin.id : 'base'), t: 0, yaw: HERO_PICK_REST_YAW, drag: null, spinV: 0, lastDragT: -9 });
   game.pausedFrom = 'hub'; game.state = 'pause'; player.autoMove = null;
   const looks = heroPickLooks(id);
@@ -240,7 +240,7 @@ function selectHeroPickLook(sid) {
 }
 function confirmHeroPick() {
   const H = heroPick, id = H.hero, skin = H.skin, wasHero = meta.hero === id;
-  const action = applyHeroPick(meta, id, skin);
+  const action = applyHeroPick(meta, id, skin, settings.allSkins);
   if (action === 'poor') {
     AudioSys.sfx('deny');
     const btn = document.querySelector('#heroPick [data-nav="confirm"]'); btn?.classList.remove('nope'); void btn?.offsetWidth; btn?.classList.add('nope');

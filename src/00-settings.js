@@ -1,6 +1,6 @@
 // Player settings (volumes, feedback toggles). Pure helpers so they can be unit tested.
 const SETTINGS_KEY = 'eltigre_settings_v1';
-const SETTINGS_DEFAULTS = Object.freeze({ master: 0.8, music: 0.55, sfx: 0.9, shake: 1, damageNumbers: true, aimAssist: true, muted: false, quality: 2 });
+const SETTINGS_DEFAULTS = Object.freeze({ master: 0.8, music: 0.55, sfx: 0.9, shake: 1, damageNumbers: true, aimAssist: true, muted: false, quality: 2, allSkins: false });
 const SETTINGS_RANGES = { master: [0, 1], music: [0, 1], sfx: [0, 1], shake: [0, 1.5], quality: [0, 2] };
 // Settings picked from a short list of named values (stored as an index).
 const SETTINGS_CHOICES = { quality: ['Leve', 'Média', 'Alta'] };

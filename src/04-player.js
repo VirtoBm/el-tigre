@@ -287,6 +287,8 @@ function updateWeaponAura(p, dt) {
     particle(_auraPos.x + rand(-0.2, 0.2), _auraPos.y + rand(-0.1, 0.2), _auraPos.z + rand(-0.2, 0.2), rand(-0.3, 0.3), rand(0.8, 1.6), rand(-0.3, 0.3), BR_RARITY[r].color, 0.05 + r * 0.012, 0.6, 0, 1);
   }
 }
+// A look the hero may wear: bought with Tigritos, or any look while the ⚙️ test toggle "Todas as fantasias" is on.
+function skinOwned(skinId) { return skinUnlocked(meta, skinId, settings.allSkins); }
 function setupPlayer(weapon, heroOverride = null) {
   cleanupHeroPower();
   if (player.emote) emoteEnd(player);
@@ -298,7 +300,8 @@ function setupPlayer(weapon, heroOverride = null) {
   for (const b of player.boards || []) { scene.remove(b.mesh); disposeOwn(b.mesh); }
   player.boards = [];
   player.hero = HEROES[heroOverride] ? heroOverride : HEROES[meta.hero] ? meta.hero : 'jorgito';
-  player.skin = meta.equippedSkins?.[player.hero] || 'base';
+  const worn = meta.equippedSkins?.[player.hero] || 'base';
+  player.skin = worn === 'base' || skinOwned(worn) ? worn : 'base'; // a look worn in test mode goes back to normal once the toggle is off
   player.rig = buildKid(heroLook(player.hero, player.skin));
   player.root = player.rig.root; player.root.scale.setScalar(heroScale(player.hero)); scene.add(player.root);
   Object.assign(player, {
