@@ -403,9 +403,9 @@ const EMOTES = {
     },
   },
   // Matheusinho: two long drags on the vape, each followed by a huge cloud, chest out, very chill.
-  // Matheusinho: vape gag. On every drag his neck shoots straight UP like a periscope (Vitor's rule: "o pescoço
-  // suba, não desça"), and on the exhale it springs back down like a coil, boing boing, overshooting a few times
-  // before it settles.
+  // Matheusinho: vape gag. On every drag his neck shoots straight FORWARD, horizontal, toward the vape (Vitor's rule:
+  // "vai pra frente, reto", not drooping down and not up), and on the exhale it springs back like a coil, boing
+  // boing, overshooting a few times before it settles.
   matheusinho: {
     dur: 4.8,
     start(E, who) {
@@ -425,16 +425,16 @@ const EMOTES = {
       if (k < 0.3) stretch = easeInOut(win(k, 0.05, 0.3)); else if (k < 0.55) stretch = spring(0.3);
       else if (k < 0.78) stretch = easeInOut(win(k, 0.55, 0.78)); else stretch = spring(0.78);
       E.stretch = stretch; E.exhale = exhale; E.drag = drag;
-      // the vape hand reaches up after the rising head and never quite gets there
-      rig.arms[0].rotation.set(lerp(-0.9, -2.4, drag), 0, lerp(-0.2, 0.3, drag)); rig.arms[1].rotation.set(0.25, 0, 0.95);
+      // the vape hand holds out straight ahead at mouth height; the head comes to it
+      rig.arms[0].rotation.set(lerp(-0.9, -1.75, drag), 0, lerp(-0.2, 0.3, drag)); rig.arms[1].rotation.set(0.25, 0, 0.95);
       const S = Math.max(0, stretch), C = Math.max(0, -stretch);
-      // the neck grows straight up (a hair back, like a periscope going up); the head rides on its tip, nosing down
-      // at the vape below it on the drag; on the overshoot it squashes back into the collar
-      rig.neck.rotation.x = -0.12 * S - 0.1 * C;
-      rig.head.position.y = E.headY + 0.95 * S - 0.12 * C;
-      rig.head.rotation.x = 0.12 * S + 0.4 * drag + 0.2 * C - 0.3 * exhale * (1 - S);
-      if (rig.neckMesh) { const h = E.neckH + 0.95 * S; rig.neckMesh.scale.y = h; rig.neckMesh.position.y = E.neckY - E.neckH / 2 + h / 2; rig.neckMesh.scale.x = rig.neckMesh.scale.z = E.neckR * (1 - 0.3 * S + 0.25 * C); }
-      rig.body.rotation.y = Math.sin(t * 1.6) * 0.07; rig.body.rotation.x = -0.04 * S - 0.06 * C;
+      // the neck folds down to horizontal from the shoulders and grows straight ahead; the head rides on its tip and
+      // counter-tilts so it stays level (just a touch of nose toward the vape); on the overshoot it squashes back into the collar
+      rig.neck.rotation.x = 1.5 * S - 0.25 * C;
+      rig.head.position.y = E.headY + 0.5 * S - 0.12 * C;
+      rig.head.rotation.x = -1.5 * S + 0.25 * drag + 0.2 * C - 0.3 * exhale * (1 - S);
+      if (rig.neckMesh) { const h = E.neckH + 0.5 * S; rig.neckMesh.scale.y = h; rig.neckMesh.position.y = E.neckY - E.neckH / 2 + h / 2; rig.neckMesh.scale.x = rig.neckMesh.scale.z = E.neckR * (1 - 0.3 * S + 0.25 * C); }
+      rig.body.rotation.y = Math.sin(t * 1.6) * 0.07; rig.body.rotation.x = 0.08 * S - 0.06 * C;
       rig.body.scale.set(1 + 0.05 * drag, 1 + 0.03 * drag - 0.02 * C, 1 + 0.06 * drag);
     },
     tick(E, who, k, dt) {
