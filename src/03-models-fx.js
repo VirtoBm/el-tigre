@@ -193,8 +193,10 @@ kaiserCanEndMaterial.userData.shared = true;
 
 // Leaf-costume green (CrazyLeleo's recycling-mascot skin).
 const LEAF_GREEN = '#2f9e44';
+// Ogre green (Vitão's Xereque skin): darker than the leaf, with the vest/trouser leathers beside it.
+const OGRE_GREEN = '#4b7a2e', OGRE_VEST = '#5a3a22', OGRE_LEATHER = '#6a4526';
 function buildKid(o = {}) {
-  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0, leafCostume: false }, o);
+  const c = Object.assign({ skin: '#c68642', shirt: '#ffd23f', shorts: '#1d3fbb', socks: '#d62828', shoes: '#f8f9fa', sole: null, pants: null, hair: '#2b1b10', beard: null, mustache: null, smallGoatee: false, sparseChinBeard: false, polo: false, number10: false, jersey: false, wide: 1, slim: false, cap: null, capBack: false, strawHat: false, country: false, backpackIronBars: false, checkeredShirt: false, longFace: false, roundEyes: false, shortHair: false, headForward: 0, neckForward: 0, stripe: '#1d3fbb', verticalStripes: null, glasses: false, glassesRect: false, sidePart: false, shortWavy: false, longMessyHair: false, scar: false, narrowEyes: false, idol: false, beeCostume: false, swimGoggles: false, skateHelmet: false, tee: null, rolledSleeves: false, slickBack: false, fullBeard: false, collar: null, slickShort: false, thickMustache: false, thinMustache: false, bald: false, middlePart: false, baggy: false, shadowSuit: false, shirtless: false, sideQuiff: false, stubbleGoatee: false, bandLogo: false, headTall: 1, neckUp: 0, leafCostume: false, ogre: false }, o);
   // shirtless: the torso, shoulders and arms show skin and the shirt options (stripe, polo collar, tee) are skipped
   if (c.shirtless) { c.shirt = c.skin; c.stripe = c.skin; c.polo = false; c.tee = null; c.jersey = false; c.checkeredShirt = false; c.verticalStripes = null; c.rolledSleeves = false; }
   const part = kidPart, M = MK; // smooth, rounded parts for every character (see kidPart)
@@ -220,6 +222,17 @@ function buildKid(o = {}) {
       const toe = part('cone', LEAF_GREEN, 0.1, 0.24, 0.06, 0, -0.4, 0.25, piv); toe.rotation.x = 1.05;
       const heel = part('cone', LEAF_GREEN, 0.09, 0.16, 0.05, 0, -0.33, -0.09, piv); heel.rotation.x = -0.35;
       part('box', shade(LEAF_GREEN, 1.3), 0.02, 0.012, 0.24, 0, -0.405, 0.05, piv).castShadow = false; // vein down the boot
+    }
+    if (c.ogre) {
+      // Work boot: a shaft over the ankle with a lighter welt, and a ragged trouser hem (torn flaps) over it, a hole showing the knee.
+      part('cyl', c.shoes, 0.115, 0.16, 0.115, 0, -0.4, 0, piv);
+      part('cyl', shade(c.shoes, 1.25), 0.12, 0.03, 0.12, 0, -0.33, 0.01, piv);
+      part('box', shade(c.shoes, 0.8), 0.06, 0.1, 0.02, 0, -0.38, 0.115, piv).castShadow = false; // tongue/laces
+      for (const [a, h] of [[0.3, 0.1], [1.4, 0.08], [2.5, 0.11], [3.7, 0.07], [4.9, 0.1]]) {
+        const flap = part('cone', c.pants, 0.045, h, 0.03, Math.sin(a) * 0.1, -0.44 - h * 0.35, Math.cos(a) * 0.1, piv); flap.rotation.set(Math.PI + Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25);
+      }
+      part('sph', shade(c.skin, 0.92), 0.05, 0.06, 0.035, s * 0.02, -0.14, 0.095, piv).castShadow = false; // knee showing through a tear
+      part('box', shade(c.pants, 0.8), 0.03, 0.14, 0.012, -s * 0.045, -0.24, 0.1, piv).castShadow = false; // a stitched tear
     }
     if (c.sole) part('box', c.sole, 0.21, 0.045, 0.33, 0, -0.54, 0.05, piv);
     legs.push(piv);
@@ -309,7 +322,7 @@ function buildKid(o = {}) {
     // Shaved head: a soft shine on the crown (the sun ray bounces off it) and stubble on the sides.
     const shine = part('sph', M('#ffffff', { transparent: true, opacity: 0.35, roughness: 0.1 }), 0.13, 0.05, 0.1, -0.08, 0.385, 0.08, head);
     shine.rotation.z = 0.35; shine.castShadow = false;
-    for (const s of [-1, 1]) part('sph', shade(c.skin, 0.84), 0.06, 0.14, 0.2, s * 0.39, 0.02, -0.06, head);
+    if (!c.ogre) for (const s of [-1, 1]) part('sph', shade(c.skin, 0.84), 0.06, 0.14, 0.2, s * 0.39, 0.02, -0.06, head);
   } else if (c.sideQuiff) part('sph', c.hair, 0.435, 0.25, 0.415, 0, 0.2 + dy, -0.03, head); // higher hairline: short cut
   else part('sph', c.hair, 0.44, 0.3, 0.42, 0, 0.12 + dy, -0.04, head);
   if (!c.slickBack && !c.bald && !c.sideQuiff) part('box', c.hair, 0.55, 0.1, 0.2, 0, 0.2, 0.27, head).rotation.x = 0.3;
@@ -382,8 +395,8 @@ function buildKid(o = {}) {
   for (const s of [-1, 1]) {
     part('sph', '#1b1b1b', c.roundEyes ? 0.075 : 0.06, c.narrowEyes ? 0.045 : c.roundEyes ? 0.075 : 0.095, 0.04, s * 0.14, -0.02, 0.37, head);
     part('sph', '#ffffff', 0.022, 0.022, 0.02, s * 0.14 + 0.02, 0.02, 0.4, head);
-    part('sph', c.skin, 0.08, 0.1, 0.06, s * 0.41, 0, 0, head);
-    part('sph', '#e76f51', 0.06, 0.035, 0.02, s * 0.23, -0.13, 0.34, head);
+    if (!c.ogre) part('sph', c.skin, 0.08, 0.1, 0.06, s * 0.41, 0, 0, head);
+    part('sph', c.ogre ? shade(c.skin, 0.8) : '#e76f51', 0.06, 0.035, 0.02, s * 0.23, -0.13, 0.34, head);
   }
   if (c.glasses || c.glassesRect || c.swimGoggles) {
     const frames = M('#302b32');
@@ -456,6 +469,32 @@ function buildKid(o = {}) {
       part('sph', '#252525', 0.06, 0.06, 0.06, s * 0.18, 0.6, 0, head);
     }
     part('box', '#252525', 0.53, 0.08, 0.04, 0, 0.82, 0.245, body);
+  }
+  if (c.ogre) {
+    // Ogre: tube ears sticking out of the top of the head at 45°, a bulbous nose, a brow ridge,
+    // a pot belly stretching the linen tee, and an open leather vest that cannot close over it.
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Group(); ear.position.set(s * 0.3, 0.3, -0.02); ear.rotation.z = -s * Math.PI / 4; head.add(ear);
+      part('cyl', c.skin, 0.075, 0.34, 0.075, 0, 0.17, 0, ear); // the tube
+      part('cyl', shade(c.skin, 1.12), 0.085, 0.05, 0.085, 0, 0.33, 0, ear); // flared rim
+      part('cyl', shade(c.skin, 0.55), 0.058, 0.02, 0.058, 0, 0.352, 0, ear).castShadow = false; // the hole at the tip
+    }
+    part('sph', shade(c.skin, 1.06), 0.1, 0.085, 0.09, 0, -0.1, 0.4, head); // bulbous nose
+    for (const s of [-1, 1]) { const brow = part('sph', shade(c.skin, 0.9), 0.11, 0.045, 0.05, s * 0.14, 0.08, 0.37, head); brow.rotation.z = s * 0.22; } // inner ends down: a grumpy frown
+    // belly: a round bulge low on the front of the tee, with a fold line under it
+    part('sph', c.shirt, 0.27 * c.wide, 0.2, 0.17, 0, 0.74, 0.17 * c.wide, body);
+    part('box', shade(c.shirt, 0.84), 0.26 * c.wide, 0.012, 0.012, 0, 0.635, 0.3 * c.wide, body).castShadow = false;
+    // vest: back panel, two front panels hanging open beside the belly, shoulder yokes and a stitched edge
+    const seam = shade(OGRE_VEST, 1.35);
+    part('box', OGRE_VEST, 0.56 * c.wide, 0.42, 0.06, 0, 0.86, -0.235 * c.wide, body);
+    for (const s of [-1, 1]) {
+      const panel = part('box', OGRE_VEST, 0.2, 0.42, 0.05, s * 0.2 * c.wide, 0.86, 0.235 * c.wide, body); panel.rotation.y = s * 0.35;
+      part('box', seam, 0.012, 0.4, 0.052, s * 0.135 * c.wide, 0.86, 0.252 * c.wide, body).castShadow = false; // front edge stitching
+      part('box', OGRE_VEST, 0.12, 0.08, 0.5 * c.wide, s * 0.24 * c.wide, 1.05, 0, body); // shoulder yoke
+      part('box', OGRE_VEST, 0.06, 0.42, 0.24 * c.wide, s * 0.3 * c.wide, 0.86, 0, body); // side panel
+      part('box', shade(OGRE_VEST, 0.7), 0.1, 0.09, 0.02, s * 0.22 * c.wide, 0.76, 0.26 * c.wide, body); // pocket
+    }
+    part('cyl', OGRE_VEST, 0.32 * c.wide, 0.05, 0.27 * c.wide, 0, 1.06, 0, body); // collar band
   }
   if (c.leafCostume) {
     // Recycling mascot: a big pointed leaf behind the head framing the face, a leaf tunic over the tee, veins in a lighter green.
