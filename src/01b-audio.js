@@ -283,6 +283,9 @@ const AudioSys = {
       case 'bossIntro': this.tone(55, 1.4, 'sawtooth', 0.14, 1); this.tone(82.4, 1.4, 'sawtooth', 0.1, 1); this.noise(1.2, 0.12, 200, 'lowpass', 1, 0, null, 3); this.tone(110, 0.5, 'sine', 0.4, 0.5, now + 0.9); break;
       case 'heart': this.tone(62, 0.12, 'sine', 0.4, 0.7); this.tone(58, 0.12, 'sine', 0.3, 0.7, now + 0.16); break;
       case 'ui': this.tone(880, 0.05, 'triangle', 0.07, 1.2); break;
+      // cartoon spring: a sine that wobbles down an octave with a soft thump, and a slow rubbery creak for the stretch
+      case 'boing': this.tone(620, 0.3, 'sine', 0.14, 0.45); this.tone(930, 0.22, 'triangle', 0.05, 0.5, now + 0.02); this.tone(1240, 0.14, 'sine', 0.04, 0.55, now + 0.04); this.tone(150, 0.08, 'sine', 0.2, 0.6); break;
+      case 'creak': this.noise(0.09, 0.07, 700, 'bandpass', 8, 0, null, 1.3); this.tone(rand(170, 230), 0.08, 'sawtooth', 0.025, 1.15); break;
       case 'hover': this.tone(1320, 0.03, 'sine', 0.035); break;
       case 'select': this.tone(660, 0.07, 'triangle', 0.09); this.tone(990, 0.12, 'triangle', 0.09, 1, now + 0.05); break;
       case 'back': this.tone(660, 0.06, 'triangle', 0.08); this.tone(440, 0.1, 'triangle', 0.08, 1, now + 0.05); break;
