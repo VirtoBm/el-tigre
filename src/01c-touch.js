@@ -109,8 +109,9 @@ addEventListener('keydown', () => { if (!IS_ANDROID_APP) touch.on = false; });
 
 function updateTouchUI() {
   const ui = touch.ui; if (!ui) return;
-  // A gamepad in use hides the on-screen controls until the screen is touched again.
-  const live = touch.on && inputDevice !== 'pad' && (game.state === 'play' || game.state === 'hub') && !(br.active && br.endShown);
+  // A gamepad in use hides the on-screen controls until the screen is touched again. While the multiplayer
+  // room is open the sticks go away too, so a finger on the stage turns the heroes instead of grabbing a stick.
+  const live = touch.on && inputDevice !== 'pad' && (game.state === 'play' || game.state === 'hub') && !(br.active && br.endShown) && !lobby.on;
   document.body.classList.toggle('touch', touch.on);
   if (!live && !ui.root.classList.contains('hidden')) touchResetAll();
   ui.root.classList.toggle('hidden', !live); ui.zones.classList.toggle('hidden', !live);

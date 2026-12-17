@@ -907,6 +907,7 @@ function openLobby(force = false) {
     <div class="mp-sec">Modo do battle royale</div><div class="mp-grid">${Object.values(BR_MODES).map((o) => `<button class="mp-c wide${brModeOf(net.brMode) === o.id ? ' on' : ''}" data-nav="mode" data-v="${o.id}"><span class="ic">${o.icon}</span>${o.name}<small>${o.desc}</small></button>`).join('')}</div>
     <div class="mp-sec">Bots no battle royale</div><div class="mp-grid">${BR_BOT_OPTIONS.map((o) => { const n = brModeOf(net.brMode) === 'duo' ? brDuoBotCount(net.roster.length, o) : brBotCount(net.roster.length, o); return `<button class="mp-c${(net.brBots ?? 'fill') === o ? ' on' : ''}" data-nav="bots" data-v="${o}"><span class="ic">🤖</span>${o === 'fill' ? `Completar ${BR_MAX_PLAYERS}<small>${n} bots</small>` : o ? `${o} bots${n !== o ? `<small>${n} nas duplas</small>` : ''}` : n ? `Sem bots<small>${n} nas duplas</small>` : 'Sem bots'}</button>`; }).join('')}</div>` : ''}
     <div class="mp-sec">Emotes</div><div class="mp-grid">${emotes}</div>
+    <div class="lb-spin">🔄 ${inputDevice === 'pad' ? 'Analógico direito gira os bonecos' : inputDevice === 'touch' ? 'Arraste o palco para girar os bonecos' : 'Arraste o palco com o mouse para girar os bonecos'}</div>
     <div class="btns h">${mainBtn}<button class="btn alt" data-nav="hide">Esconder</button><button class="btn danger" data-nav="leave">Sair da sala</button></div>${navHelp(true)}</div>`;
   const opts = { actions: {
     hero: (el) => netPick('hero', el.dataset.v), weapon: (el) => netPick('weapon', el.dataset.v), skin: (el) => lobbySkin(el.dataset.v),
