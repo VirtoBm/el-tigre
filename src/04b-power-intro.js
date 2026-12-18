@@ -717,7 +717,7 @@ function remoteIntroUpdate(av, kind, dt) {
   }
   const R = av.intro, k = Math.min(1, (R.t += dt) / POWER_INTRO_DUR), y = av.root.position.y;
   R.aura.position.set(av.pos.x, y, av.pos.z); R.aura.scale.set(0.9, easeOut(win(k, 0, 0.3)) * 1.2, 0.9); R.aura.material.opacity = 0.5 * win(k, 0, 0.2); R.aura.rotation.y += dt * 2.5;
-  const gs = 4 * easeBack(win(k, 0, 0.3)); R.glyph.position.set(av.pos.x, 0.07, av.pos.z); R.glyph.scale.set(gs, 1, gs); R.glyph.rotation.y += dt * 3; R.glyph.material.opacity = 0.8 * win(k, 0, 0.15);
+  const gs = 4 * easeBack(win(k, 0, 0.3)); R.glyph.position.set(av.pos.x, 0.07 + layerOffset(av.layer), av.pos.z); R.glyph.scale.set(gs, 1, gs); R.glyph.rotation.y += dt * 3; R.glyph.material.opacity = 0.8 * win(k, 0, 0.15);
   av.rig.arms[0].rotation.set(-2.6, 0, -0.6); av.rig.arms[1].rotation.set(-2.6, 0, 0.6);
   if (Math.random() < 0.8) { const a = Math.random() * TAU, r = 2.6; particle(av.pos.x + Math.sin(a) * r, rand(0.3, 2.2), av.pos.z + Math.cos(a) * r, -Math.sin(a) * r / 0.3, 0, -Math.cos(a) * r / 0.3, pick([info.c1, info.c3, '#ffffff']), 0.1, 0.3, 0, 0); }
 }

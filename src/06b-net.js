@@ -358,6 +358,8 @@ function netMakeAvatar(entry) {
   const av = {
     id: entry.id, name: entry.name, hero: entry.hero, weapon: entry.weapon, skin: entry.skin, remote: true, connected: true,
     rig, root, wMesh, label: null, pos: new THREE.Vector3(0, 0, D - 1.5), vel: new THREE.Vector3(), r: 0.5, face: Math.PI, alive: true, layer: pool.active ? 'surface' : null,
+    // its own materials so a teammate floating above the local layer can fade like an enemy
+    mats: ownMaterials(root).filter((m) => m.emissive), fadeOp: 1, layerView: 0,
     invuln: 0, dashT: 0, jumpT: 0, yOff: 0, hp: 100, maxHp: 100, specialKind: '', heroT: 0, walkPhase: 0, s: null, sT: 0, ball: null, trompos: [], pesos: 0, boons: {},
   };
   net.avatars.set(entry.id, av);
@@ -399,21 +401,30 @@ function netApplyPlayerState(id, s) {
   av.specialKind = s.sp; av.heroT = s.sp ? 1 : 0;
   if (s.inv) av.invuln = Math.max(av.invuln, 0.12);
 }
+// A teammate is sent at the height of its own layer; on this screen that layer may be the one above or below
+// (the pool slides when the local hero dives), so its body gets the same layer offset as everything else.
+function avatarLayerY(av) {
+  if (!pool.active || !av.layer) return 0;
+  return (poolRenderView() - av.layerView) * POOL_DEPTH;
+}
 function netUpdateAvatars(dt) {
   for (const av of net.avatars.values()) {
     const s = av.s; av.invuln -= dt;
     if (!s) { av.root.visible = false; continue; }
+    if (av.layer) av.layerView = approach(av.layerView, av.layer === 'deep' ? 1 : 0, dt / 0.34);
+    const ly = avatarLayerY(av);
+    fadeAboveLayer(av);
     const age = Math.min(0.2, game.time - av.sT), tx = s.x + s.vx * age, tz = s.z + s.vz * age;
     if (Math.hypot(tx - av.pos.x, tz - av.pos.z) > 4) av.pos.set(tx, 0, tz);
     else { const k = 1 - Math.exp(-dt * 16); av.pos.x += (tx - av.pos.x) * k; av.pos.z += (tz - av.pos.z) * k; }
     av.vel.set(s.vx, 0, s.vz); av.face = s.f;
     const rig = av.rig, spd = Math.hypot(s.vx, s.vz);
-    av.root.position.set(av.pos.x, s.y, av.pos.z);
+    av.root.position.set(av.pos.x, s.y + ly, av.pos.z);
     const cur = av.root.rotation.y; av.root.rotation.y = cur + angDiff(cur, s.f) * Math.min(1, dt * 20);
     av.root.visible = !(s.fl & 16) && !((s.fl & 64) && Math.floor(game.time * 18) % 2 === 0);
     av.root.scale.setScalar(heroScale(av.hero) * (av.hero === 'jorgito' && s.sp ? 1.16 : 1));
     if (rig.tigerMask) rig.tigerMask.visible = av.hero === 'jorgito' && !!s.sp;
-    if (!av.alive) { rig.body.rotation.x = damp(rig.body.rotation.x, -1.45, 6, dt); av.root.position.y = 0; }
+    if (!av.alive) { rig.body.rotation.x = damp(rig.body.rotation.x, -1.45, 6, dt); av.root.position.y = ly; }
     else {
       if (!(s.fl & 32)) rig.body.rotation.x = damp(rig.body.rotation.x, 0, 12, dt);
       av.walkPhase += spd * dt * 1.7;
@@ -427,10 +438,10 @@ function netUpdateAvatars(dt) {
       if ((s.fl & 32) && Math.random() < 0.5) particle(av.pos.x + rand(-0.2, 0.2), 0.15, av.pos.z + rand(-0.2, 0.2), 0, rand(0.5, 1.5), 0, '#efe3c8', rand(0.15, 0.3), 0.35, -2);
     }
     // the thrown controller flies on its own; otherwise it sits in the hand
-    if (s.pd) { if (av.wMesh.parent !== scene) { av.wMesh.parent?.remove(av.wMesh); scene.add(av.wMesh); av.wMesh.rotation.set(0, 0, 0); } av.wMesh.position.set(s.pd[0], s.pd[1], s.pd[2]); av.wMesh.rotation.y += dt * 18; }
+    if (s.pd) { if (av.wMesh.parent !== scene) { av.wMesh.parent?.remove(av.wMesh); scene.add(av.wMesh); av.wMesh.rotation.set(0, 0, 0); } av.wMesh.position.set(s.pd[0], s.pd[1] + ly, s.pd[2]); av.wMesh.rotation.y += dt * 18; }
     else if (av.wMesh.parent !== rig.hand) { av.wMesh.parent?.remove(av.wMesh); rig.hand.add(holdWeapon(av.wMesh)); }
     netAvatarExtras(av, s, dt);
-    if (s.b) { if (!av.ball) { av.ball = new THREE.Mesh(_avBallGeo, ballMat); av.ball.castShadow = true; scene.add(av.ball); } av.ball.position.set(s.b[0], s.b[1], s.b[2]); av.ball.rotation.x += dt * 8; }
+    if (s.b) { if (!av.ball) { av.ball = new THREE.Mesh(_avBallGeo, ballMat); av.ball.castShadow = true; scene.add(av.ball); } av.ball.position.set(s.b[0], s.b[1] + ly, s.b[2]); av.ball.rotation.x += dt * 8; }
     else if (av.ball) { scene.remove(av.ball); av.ball = null; }
     const tr = s.tr || [];
     while (av.trompos.length < tr.length) { const m = trompoMesh(); m.scale.setScalar(1.3); scene.add(m); av.trompos.push(m); }
