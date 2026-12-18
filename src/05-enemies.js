@@ -385,7 +385,7 @@ function tiaPose(speed) {
   const k = tia.swingT > 0 ? tia.swingT / TIA_BOT.swing : 0;
   tia.rig.arms[0].rotation.x = k > 0 ? -2.6 + (1 - k) * 2.2 : -0.35 - Math.sin(tia.phase * 4.5) * 0.3 * Math.min(1, speed);
 }
-// Enemies floating above the player's layer turn see-through so they never hide the fight below.
+// Enemies (and teammates in co-op) floating above the player's layer turn see-through so they never hide the fight below.
 function fadeAboveLayer(e) {
   const op = pool.active && e.layer !== 'both' && e.layerView < pool.view - 0.5 ? 0.35 : 1;
   if (e.fadeOp === op) return;
